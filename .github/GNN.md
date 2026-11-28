@@ -14,29 +14,29 @@ The canonical pin file is [`../gnn/upstream.json`](../gnn/upstream.json), schema
 | Field | Value |
 |---|---|
 | `repository` | `https://github.com/ActiveInferenceInstitute/Generalized_Notation_Notation` |
-| `tag` | `v5.1.0` |
-| `commit` | `75c834bd8519dc7b5adc4d24f16bf393cfd1ecdf` |
-| `recorded` | `2026-11-12` |
+| `tag` | `v5.2.0` |
+| `commit` | `4a7cccce6d4d7cb483f00323ec5cdd79300f3464` |
+| `recorded` | `2026-11-28` |
 | `parser_module` / `parser_class` | `gnn.parsers.markdown_parser` / `MarkdownGNNParser` |
 
 ### Adopted: the pin is read by the shared reader
 
 The [GNN-FEP contract](https://github.com/ActiveInferenceInstitute/Generalized_Notation_Notation/blob/main/docs/workflows/gnn-fep.md)
-stages adoption by the pinned revision, and this pin names `v5.1.0`
-(`75c834bd8519`), the release that ships `src/gnn/importers.py`. The member's
+stages adoption by the pinned revision, and this pin names `v5.2.0`
+(`4a7cccce6d4d`), which includes `src/gnn/importers.py`. The member's
 interim local reader is therefore deleted and the arm calls the shared reader
 from the pinned release's own environment:
 
 ```bash
 python -m gnn.importers check --repo . --require-pointer \
     --workflow .github/workflows/ci.yml --job gnn-conformance \
-    --expected-commit 75c834bd8519dc7b5adc4d24f16bf393cfd1ecdf --expected-tag v5.1.0
+    --expected-commit 4a7cccce6d4d7cb483f00323ec5cdd79300f3464 --expected-tag v5.2.0
 ```
 
 `python` is the pinned checkout's interpreter and `PYTHONPATH` is that
 checkout's `src/`, so `gnn.importers` is the pinned release's module and the
 specs are parsed by the pinned parser. The reader owns the pin's shape, the
-pointer facts below (this file names `gnn/upstream.json`, `75c834bd8519`,
+pointer facts below (this file names `gnn/upstream.json`, `4a7cccce6d4d`,
 `ci.yml` and `gnn-conformance`), the fork check on `repository`, and the
 `*.gnn.md` syntax check. Nothing is vendored and no newer reader is overlaid on
 an older parser.
@@ -55,7 +55,7 @@ checks to the reader, and this pointer replaced its interim and blocked text.
 
 The arm provisions a per-pin cache directory outside the working tree
 (`$XDG_CACHE_HOME/policy_entanglement/gnn-upstream/<tag>-<commit>/`, or
-`$GATE_CACHE_DIR`), fails if the `v5.1.0` tag no longer resolves to the pinned
+`$GATE_CACHE_DIR`), fails if the `v5.2.0` tag no longer resolves to the pinned
 commit, and gives that checkout its own interpreter with the parser's runtime
 dependencies (`numpy`, `defusedxml`, `psutil`).
 

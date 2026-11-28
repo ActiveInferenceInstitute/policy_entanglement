@@ -22,7 +22,7 @@ from gnn.upstream import PinnedRelease
 
 PROJECT = Path(__file__).resolve().parent.parent
 GATE_PATH = PROJECT / "scripts" / "gate.py"
-PINNED_TAG = "v5.1.0"
+PINNED_TAG = "v5.2.0"
 
 
 def _load_gate() -> ModuleType:
