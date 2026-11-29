@@ -63,9 +63,9 @@ SHIPPED_SPECS = sorted(GNN_DIR.glob("*.gnn.md"))
 
 #: The canonical workstream pin.  Bumping it is a deliberate act: this test
 #: pins the release the arm selected, so a silent re-pin cannot pass unnoticed.
-CANONICAL_TAG = "v5.2.1"
-CANONICAL_COMMIT = "c0becd6aa1bf55e5b865c2fb96ae121232f2c6ca"
-CANONICAL_GNN_VERSION = "5.2.1"
+CANONICAL_TAG = "v5.3.0"
+CANONICAL_COMMIT = "8db7dab691a9707854f7aa9622b3e2c269383332"
+CANONICAL_GNN_VERSION = "5.3.0"
 
 
 @dataclass(frozen=True)
@@ -163,7 +163,7 @@ def upstream_run(tmp_path_factory: pytest.TempPathFactory, selected_release: Pin
 
 
 def test_selected_release_is_the_canonical_pin(selected_release: PinnedRelease) -> None:
-    """The release the arm read is the canonical workstream pin (v5.2.1).
+    """The release the arm read is the canonical workstream pin (v5.3.0).
 
     The pin's schema, revision shape, repository and recorded date are the
     shared reader's findings (`pin-*`, reported by the arm before this test
