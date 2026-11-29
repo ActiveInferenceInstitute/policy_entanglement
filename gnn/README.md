@@ -5,7 +5,7 @@
 | `bernoulli_toy.gnn.md` | The K=2 Bernoulli/Ising toy declaration, section `ActInfPolicyEntanglement_K2_Ising`. |
 | `k_stream_ensemble.gnn.md` | The K-stream policy-ensemble declaration. |
 | `production_ensemble.gnn.md` | The production-harness declaration. |
-| `upstream.json` | Pinned parser: repository, tag `v5.2.0`, commit `4a7cccce6d4d7cb483f00323ec5cdd79300f3464`, parser module and class. The `gnn` arm reads and validates it with the shipped GNN–FEP reader (`python -m gnn.importers`). |
+| `upstream.json` | Pinned parser: repository, tag `v5.2.1`, commit `c0becd6aa1bf55e5b865c2fb96ae121232f2c6ca`, parser module and class. The `gnn` arm reads and validates it with the shipped GNN–FEP reader (`python -m gnn.importers`). |
 | [`generated/`](generated/README.md) | The Lean typed contract emitted from the Bernoulli toy. |
 
 Round-trip and emission: `uv run python scripts/simulate_gnn.py`. Structural
