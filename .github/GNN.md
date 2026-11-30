@@ -16,7 +16,7 @@ The canonical pin file is [`../gnn/upstream.json`](../gnn/upstream.json), schema
 | `repository` | `https://github.com/ActiveInferenceInstitute/Generalized_Notation_Notation` |
 | `tag` | `v5.4.0` |
 | `commit` | `e2bba8ae2bb5c656558a59cfa5927229f3f4e436` |
-| `recorded` | `2026-11-29` |
+| `recorded` | `2026-11-30` |
 | `parser_module` / `parser_class` | `gnn.parsers.markdown_parser` / `MarkdownGNNParser` |
 
 ### Adopted: the pin is read by the shared reader
