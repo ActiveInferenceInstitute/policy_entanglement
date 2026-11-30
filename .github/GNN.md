@@ -14,15 +14,15 @@ The canonical pin file is [`../gnn/upstream.json`](../gnn/upstream.json), schema
 | Field | Value |
 |---|---|
 | `repository` | `https://github.com/ActiveInferenceInstitute/Generalized_Notation_Notation` |
-| `tag` | `v5.3.0` |
-| `commit` | `8db7dab691a9707854f7aa9622b3e2c269383332` |
+| `tag` | `v5.4.0` |
+| `commit` | `e2bba8ae2bb5c656558a59cfa5927229f3f4e436` |
 | `recorded` | `2026-11-29` |
 | `parser_module` / `parser_class` | `gnn.parsers.markdown_parser` / `MarkdownGNNParser` |
 
 ### Adopted: the pin is read by the shared reader
 
 The [GNN-FEP contract](https://github.com/ActiveInferenceInstitute/Generalized_Notation_Notation/blob/main/docs/workflows/gnn-fep.md)
-stages adoption by the pinned revision, and this pin names `v5.3.0`
+stages adoption by the pinned revision, and this pin names `v5.4.0`
 (`8db7dab691a9`), which includes `src/gnn/importers.py`. The member's
 interim local reader is therefore deleted and the arm calls the shared reader
 from the pinned release's own environment:
@@ -30,7 +30,7 @@ from the pinned release's own environment:
 ```bash
 python -m gnn.importers check --repo . --require-pointer \
     --workflow .github/workflows/ci.yml --job gnn-conformance \
-    --expected-commit 8db7dab691a9707854f7aa9622b3e2c269383332 --expected-tag v5.3.0
+    --expected-commit e2bba8ae2bb5c656558a59cfa5927229f3f4e436 --expected-tag v5.4.0
 ```
 
 `python` is the pinned checkout's interpreter and `PYTHONPATH` is that
@@ -55,7 +55,7 @@ checks to the reader, and this pointer replaced its interim and blocked text.
 
 The arm provisions a per-pin cache directory outside the working tree
 (`$XDG_CACHE_HOME/policy_entanglement/gnn-upstream/<tag>-<commit>/`, or
-`$GATE_CACHE_DIR`), fails if the `v5.3.0` tag no longer resolves to the pinned
+`$GATE_CACHE_DIR`), fails if the `v5.4.0` tag no longer resolves to the pinned
 commit, and gives that checkout its own interpreter with the parser's runtime
 dependencies (`numpy`, `defusedxml`, `psutil`).
 
