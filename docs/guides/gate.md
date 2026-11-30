@@ -79,8 +79,8 @@ The `gnn` arm is the conformance job's only definition of the check; see
 [`../../.github/GNN.md`](../../.github/GNN.md) for what it parses. It:
 
 1. reads the canonical pin [`../../gnn/upstream.json`](../../gnn/upstream.json)
-   once (schema `gnn-importer-pin/v1`, `v5.3.0` at
-   `8db7dab691a9707854f7aa9622b3e2c269383332`) to select what to fetch. The pin
+   once (schema `gnn-importer-pin/v1`, `v5.4.0` at
+   `e2bba8ae2bb5c656558a59cfa5927229f3f4e436`) to select what to fetch. The pin
    itself is read, validated and reported by the GNN–FEP shared reader, which
    runs in the pinned environment (step 3);
 2. provisions a gate-owned checkout outside the working tree —
