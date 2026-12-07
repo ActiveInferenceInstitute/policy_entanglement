@@ -155,7 +155,7 @@ jobs:
           python-version: "3.12"
           enable-cache: true
 
-      # The conformance test needs numpy + the project's own `gnn` package; the
+      # The conformance test needs numpy + the project's own `policy_entanglement_gnn` package; the
       # pymdp `sim` group (JAX et al.) is not part of this arm, so the default
       # groups are enough and the job stops paying for a second heavy install.
       - name: Sync dependencies

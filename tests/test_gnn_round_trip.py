@@ -1,4 +1,4 @@
-"""Round-trip tests for the GNN fifth track (`src/gnn/bridge.py`, `runner.py`).
+"""Round-trip tests for the GNN fifth track (`src/policy_entanglement_gnn/bridge.py`, `runner.py`).
 
 The load-bearing integrity test: the GNN-sourced mutual-information curve
 (reconstructed from the parsed coupling via the framework's general
@@ -19,15 +19,15 @@ from pathlib import Path
 
 import numpy as np
 
-from gnn.bridge import (
+from lean.bernoulli_toy import ising_mutual_information  # independent comparison oracle
+from policy_entanglement_gnn.bridge import (
     build_joint_coupling,
     per_stream_priors,
     reconstruct_mi_curve,
     to_pymdp_config,
 )
-from gnn.parser import parse_gnn_file
-from gnn.runner import compute_roundtrip
-from lean.bernoulli_toy import ising_mutual_information  # independent comparison oracle
+from policy_entanglement_gnn.parser import parse_gnn_file
+from policy_entanglement_gnn.runner import compute_roundtrip
 from simulation.hyperparameters import BERNOULLI_VERIFICATION_TOLERANCE, PARAMETER_SWEEP_LAMBDAS
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -122,7 +122,7 @@ def test_parsed_coupling_matrix_is_pinned_entrywise_not_just_gap() -> None:
 
 def test_reconstructed_posterior_is_normalized() -> None:
     """Every reconstructed joint posterior is a valid PMF."""
-    from gnn.bridge import entangled_joint
+    from policy_entanglement_gnn.bridge import entangled_joint
 
     model = parse_gnn_file(TOY)
     for lam in (0.0, 1.0, 3.0, 6.0):

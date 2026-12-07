@@ -18,8 +18,8 @@ from __future__ import annotations
 
 import numpy as np
 
-from gnn.bridge import per_stream_priors, stream_cardinality
-from gnn.model import GnnModel
+from policy_entanglement_gnn.bridge import per_stream_priors, stream_cardinality
+from policy_entanglement_gnn.model import GnnModel
 
 
 def _lean_float(x: float) -> str:
@@ -76,7 +76,7 @@ def emit_lean_structure(model: GnnModel, *, namespace: str = "GnnGenerated") -> 
     ident = model.section.replace(" ", "_")
     return f"""\
 /- GENERATED — DO NOT EDIT BY HAND.
-   Emitted by `src/gnn/lean_emit.py` from a GNN v1.1 source file
+   Emitted by `src/policy_entanglement_gnn/lean_emit.py` from a GNN v1.1 source file
    (`gnn/bernoulli_toy.gnn.md`, section {model.section!r}).
 
    This is a TYPED CONTRACT, not a proof.  Type-checking this file certifies the

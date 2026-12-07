@@ -78,7 +78,7 @@ Everything under
   [`../scripts/`](../../scripts/).
 * **Manuscript / registry track** — [`../manuscript/`](../manuscript/).
 * **GNN bridge** — [`../../gnn/`](../../gnn/) +
-  [`../../src/gnn/`](../../src/gnn/), a structural-and-numerical fifth
+  [`../../src/policy_entanglement_gnn/`](../../src/policy_entanglement_gnn/), a structural-and-numerical fifth
   representation rather than a theorem-proving track.
 * **Docs** — this directory.
 * **Outputs** — [`../output/`](../../output/) (disposable).

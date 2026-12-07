@@ -1,7 +1,7 @@
 """GNN -> policy-entanglement framework binding (the executable Triple-Play view).
 
 This module realizes the "executable view" of the GNN Triple Play for the
-policy-entanglement framework: given a parsed :class:`~gnn.model.GnnModel`, it
+policy-entanglement framework: given a parsed :class:`~policy_entanglement_gnn.model.GnnModel`, it
 constructs the framework's coupling structures and reconstructs the entangled
 joint posterior and its mutual-information curve **from the GNN-declared
 parameters alone**.
@@ -35,9 +35,9 @@ from typing import Any, cast
 import numpy as np
 from numpy.typing import NDArray
 
-from gnn.model import GnnModel
 from lean.coupling import entangled_posterior
 from lean.free_energy import total_correlation
+from policy_entanglement_gnn.model import GnnModel
 
 ArrayF = NDArray[np.float64]
 

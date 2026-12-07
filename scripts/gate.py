@@ -66,7 +66,7 @@ from _bootstrap import ensure_project_paths  # noqa: E402
 
 ensure_project_paths(project_root=PROJECT_ROOT)
 
-from gnn.upstream import ENV_PINNED_RELEASE, ENV_UPSTREAM_ROOT, PinnedRelease  # noqa: E402
+from policy_entanglement_gnn.upstream import ENV_PINNED_RELEASE, ENV_UPSTREAM_ROOT, PinnedRelease  # noqa: E402
 
 PIN_PATH = PROJECT_ROOT / "gnn" / "upstream.json"
 #: The conformance job and the workflow file that defines it. The GNN-FEP

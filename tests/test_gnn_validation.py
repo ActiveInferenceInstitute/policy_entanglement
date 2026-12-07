@@ -1,7 +1,7 @@
 """Validation / error-path tests for the GNN bridge (negative controls).
 
 These exercise the bridge and parser guards on genuinely malformed inputs, and
-prove the *pipeline stage itself* (``gnn.runner.run``) returns non-zero on a
+prove the *pipeline stage itself* (``policy_entanglement_gnn.runner.run``) returns non-zero on a
 wrong-coupling GNN source — a non-vacuity check one level above the unit test.
 No mocks; real parsing and arithmetic.
 """
@@ -14,9 +14,9 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from gnn.bridge import build_joint_coupling, per_stream_priors
-from gnn.parser import parse_gnn, parse_gnn_file
-from gnn.runner import SIDECAR_NAME, run
+from policy_entanglement_gnn.bridge import build_joint_coupling, per_stream_priors
+from policy_entanglement_gnn.parser import parse_gnn, parse_gnn_file
+from policy_entanglement_gnn.runner import SIDECAR_NAME, run
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 GNN_DIR = PROJECT_ROOT / "gnn"
@@ -72,7 +72,7 @@ def test_build_joint_coupling_k2_shape_mismatch_raises() -> None:
     model = parse_gnn_file(TOY)
     wrong = replace(model.variable("J"), dims=(2, 2), value=np.zeros((2, 2)))
     # Force a 3x3 J via a fresh variable of the wrong declared cardinality.
-    from gnn.model import GnnVariable
+    from policy_entanglement_gnn.model import GnnVariable
 
     big = GnnVariable(name="J", dims=(3, 3), dtype="float", value=np.zeros((3, 3)))
     broken = replace(model, variables={**model.variables, "J": big})
@@ -83,7 +83,7 @@ def test_build_joint_coupling_k2_shape_mismatch_raises() -> None:
 
 def test_pairwise_coupling_out_of_range_raises() -> None:
     """A K=2 model carrying a J13 edge (stream 3 absent) is rejected."""
-    from gnn.model import GnnVariable
+    from policy_entanglement_gnn.model import GnnVariable
 
     model = parse_gnn(_NO_COUPLING)  # has pi1, pi2 only
     j13 = GnnVariable(name="J13", dims=(2, 2), dtype="float", value=np.zeros((2, 2)))
@@ -93,7 +93,7 @@ def test_pairwise_coupling_out_of_range_raises() -> None:
 
 
 def test_parser_garbage_parameterization_raises() -> None:
-    from gnn.parser import GNNParseError
+    from policy_entanglement_gnn.parser import GNNParseError
 
     bad = _STREAMLESS.replace("J={(0.5,-0.5),(-0.5,0.5)}", "J={(alpha, beta), (gamma, delta)}")
     with pytest.raises(GNNParseError, match="cannot parse InitialParameterization"):

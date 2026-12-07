@@ -1,6 +1,6 @@
 """Upstream-parser conformance test for the project-owned GNN parser.
 
-The project-owned parser (`src/gnn/parser.py`) is cited-not-vendored: it never
+The project-owned parser (`src/policy_entanglement_gnn/parser.py`) is cited-not-vendored: it never
 imports upstream GNN code.  This test makes the "spec-conformant" claim
 checkable by running the **real upstream parser**
 (`gnn.parsers.markdown_parser.MarkdownGNNParser`) of the pinned GNN release
@@ -39,8 +39,8 @@ from typing import Any
 
 import pytest
 
-from gnn.parser import parse_gnn, parse_gnn_file
-from gnn.upstream import (
+from policy_entanglement_gnn.parser import parse_gnn, parse_gnn_file
+from policy_entanglement_gnn.upstream import (
     DIGEST_DRIVER_SOURCE,
     ENV_PINNED_RELEASE,
     ENV_UPSTREAM_ROOT,

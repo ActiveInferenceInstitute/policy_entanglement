@@ -1,6 +1,6 @@
 """Upstream-conformance support for the project-owned GNN parser.
 
-The project-owned parser (:mod:`gnn.parser`) is cited-not-vendored: it
+The project-owned parser (:mod:`policy_entanglement_gnn.parser`) is cited-not-vendored: it
 implements the GNN v1.1 grammar independently and never imports upstream
 code.  This module makes that claim checkable.  It normalizes the project
 parser's output into a comparable digest and compares that digest against the
@@ -38,7 +38,7 @@ from pathlib import Path
 
 import numpy as np
 
-from gnn.model import GnnModel
+from policy_entanglement_gnn.model import GnnModel
 
 #: Conventional directory name of the sibling upstream checkout.
 DEFAULT_UPSTREAM_DIRNAME = "Generalized_Notation_Notation"
@@ -208,7 +208,7 @@ def _normalized_edges(edges: Sequence[Sequence[object]]) -> Counter[tuple[str, s
 
 
 def spec_digest(model: GnnModel) -> dict[str, object]:
-    """Normalize a project-parsed :class:`~gnn.model.GnnModel` into a conformance digest.
+    """Normalize a project-parsed :class:`~policy_entanglement_gnn.model.GnnModel` into a conformance digest.
 
     The digest is the comparable projection of a parsed GNN file: model name,
     version, time, declared variables (dims + dtype), connection edges,

@@ -1,5 +1,5 @@
 /- GENERATED — DO NOT EDIT BY HAND.
-   Emitted by `src/gnn/lean_emit.py` from a GNN v1.1 source file
+   Emitted by `src/policy_entanglement_gnn/lean_emit.py` from a GNN v1.1 source file
    (`gnn/bernoulli_toy.gnn.md`, section 'ActInfPolicyEntanglement_K2_Ising').
 
    This is a TYPED CONTRACT, not a proof.  Type-checking this file certifies the

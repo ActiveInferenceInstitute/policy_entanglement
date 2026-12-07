@@ -25,7 +25,7 @@ from pathlib import Path
 
 import numpy as np
 
-from gnn.model import GnnConnection, GnnModel, GnnVariable
+from policy_entanglement_gnn.model import GnnConnection, GnnModel, GnnVariable
 
 REQUIRED_SECTIONS = (
     "GNNSection",

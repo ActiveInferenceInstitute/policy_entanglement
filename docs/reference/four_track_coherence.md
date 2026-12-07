@@ -40,7 +40,7 @@ above bind the **theorem registry** (prose, equations, Python numerical
 companions, Lean boundary fragment). Supplement
 [`S08_gnn_generalized_notation_extension.md`](../manuscript/S08_gnn_generalized_notation_extension.md)
 adds a **fifth empirical track** — GNN parse, round-trip, and sidecar
-evidence under `src/gnn/` — that does **not** promote registry rows or
+evidence under `src/policy_entanglement_gnn/` — that does **not** promote registry rows or
 extend the four-track proof contract. S08 is concordance-checked and
 VAR-bound, but GNN remains explicitly non-proof-promoting; see
 [`veridical_status.md`](veridical_status.md) and the GNN row in
@@ -271,7 +271,7 @@ now ships Generalized Notation Notation (GNN) [Smékal & Friedman 2023]
 as a **fifth structural-and-numerical representation**, not as a fifth
 proof track. The shipped pieces are concrete and CI-covered:
 
-1. a project-owned GNN v1.1 parser under `src/gnn/`;
+1. a project-owned GNN v1.1 parser under `src/policy_entanglement_gnn/`;
 2. a K=2 Bernoulli round-trip from `gnn/bernoulli_toy.gnn.md` that
    reconstructs the closed-form mutual-information curve;
 3. a Lean typed-contract emitter that produces boundary-compatible

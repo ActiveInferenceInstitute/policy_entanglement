@@ -13,8 +13,8 @@ from pathlib import Path
 
 import pytest
 
-from gnn.model import GnnModel
-from gnn.parser import parse_gnn_file
+from policy_entanglement_gnn.model import GnnModel
+from policy_entanglement_gnn.parser import parse_gnn_file
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 TOY = PROJECT_ROOT / "gnn" / "bernoulli_toy.gnn.md"

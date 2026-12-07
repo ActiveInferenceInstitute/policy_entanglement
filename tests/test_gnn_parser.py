@@ -1,4 +1,4 @@
-"""Tests for the project-owned GNN v1.1 parser (`src/gnn/parser.py`, `model.py`).
+"""Tests for the project-owned GNN v1.1 parser (`src/policy_entanglement_gnn/parser.py`, `model.py`).
 
 No mocks — every test parses real GNN source text or the shipped ``gnn/*.gnn.md``
 files. Negative controls exercise every :class:`GNNParseError` path so the
@@ -12,8 +12,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from gnn.model import GnnConnection, GnnVariable
-from gnn.parser import GNNParseError, parse_gnn, parse_gnn_file
+from policy_entanglement_gnn.model import GnnConnection, GnnVariable
+from policy_entanglement_gnn.parser import GNNParseError, parse_gnn, parse_gnn_file
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 TOY = PROJECT_ROOT / "gnn" / "bernoulli_toy.gnn.md"

@@ -1,13 +1,13 @@
 """Typed model objects for the Generalized Notation Notation (GNN) fifth track.
 
 These dataclasses are the parsed, in-memory representation of a GNN source
-file (see :mod:`gnn.parser`).  They are deliberately framework-agnostic: a
+file (see :mod:`policy_entanglement_gnn.parser`).  They are deliberately framework-agnostic: a
 :class:`GnnModel` knows about GNN sections, variable declarations, connection
 edges, and initial parameterization, but knows *nothing* about the
 policy-entanglement framework's :func:`entangled_posterior` /
 :func:`total_correlation` machinery.  The binding from a parsed model to the
-framework lives in :mod:`gnn.bridge`; the binding to Lean lives in
-:mod:`gnn.lean_emit`.
+framework lives in :mod:`policy_entanglement_gnn.bridge`; the binding to Lean lives in
+:mod:`policy_entanglement_gnn.lean_emit`.
 
 GNN is the notation introduced by Smékal & Friedman (2023); this module
 implements the v1.1 grammar documented at the upstream repository's
@@ -100,7 +100,7 @@ class GnnModel:
 
     The model is the single declarative surface from which the GNN "Triple
     Play" (linguistic / visual / executable views) is emitted.  In this
-    project the executable view is realized by :mod:`gnn.bridge`.
+    project the executable view is realized by :mod:`policy_entanglement_gnn.bridge`.
     """
 
     section: str

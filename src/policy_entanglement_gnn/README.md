@@ -1,4 +1,4 @@
-# README — `src/gnn/`
+# README — `src/policy_entanglement_gnn/`
 
 GNN-sourced round-trip for the K=2 Bernoulli toy plus the GNN-verified
 production harness (fifth representation track).
