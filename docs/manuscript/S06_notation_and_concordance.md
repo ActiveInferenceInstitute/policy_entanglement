@@ -474,7 +474,7 @@ They are listed here so an editor can recognise them by name.
 ### GNN fifth-track concordance (structural-and-numerical) {#sec:notation.gnn}
 
 The fifth track maps each standing symbol of the K=2 toy to its declaration in
-the shipped GNN source `gnn/bernoulli_toy.gnn.md` (parser: `src/gnn/parser.py`;
+the shipped GNN source `gnn/bernoulli_toy.gnn.md` (parser: `src/policy_entanglement_gnn/parser.py`;
 round-trip: `scripts/simulate_gnn.py`; parity test: `tests/test_gnn_concordance.py`).
 This track is **structural-and-numerical**, not a proof track, and the round-trip
 is an **internal-consistency reduction** — the general machinery reduces to the

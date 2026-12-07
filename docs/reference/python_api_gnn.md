@@ -1,4 +1,4 @@
-# Python API — `src/gnn/` (Generalized Notation Notation fifth track)
+# Python API — `src/policy_entanglement_gnn/` (Generalized Notation Notation fifth track)
 
 The `gnn/` subpackage is the project-owned implementation of the GNN bridge
 (manuscript Supplement §S8). It parses authentic GNN v1.1 source files

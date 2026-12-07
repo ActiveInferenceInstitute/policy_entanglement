@@ -22,7 +22,7 @@ cutovers are in; the second one left the documentation behind.
 - **[x] GNN-FEP cutover — pin `v5.1.0`, interim local reader deleted.** `gnn/upstream.json`
   now records schema `gnn-importer-pin/v1`, tag `v5.1.0`, commit
   `75c834bd8519dc7b5adc4d24f16bf393cfd1ecdf`, recorded 2026-11-12. The local pin reader
-  (`src/gnn/upstream.py::load_upstream_pin`, `UpstreamPin` and its shape validation) is gone;
+  (`src/policy_entanglement_gnn/upstream.py::load_upstream_pin`, `UpstreamPin` and its shape validation) is gone;
   the `gnn` arm runs `python -m gnn.importers check … --job gnn-conformance` from the pinned
   release, and `tests/test_gnn_upstream_conformance.py` reads the hand-off through
   `PinnedRelease`. Merge `2ee376e` (PR #24, merged 2026-11-12); the migration is written up in

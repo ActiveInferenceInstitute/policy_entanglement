@@ -1,7 +1,7 @@
 """GNN -> pymdp-harness binding for the production K-stream ensemble.
 
 This module realizes the *executable view* for the **production** simulation
-harness, complementing :mod:`gnn.bridge` (which binds the policy-level toy).
+harness, complementing :mod:`policy_entanglement_gnn.bridge` (which binds the policy-level toy).
 The production ensemble that ``scripts/simulate_pymdp.py`` and the multi-K /
 long-horizon / revertibility / robustness stages materialize is built by
 :func:`simulation.builders.make_ising_ensemble` under the
@@ -28,8 +28,8 @@ from dataclasses import dataclass, replace
 import numpy as np
 from numpy.typing import NDArray
 
-from gnn.bridge import build_joint_coupling, stream_cardinality
-from gnn.model import GnnModel, GnnVariable
+from policy_entanglement_gnn.bridge import build_joint_coupling, stream_cardinality
+from policy_entanglement_gnn.model import GnnModel, GnnVariable
 from simulation.builders import make_ising_ensemble
 from simulation.hyperparameters import (
     PYMDP_ENSEMBLE_COUPLING_LAMBDA,
@@ -88,7 +88,7 @@ def ensemble_from_gnn(model: GnnModel) -> CoupledEnsembleSpec:
     """Build the coupled ensemble from the GNN declarations alone.
 
     Combines :func:`per_stream_specs` with the joint coupling assembled by
-    :func:`gnn.bridge.build_joint_coupling` (single ``J`` for K=2, additive
+    :func:`policy_entanglement_gnn.bridge.build_joint_coupling` (single ``J`` for K=2, additive
     pairwise ``Jab`` for K>2), a zero ``K_c`` matrix, and the declared
     ``gamma`` scalar.
 
@@ -248,7 +248,7 @@ def harness_config(model: GnnModel) -> dict[str, object]:
     """Emit the full pymdp-harness configuration from a GNN model.
 
     This is the production-harness counterpart of
-    :func:`gnn.bridge.to_pymdp_config`: per-stream ``A``/``B``/``C``/``D``
+    :func:`policy_entanglement_gnn.bridge.to_pymdp_config`: per-stream ``A``/``B``/``C``/``D``
     arrays, the joint coupling tensor, ``gamma``, stream count, and control
     cardinalities, sourced entirely from the ``.gnn`` declarations (consumed by
     ``scripts/gnn_to_pymdp.py --harness``).

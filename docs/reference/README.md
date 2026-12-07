@@ -25,7 +25,7 @@ PDF, figure, artifact, and optional MathlibProofs gate facts come from
 | [`../../lean/ActinfPolicyEntanglement/MathlibRefinementRoadmap.md`](../../lean/ActinfPolicyEntanglement/MathlibRefinementRoadmap.md) | Lean-side Mathlib refinement roadmap (lives next to the Lean source it refines); witness-payload-discharge plan for the current registry |
 | [`_theorem_map.md`](_theorem_map.md) | **Auto-generated** per-theorem four-track wiring (21 rows; do not hand-edit) |
 | [`python_api.md`](python_api.md) | API index — quick-jump table to one of the four per-subpackage references |
-| [`python_api_gnn.md`](python_api_gnn.md) | Per-function signatures: `src/gnn/` (parser, round-trip, conformance, Lean typed-contract emitter) |
+| [`python_api_gnn.md`](python_api_gnn.md) | Per-function signatures: `src/policy_entanglement_gnn/` (parser, round-trip, conformance, Lean typed-contract emitter) |
 | [`python_api_lean.md`](python_api_lean.md) | Per-function signatures: `src/lean/` (analytical mirrors of the Lean fragment) |
 | [`python_api_simulation.md`](python_api_simulation.md) | Per-function signatures: `src/simulation/` (pymdp harness + bundle aggregation) |
 | [`python_api_visualizations.md`](python_api_visualizations.md) | Per-function signatures: `src/visualizations/` (figure helpers + PNG metadata) |

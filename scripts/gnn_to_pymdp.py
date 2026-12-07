@@ -7,10 +7,10 @@ declarations.
 
 Two modes:
 
-* default (policy-level, :func:`gnn.bridge.to_pymdp_config`): stream count,
+* default (policy-level, :func:`policy_entanglement_gnn.bridge.to_pymdp_config`): stream count,
   per-stream policy cardinality, per-stream habit priors, the joint coupling
   tensor, and the scalar parameters — the K=2 toy / K-stream ensemble config.
-* ``--harness`` (production harness, :func:`gnn.harness.harness_config`):
+* ``--harness`` (production harness, :func:`policy_entanglement_gnn.harness.harness_config`):
   the full per-stream ``A``/``B``/``C``/``D`` factors, the joint coupling,
   ``gamma``, and control cardinalities for the production ensemble
   (``gnn/production_ensemble.gnn.md`` by default).
@@ -38,9 +38,9 @@ from _bootstrap import ensure_project_paths  # noqa: E402
 
 ensure_project_paths(project_root=PROJECT_ROOT)
 
-from gnn.bridge import to_pymdp_config  # noqa: E402
-from gnn.harness import harness_config  # noqa: E402
-from gnn.parser import parse_gnn_file  # noqa: E402
+from policy_entanglement_gnn.bridge import to_pymdp_config  # noqa: E402
+from policy_entanglement_gnn.harness import harness_config  # noqa: E402
+from policy_entanglement_gnn.parser import parse_gnn_file  # noqa: E402
 
 DEFAULT_GNN = PROJECT_ROOT / "gnn" / "bernoulli_toy.gnn.md"
 DEFAULT_HARNESS_GNN = PROJECT_ROOT / "gnn" / "production_ensemble.gnn.md"
