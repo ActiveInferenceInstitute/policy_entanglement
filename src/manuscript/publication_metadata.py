@@ -118,7 +118,9 @@ def publication_metadata_issues(
                 issues.append(f"{path.relative_to(project_root)}: uses public Publication banner while DOI is pending")
     else:
         if configured_doi != CANONICAL_PUBLICATION_DOI:
-            issues.append(f"docs/manuscript/config.yaml: doi {configured_doi!r} != canonical {CANONICAL_PUBLICATION_DOI!r}")
+            issues.append(
+                f"docs/manuscript/config.yaml: doi {configured_doi!r} != canonical {CANONICAL_PUBLICATION_DOI!r}"
+            )
         configured_version_doi = _version_doi_from_config(project_root)
         configured_version_record = _version_record_from_config(project_root)
         if not configured_version_doi:
