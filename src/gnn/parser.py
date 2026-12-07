@@ -196,6 +196,12 @@ def _parse_param_blocks(body: str) -> dict[str, np.ndarray]:
             parsed = ast.literal_eval(literal)
         except (ValueError, SyntaxError) as exc:
             raise GNNParseError(f"cannot parse InitialParameterization for {name!r}: {exc}") from exc
+        # A block holding exactly one group, ``{(a, b)}`` or ``{(x)}``, is that group:
+        # GNN v6.0.0's parser reads it as the 1-D value, not a one-row matrix.
+        # Consumers reshape through ``matrix()``/``vector()``/``scalar()``, so only
+        # the raw value (and the upstream conformance digest) depends on this.
+        if isinstance(parsed, list) and len(parsed) == 1 and isinstance(parsed[0], list):
+            parsed = parsed[0]
         out[name] = np.asarray(parsed, dtype=np.float64)
         i = j + 1
     return out

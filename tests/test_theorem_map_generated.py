@@ -110,7 +110,9 @@ def test_every_current_theorem_has_python_and_test_columns(generator_module) -> 
     from manuscript.registry import load_registry  # noqa: E402
 
     registry = load_registry(PROJECT / "docs" / "manuscript" / "refs")
-    raw = yaml.safe_load((PROJECT / "docs" / "manuscript" / "refs" / "labels.yaml").read_text(encoding="utf-8"))["theorems"]
+    raw = yaml.safe_load((PROJECT / "docs" / "manuscript" / "refs" / "labels.yaml").read_text(encoding="utf-8"))[
+        "theorems"
+    ]
     missing: list[str] = []
     for label, theorem in registry.labels.theorems.items():
         if not theorem.has_lean_companion:

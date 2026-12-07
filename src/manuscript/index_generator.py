@@ -165,8 +165,7 @@ def build_index_text(*, manuscript_dir: Path) -> str:
     body.append("## Authoring rules — required reading")
     body.append("")
     body.append(
-        "The manuscript ↔ code contract is documented in "
-        "[`../docs/guides/styleguide.md`](../guides/styleguide.md):"
+        "The manuscript ↔ code contract is documented in [`../docs/guides/styleguide.md`](../guides/styleguide.md):"
     )
     body.append("")
     body.append("* every numeric value reaches the prose via `[[VAR:key]]` (no hardcoded numbers);")

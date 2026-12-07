@@ -11,6 +11,23 @@ those counts moved between rounds.
 
 ---
 
+## Pending — GNN pin v6.0.0 (2026-12-07)
+
+- **Pin advanced**: `gnn/upstream.json` moves from `v5.4.0` at
+  `e2bba8ae2bb5c656558a59cfa5927229f3f4e436` to `v6.0.0` at
+  `574a43ed25670d52e1e6c0a8418ab25cb2f47041`. Schema, repository and the
+  parser module/class are unchanged; `.github/GNN.md`, `gnn/README.md`,
+  `docs/guides/gate.md` and the pinned-tag constants in the conformance tests
+  follow. The stale `8db7dab691a9` pointer in `.github/GNN.md` now names the
+  pinned commit.
+- **Single-group parameter blocks**: GNN v6.0.0 reads `NAME={(a, b)}` and
+  `NAME={(x)}` as the 1-D value rather than a one-row matrix. `src/gnn/parser.py`
+  now does the same, so the upstream conformance digests agree again. Consumers
+  reshape through `matrix()` / `vector()` / `scalar()`, so model arrays are
+  unchanged.
+- **Formatting**: three files on `main` that the current `ruff format` rejected
+  are reformatted, so the `format` arm is green again.
+
 ## Pending — pymdp 1.0.5 documentation and lock gate (2026-11-17)
 
 - **Docs follow the pin**: PR #25 (`102369c`) moved `inferactively-pymdp` to
