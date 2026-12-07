@@ -26,8 +26,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from gnn.bridge import stream_cardinality
-from gnn.harness import (
+from policy_entanglement_gnn.bridge import stream_cardinality
+from policy_entanglement_gnn.harness import (
     conformance_negative_control,
     conformance_report,
     ensemble_from_gnn,
@@ -35,9 +35,9 @@ from gnn.harness import (
     per_stream_specs,
     production_ensemble,
 )
-from gnn.model import GnnModel, GnnVariable
-from gnn.parser import parse_gnn_file
-from gnn.runner import CONFORMANCE_SIDECAR_NAME, run
+from policy_entanglement_gnn.model import GnnModel, GnnVariable
+from policy_entanglement_gnn.parser import parse_gnn_file
+from policy_entanglement_gnn.runner import CONFORMANCE_SIDECAR_NAME, run
 from simulation.builders import (
     ising_coupling_tensor,
     make_ising_ensemble,

@@ -27,7 +27,7 @@ REQUIRED_DOCUMENTED_DIRS = (
     PROJECT / "src" / "lean",
     PROJECT / "src" / "manuscript",
     PROJECT / "src" / "simulation",
-    PROJECT / "src" / "gnn",
+    PROJECT / "src" / "policy_entanglement_gnn",
     PROJECT / "src" / "reporting",
     PROJECT / "src" / "visualizations",
     PROJECT / "tests",

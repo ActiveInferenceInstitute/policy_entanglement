@@ -11,6 +11,16 @@ those counts moved between rounds.
 
 ---
 
+## Pending — local GNN package renamed (2026-12-07)
+
+- **`src/gnn/` is now `src/policy_entanglement_gnn/`**: the project-owned parser,
+  model, bridge, harness, runner, Lean emitter and upstream-conformance modules
+  no longer install under the top-level import name `gnn`, which belongs to the
+  Generalized_Notation_Notation distribution. Imports, scripts, tests and docs
+  follow; `from gnn.parser import ...` becomes
+  `from policy_entanglement_gnn.parser import ...`. The `gnn/` model directory
+  and the `gnn/upstream.json` pin stay where they are.
+
 ## Pending — GNN pin v6.0.0 (2026-12-07)
 
 - **Pin advanced**: `gnn/upstream.json` moves from `v5.4.0` at

@@ -71,7 +71,7 @@ Both jobs install `uv` with `astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bb
 
 `ci` syncs `uv --frozen --group sim`; `gnn-conformance` syncs `uv --frozen`
 (default groups only), because the conformance test needs `numpy` and the
-project's own `gnn` package, not the pymdp/JAX stack.
+project's own `policy_entanglement_gnn` package, not the pymdp/JAX stack.
 
 ## GNN conformance arm
 

@@ -47,7 +47,7 @@ test does not read the pin and keeps no copy of its shape.
 
 **Cutover record.** `8f293d9ba810e6eda5c09842d9c7ed9ffa5f92c1` (`v5.0.3`,
 which predates the reader) → `75c834bd8519dc7b5adc4d24f16bf393cfd1ecdf`
-(`v5.1.0`). In the same change: `src/gnn/upstream.py::load_upstream_pin` and its
+(`v5.1.0`). In the same change: `src/policy_entanglement_gnn/upstream.py::load_upstream_pin` and its
 pin-shape tests were removed, `scripts/gate.py` passes the pin, pointer and spec
 checks to the reader, and this pointer replaced its interim and blocked text.
 
@@ -70,7 +70,7 @@ refs, origin, local config and the working tree are unchanged.
 After the shared reader reports the pin, the pointer and the three specs, the
 arm runs `python -m pytest -q tests/test_gnn_upstream_conformance.py`, which:
 
-- extracts `src/gnn` from the pinned commit with `git archive` so the bytes
+- extracts `src/policy_entanglement_gnn` from the pinned commit with `git archive` so the bytes
   under test are the pinned release's bytes, not the checkout's working tree;
 - checks the executed parser's SHA-256 against the pinned blob;
 - parses the three specs [`../gnn/bernoulli_toy.gnn.md`](../gnn/bernoulli_toy.gnn.md),
@@ -78,7 +78,7 @@ arm runs `python -m pytest -q tests/test_gnn_upstream_conformance.py`, which:
   [`../gnn/production_ensemble.gnn.md`](../gnn/production_ensemble.gnn.md) with
   the pinned `MarkdownGNNParser`, requiring no errors or warnings;
 - compares normalized digests field by field with the project-owned parser in
-  `src/gnn/parser.py`, with a dtype mutant (`type=bool`: project `bool`,
+  `src/policy_entanglement_gnn/parser.py`, with a dtype mutant (`type=bool`: project `bool`,
   upstream `binary`) proving the comparison is not vacuous. The earlier
   spaced-heading control is gone because `v5.1.0` now reads the spaced ontology
   heading that `v5.0.3` ignored.
@@ -88,7 +88,7 @@ It does not scan the rest of the repository for `*.gnn.md`.
 ## Workflow plumbing
 
 The job syncs the default `uv` groups only (`uv sync --frozen`): the
-conformance test needs `numpy` and the project's own `gnn` package, not the
+conformance test needs `numpy` and the project's own `policy_entanglement_gnn` package, not the
 pymdp/JAX `sim` group. The resolved pin is written to the job summary by the
 arm itself (`gnn-version=… commit=…`).
 

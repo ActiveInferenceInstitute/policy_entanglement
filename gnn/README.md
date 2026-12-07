@@ -12,4 +12,4 @@ Round-trip and emission: `uv run python scripts/simulate_gnn.py`. Structural
 config: `uv run python scripts/gnn_to_pymdp.py`. The conformance tests are
 `tests/test_gnn_upstream_conformance.py` and `tests/test_simulate_gnn.py`.
 
-The package side of the bridge is [`../src/gnn/AGENTS.md`](../src/gnn/AGENTS.md).
+The package side of the bridge is [`../src/policy_entanglement_gnn/AGENTS.md`](../src/policy_entanglement_gnn/AGENTS.md).

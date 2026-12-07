@@ -18,7 +18,7 @@ from types import ModuleType
 
 import pytest
 
-from gnn.upstream import PinnedRelease
+from policy_entanglement_gnn.upstream import PinnedRelease
 
 PROJECT = Path(__file__).resolve().parent.parent
 GATE_PATH = PROJECT / "scripts" / "gate.py"
@@ -184,7 +184,7 @@ def test_reader_command_is_the_contract_arm(tmp_path: Path, monkeypatch: pytest.
     the shared reader, so the arm's contribution is the command: the contract's
     `check --repo .` form, the member's workflow and job, and the selected
     commit and tag. `python -m gnn.importers` must resolve to the pinned
-    release's `src/`, never to the project's own `gnn` package.
+    release's `src/`, never to this project's `policy_entanglement_gnn` package.
     """
     captured: dict[str, object] = {}
 

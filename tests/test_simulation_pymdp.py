@@ -201,8 +201,8 @@ def _gnn_declared_production_ensemble():  # type: ignore[no-untyped-def]
     """The production ensemble reconstructed from ``gnn/production_ensemble.gnn.md``."""
     from pathlib import Path
 
-    from gnn.harness import ensemble_from_gnn
-    from gnn.parser import parse_gnn_file
+    from policy_entanglement_gnn.harness import ensemble_from_gnn
+    from policy_entanglement_gnn.parser import parse_gnn_file
 
     spec_path = Path(__file__).resolve().parents[1] / "gnn" / "production_ensemble.gnn.md"
     return ensemble_from_gnn(parse_gnn_file(spec_path))

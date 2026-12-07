@@ -6,7 +6,7 @@ only binds output directories and forwards here.
 
 The round-trip reconstructs the K=2 Bernoulli/Ising mutual-information curve
 from ``gnn/bernoulli_toy.gnn.md`` via the framework's general machinery
-(:mod:`gnn.bridge`, which never touches the closed form) and compares it to the
+(:mod:`policy_entanglement_gnn.bridge`, which never touches the closed form) and compares it to the
 closed-form ``ising_mutual_information`` — the comparison oracle imported *here*
 in the runner, never in the bridge.  This is an integration / internal-
 consistency check (the general machinery reduces to the closed form for this
@@ -21,7 +21,7 @@ assertion.
 The same stage also verifies the **production harness** against its GNN
 specification: :func:`compute_production_conformance` compares
 ``gnn/production_ensemble.gnn.md`` elementwise against
-:func:`gnn.harness.production_ensemble` (the ensemble
+:func:`policy_entanglement_gnn.harness.production_ensemble` (the ensemble
 ``simulation.builders.make_ising_ensemble`` materializes under the
 ``simulation.hyperparameters`` constants) and emits
 ``output/data/gnn_production_conformance.json`` with the per-array residuals
@@ -38,11 +38,11 @@ from pathlib import Path
 import numpy as np
 from numpy.typing import NDArray
 
-from gnn.bridge import reconstruct_mi_curve
-from gnn.harness import conformance_negative_control, conformance_report, production_ensemble
-from gnn.lean_emit import emit_lean_structure
-from gnn.parser import parse_gnn_file
 from lean.bernoulli_toy import ising_mutual_information  # INDEPENDENT comparison oracle (closed form)
+from policy_entanglement_gnn.bridge import reconstruct_mi_curve
+from policy_entanglement_gnn.harness import conformance_negative_control, conformance_report, production_ensemble
+from policy_entanglement_gnn.lean_emit import emit_lean_structure
+from policy_entanglement_gnn.parser import parse_gnn_file
 from simulation.hyperparameters import (
     BERNOULLI_VERIFICATION_TOLERANCE,
     PARAMETER_SWEEP_LAMBDAS,
@@ -114,8 +114,8 @@ def compute_production_conformance(gnn_dir: Path) -> dict[str, object]:
     """Compare the production spec against the harness build and build the payload.
 
     Parses ``gnn/production_ensemble.gnn.md``, reconstructs the ensemble from
-    its declarations (:func:`gnn.harness.ensemble_from_gnn`), compares it
-    elementwise against :func:`gnn.harness.production_ensemble`, and embeds a
+    its declarations (:func:`policy_entanglement_gnn.harness.ensemble_from_gnn`), compares it
+    elementwise against :func:`policy_entanglement_gnn.harness.production_ensemble`, and embeds a
     control-slice-swap negative control.  Returns a JSON-serializable dict
     (deterministic given the GNN source and the hyperparameters).
     """
@@ -177,7 +177,7 @@ def _plot(payload: dict[str, object], fig_path: Path) -> None:
         fig_path,
         metadata=figure_metadata(
             source_script="scripts/simulate_gnn.py",
-            source_function="gnn.runner.run",
+            source_function="policy_entanglement_gnn.runner.run",
             hyperparameters={
                 "lambda_grid": payload["lambda_grid"],
                 "coupling": "ising_symmetric",

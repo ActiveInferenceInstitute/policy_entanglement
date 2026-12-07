@@ -1,4 +1,4 @@
-# AGENTS.md — `src/gnn/`
+# AGENTS.md — `src/policy_entanglement_gnn/`
 
 Fifth-track **empirical** GNN round-trip: parse a `.gnn.md` spec, reconstruct
 the K=2 Bernoulli mutual-information curve through the general machinery,
@@ -56,7 +56,7 @@ moved to the `type=bool` / `binary` dtype difference).
 - Live counts and residuals → `output/reports/test_results.json` / sidecar JSON, not folder docs.
 - The upstream pin is a **custody pin** (`gnn/upstream.json`): keep the canonical release (tag + full commit) pinned; re-pinning is a deliberate change that moves the recorded commit and re-runs the conformance test.
 - Do not add a pin reader here. The `gnn` arm reads the pin once to select what to fetch and calls `python -m gnn.importers` (the GNN–FEP shared reader) from the pinned tree; the conformance test receives the selected release through `POLICY_ENTANGLEMENT_GNN_RELEASE`.
-- Never import upstream GNN code from `src/` — the conformance test runs the real upstream parser out-of-process against the **pinned** tree (`git archive <commit> src/gnn` onto the checkout's interpreter), so the bytes under test are the pinned release's bytes.
+- Never import upstream GNN code from `src/` — the conformance test runs the real upstream parser out-of-process against the **pinned** tree (`git archive <commit> src/policy_entanglement_gnn` onto the checkout's interpreter), so the bytes under test are the pinned release's bytes.
 - The conformance check must stay non-vacuous: the upstream test's spaced-section mutant must diverge, and the harness control-swap must produce a non-zero residual.
 - No thresholds in the conformance comparison: production arrays are small rational matrices, so declared and built ensembles must agree exactly.
 - `POLICY_ENTANGLEMENT_GNN_ROOT` selects an upstream checkout explicitly; when unset the sibling checkout is used and an unavailable checkout skips the upstream test with a reason.
