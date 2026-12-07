@@ -44,7 +44,8 @@ page is self-contained and easy to grep:
 * **`policy_entanglement_gnn/`** — `parser.py`, `model.py`, `bridge.py`, `harness.py`, `upstream.py`, `runner.py`,
   `lean_emit.py`.
 * **`dashboard_types/`** — `dashboard.py` (shared dashboard datatypes +
-  builder consumed by `scripts/build_dashboard.py`).
+  builder consumed by `scripts/build_dashboard.py`), `payload.py`,
+  `panel_builders.py`, `plotly_traces.py`.
 * **`orchestration/`** — `run_all.py` (library pipeline runner for
   `scripts/run_all.py`).
 * **`gates/`** — `regression_gate.py` (library regression gate for
@@ -141,6 +142,41 @@ def write_dashboard(args: argparse.Namespace) -> dict[str, Path]
 > [`docs/manuscript/readiness.py`](python_api_manuscript.md#readinesspy)
 > (consumed by `scripts/readiness_report.py`); the `reporting/`
 > subpackage covers only the standalone dashboard helpers above.
+
+### `dashboard_types/payload.py`
+
+Typed, frozen payload shared by the dashboard builder and the panel builders.
+
+```python
+@dataclass(frozen=True)
+class DashboardPayload: ...
+def build_dashboard_payload(args: argparse.Namespace) -> DashboardPayload
+```
+
+### `dashboard_types/panel_builders.py`
+
+One pure builder per dashboard panel, composing the six views from the
+sweep and invariant series in the payload.
+
+```python
+def mi_curves_panel(payload: DashboardPayload) -> Panel
+def fe_curves_panel(payload: DashboardPayload) -> Panel
+def entropy_decomp_panel(args: argparse.Namespace, payload: DashboardPayload) -> Panel
+def joint_heatmap_panel(payload: DashboardPayload) -> Panel
+def schmidt_panel(payload: DashboardPayload) -> Panel
+def phase_panel(args: argparse.Namespace, payload: DashboardPayload) -> Panel
+```
+
+### `dashboard_types/plotly_traces.py`
+
+Shared Plotly trace and layout dictionaries used by the panel builders.
+
+```python
+def scatter_line(*, name: str, x: list[float], y: list[float], ...) -> dict[str, Any]
+def scatter_markers(*, name: str, x: list[float], y: list[float], ...) -> dict[str, Any]
+def heatmap(*, z: list[list[float]], x_labels: list[str], y_labels: list[str], ...) -> dict[str, Any]
+def axis_layout(*, x_title: str, y_title: str, legend_y: float = -0.2) -> dict[str, Any]
+```
 
 ### `orchestration/run_all.py`
 
