@@ -784,8 +784,9 @@ figures:
       coupling term $\lambda \langle J \rangle_{q_\lambda}$, and
       multi-information $I(q_\lambda)$ (same quantity as the entropy
       gap in panel D).  Panel B: per-stream VFE
-      $F[q^k_\lambda]$.  Panel C: expected EFE under posterior
-      $\langle G_k\rangle_{q^k_\lambda}$ per stream plus their sum.
+      $F[q^k_\lambda]$.  Panel C: expected cost EFE under posterior
+      $\langle G_k\rangle_{q^k_\lambda}$ per stream plus their sum
+      ($G_k=-\text{neg\_efe}$; smaller is preferred).
       Panel D: joint vs sum-of-marginal entropy with the gap shaded
       as the total correlation $I(q_\lambda)$.  Every curve is
       computed by
@@ -823,7 +824,8 @@ figures:
       Per-stream expected EFE
       $\langle G_k \rangle_{q^k_\lambda}$ as $\lambda$ sweeps the
       `simulation.hyperparameters.PYMDP_SWEEP_LAMBDAS` grid.  Each
-      $G_k$ is pymdp's own EFE vector from `Agent.infer_policies`,
+      $G_k=-\text{neg\_efe}$ is the cost-convention EFE converted from
+      pymdp's `Agent.infer_policies` return value (smaller is preferred),
       averaged against the coupled marginal $q^k_\lambda$ via
       `simulation.inference.expected_free_energy_under_posterior`;
       the dashed line is the cross-stream sum.  Companion field on

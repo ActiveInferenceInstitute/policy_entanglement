@@ -69,8 +69,9 @@ below.
 
 * **Variational free energy.**
   $F[q] = \mathbb{E}_q[\log q - \log \mathcal{E}] + \gamma\,\mathbb{E}_q[G]$.
-  $F$ is *non-negative* on the natural domain (Gibbs inequality with
-  fixed $\mathcal{E}$) and is the *quantity to be minimized*.  Every
+  $F$ is *non-negative* on the natural domain when $G \ge 0$ (Gibbs
+  inequality with fixed $\mathcal{E}$); a rewarded EFE cost $G < 0$ can
+  make the total negative.  It is the *quantity to be minimized*.  Every
   $F[q_\lambda]$, $F[q^k_\lambda]$, and $\sum_k F[q^k]$ in the
   manuscript follows this sign — *no inverted-sign "ELBO" form appears
   anywhere*; an apparent extra minus in a body equation is a typo, not

@@ -14,7 +14,7 @@ page is self-contained and easy to grep:
 | Subpackage | Purpose | Detailed reference |
 |---|---|---|
 | [`src/lean/`](../../src/lean/) | Analytical mirrors of the Lean boundary fragment | [`python_api_lean.md`](python_api_lean.md) |
-| [`src/simulation/`](../../src/simulation/) | pymdp 1.0.5 POMDP harness | [`python_api_simulation.md`](python_api_simulation.md) |
+| [`src/simulation/`](../../src/simulation/) | pymdp POMDP harness | [`python_api_simulation.md`](python_api_simulation.md) |
 | [`src/visualizations/`](../../src/visualizations/) | Reusable plotting helpers | [`python_api_visualizations.md`](python_api_visualizations.md) |
 | [`src/manuscript/`](../../src/manuscript/) | Auto-injection + validation toolkit | [`python_api_manuscript.md`](python_api_manuscript.md) |
 | [`src/policy_entanglement_gnn/`](../../src/policy_entanglement_gnn/) | GNN parser + round-trip + production-harness conformance + pinned-upstream conformance + Lean typed-contract emitter | [`python_api_gnn.md`](python_api_gnn.md) |
@@ -139,7 +139,7 @@ def write_dashboard(args: argparse.Namespace) -> dict[str, Path]
 ```
 
 > Release-readiness orchestration lives in
-> [`docs/manuscript/readiness.py`](python_api_manuscript.md#readinesspy)
+> [`manuscript/readiness.py`](python_api_manuscript.md#readinesspy)
 > (consumed by `scripts/readiness_report.py`); the `reporting/`
 > subpackage covers only the standalone dashboard helpers above.
 

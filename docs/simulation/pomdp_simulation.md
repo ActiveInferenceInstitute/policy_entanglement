@@ -1,4 +1,4 @@
-# pymdp 1.0.5 POMDP simulation harness
+# pymdp POMDP simulation harness
 
 The `simulation` subpackage under `src/simulation/` exercises the
 manuscript's λ-deformation framework inside a fully grounded POMDP —
@@ -13,7 +13,7 @@ The harness is intentionally layered:
 2. **`simulation/builders.py`** — deterministic constructors for the
    K-stream Ising toy and helpers for the `A`/`B` matrices that mirror
    the Bernoulli example in the manuscript (`§6`).
-3. **`simulation/agents.py`** — pymdp 1.0.5 `Agent` adapter; the
+3. **`simulation/agents.py`** — pymdp `Agent` adapter; the
    *only* module that imports `pymdp`/`jax`.  Gracefully degrades
    when the `sim` group is not installed.
 4. **`simulation/inference.py`** — per-stream EFE / policy-posterior
@@ -25,7 +25,7 @@ The harness is intentionally layered:
 
 ## Install
 
-`inferactively-pymdp==1.0.5` is the optional package dependency surfaced
+`inferactively-pymdp==1.0.5` is the configured optional package dependency surfaced
 via the `sim` group; it provides the `pymdp` import/API used below:
 
 ```bash
@@ -40,7 +40,7 @@ configured multi-K sweep is exercised by
 emitting the figures `multi_k_total_correlation`,
 `multi_k_aligned_mass`, `multi_k_tt_rank_profile`.
 
-**JAX float32 precision boundary.** `inferactively-pymdp==1.0.5`
+**JAX float32 precision boundary.** The configured `inferactively-pymdp` dependency
 pulls in JAX, which uses **float32 by default**.  The closed-form
 analytical track in `lean/*.py` runs in **float64** (numpy default).
 This precision mismatch is why the pymdp-vs-closed-form agreement
@@ -94,10 +94,18 @@ inferactively-pymdp==1.0.5
 jax 0.9.2
 Agent(..., policy_len=1, gamma=1.0, inference_algo='fpi', batch_size=1, ...)
 Agent.infer_states(observations, empirical_prior, ...)
-Agent.infer_policies(qs) -> (q_pi, G)
+Agent.infer_policies(qs) -> (q_pi, neg_efe)
 ```
 
-That matches the adapter calls in `agents.py` and `inference.py`.
+That matches the adapter calls in `agents.py` and `inference.py`: the adapter
+retains the actual `q_pi`, converts `neg_efe` to cost `G=-neg_efe`, and reads
+policy prior `E` independently of initial-state prior `D`.
+
+Positive-only and reversed grids are valid. Zero-reference summaries and KL
+curves use an independently evaluated zero bundle with the same ensemble
+parameters, not the first requested row. Monotonic checks use lambda order;
+CSV and snapshot names preserve tiny positive values rather than labeling
+them zero. Actual zero-coupling aligned mass need not equal the uniform reference.
 
 ## Quick example
 
