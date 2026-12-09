@@ -24,8 +24,8 @@ $\lambda_{\mathrm{gen}} = [[VAR:pymdp_ensemble_coupling_lambda:g]]$.
 ┌──────────── pymdp [[VAR:pymdp_distribution_version]] mean-field layer (per-stream) ──────────────┐
 │  Agent(A, B, C, D, gamma, inference_algo='fpi')   ← deterministic   │
 │    .infer_states([obs], prior)  ──▶ qs                              │
-│    .infer_policies(qs)          ──▶ q_pi^k, G_k                     │
-│  Output: per-stream policy PMF q_pi^k and EFE vector G_k.           │
+│    .infer_policies(qs)          ──▶ q_pi^k, neg_efe                 │
+│  Output: policy PMF q_pi^k and cost EFE G_k = -neg_efe.             │
 └─────────────────────────────────────────────────────────────────────┘
                               │
                               ▼  fed to analytical layer
@@ -86,7 +86,7 @@ uv run python scripts/simulate_pymdp.py
 Three contracts are load-bearing:
 
 1. **No double-counting.**  pymdp's `q_pi^k` already contains the
-   per-stream `γ · G_k` softmax bias.  The analytical layer therefore
+   per-stream `γ · neg_efe = -γ · G_k` softmax bias.  The analytical layer therefore
    passes `zero_G` to `entangled_posterior` so the coupling potentials
    `λ · J` and `γ · λ · K_c` are added *once*, not twice.
 2. **λ = 0 sentinel.**  At $\lambda = 0$ the *marginals* of the
@@ -113,7 +113,8 @@ Three contracts are load-bearing:
 **Note on precision.**  `inferactively-pymdp==1.0.5` provides the pymdp
 import/API, whose JAX path uses `float32` for per-stream inference
 (`infer_states`, `infer_policies`).  The harness recasts the
-resulting policy posteriors $q^k_\pi$ and EFE values $G_k(\pi)$ to
+resulting policy posteriors $q^k_\pi$ and cost-convention EFE values
+$G_k(\pi) = -\text{neg\_efe}$ to
 `float64` at the analytical-layer boundary in
 [`src/simulation/inference.py`](../../src/simulation/inference.py), so
 downstream observables (the entangled posterior, free-energy bundle,

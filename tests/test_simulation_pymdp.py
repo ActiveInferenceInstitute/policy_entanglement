@@ -1,4 +1,4 @@
-"""End-to-end tests for the pymdp 1.0.5 simulation harness.
+"""End-to-end tests for the installed pymdp simulation harness.
 
 Marked ``requires_pymdp`` — the suite skips entirely when the ``sim``
 group is not installed, keeping the lean infra runner green.
@@ -12,7 +12,7 @@ import pytest
 from simulation.agents import pymdp_available
 
 if not pymdp_available():
-    pytestmark = pytest.mark.skip(reason="pymdp 1.0.5 not installed (uv sync --group sim)")
+    pytestmark = pytest.mark.skip(reason="pymdp/JAX runtime unavailable (uv sync --group sim)")
 else:
     pytestmark = pytest.mark.requires_pymdp
 
@@ -21,11 +21,13 @@ from lean.joint_dist import is_pmf, joint_marginals
 from simulation.agents import build_pymdp_agent, build_pymdp_agents
 from simulation.builders import make_bernoulli_stream, make_ising_ensemble
 from simulation.inference import (
+    _run_pymdp_per_stream,
     coupled_policy_posterior,
     per_stream_efe,
     per_stream_policy_posterior,
 )
 from simulation.rollout import simulate_coupled_rollout
+from simulation.specs import CoupledEnsembleSpec, StreamSpec
 from simulation.sweep import (
     LambdaSweepResult,
     lambda_sweep,
@@ -71,6 +73,72 @@ def test_per_stream_efe_returns_finite_vectors() -> None:
         assert G.ndim == 1
         assert G.shape[0] == 2
         assert np.isfinite(G).all()
+
+
+def test_efe_costs_negate_installed_negative_efe_without_changing_posterior() -> None:
+    import jax.numpy as jnp
+
+    spec = make_ising_ensemble(num_streams=2, preference_strength=2.0)
+    observations = [0, 1]
+    costs = per_stream_efe(spec, observations)
+    posteriors = per_stream_policy_posterior(spec, observations)
+    for agent, obs, cost, posterior in zip(build_pymdp_agents(spec), observations, costs, posteriors, strict=True):
+        qs = agent.infer_states([jnp.asarray([obs])], agent.D)
+        raw_q, neg_efe = agent.infer_policies(qs)
+        expected_q = np.asarray(raw_q, dtype=np.float64).reshape(-1)
+        expected_q /= expected_q.sum()
+        np.testing.assert_array_equal(cost, -np.asarray(neg_efe, dtype=np.float64).reshape(-1))
+        np.testing.assert_allclose(posterior, expected_q, atol=1e-12, rtol=0.0)
+        assert np.ptp(cost) > 0.0
+        assert int(np.argmin(cost)) == int(np.argmax(posterior))
+
+
+def test_policy_posterior_is_softmax_of_costs_and_policy_log_prior() -> None:
+    """`q_pi = softmax(-gamma * G + ln E)` on a toy whose preferred policy is known.
+
+    `C` rewards observation 0 and `A` is the identity, so the policy that
+    stays in state 0 is preferred by construction; `E` is the actual policy
+    prior pymdp applied, not the state prior `D` (which is non-uniform here).
+    """
+    import jax.numpy as jnp
+
+    A = np.eye(2)
+    B = np.zeros((2, 2, 2))
+    B[:, :, 0] = np.eye(2)  # action 0: stay
+    B[:, :, 1] = np.fliplr(np.eye(2))  # action 1: switch state
+    stream = StreamSpec(
+        A=A,
+        B=B,
+        C=np.array([2.0, 0.0]),
+        D=np.array([0.9, 0.1]),
+        name="preferred-stay",
+    )
+    spec = CoupledEnsembleSpec(
+        streams=(stream,),
+        coupling_j=np.zeros(2),
+        coupling_kc=np.zeros(2),
+        gamma=1.0,
+    )
+
+    q_pi, G, E = _run_pymdp_per_stream(spec, [0])
+
+    assert int(np.argmin(G[0])) == 0, "the preferred policy must have the smallest cost"
+    assert G[0][0] == pytest.approx(-2.0, abs=1e-6)
+    assert not np.allclose(E[0], stream.D), "the policy prior is Agent.E, not the state prior D"
+    logits = -float(spec.gamma) * G[0] + np.log(E[0])
+    expected = np.exp(logits - logits.max())
+    expected /= expected.sum()
+    np.testing.assert_allclose(q_pi[0], expected, atol=1e-7, rtol=0.0)
+
+    agent = build_pymdp_agent(stream, gamma=spec.gamma)
+    qs = agent.infer_states([jnp.asarray([0])], agent.D)
+    _q_pi, neg_efe = agent.infer_policies(qs)
+    np.testing.assert_allclose(
+        G[0],
+        -np.asarray(neg_efe, dtype=np.float64).reshape(-1),
+        atol=1e-7,
+        rtol=0.0,
+    )
 
 
 def test_per_stream_observations_length_validation() -> None:

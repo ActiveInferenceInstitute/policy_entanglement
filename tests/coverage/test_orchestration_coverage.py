@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from PIL import Image
 
 from gates import regression_gate as rg
 from lean import mathlib_proofs_gate as mpg
@@ -714,7 +715,34 @@ def test_build_pdf_main_success_path(tmp_path: Path, monkeypatch: pytest.MonkeyP
     assert bp.main(project_root=tmp_path) == 0
 
 
+def _seed_readiness_inputs(tmp_path: Path) -> None:
+    """Give the finalized readiness report the inputs `run_all` re-reads."""
+    _seed_labels_yaml(tmp_path)
+    reports = tmp_path / "output" / "reports"
+    reports.mkdir(parents=True, exist_ok=True)
+    (reports / "test_results.json").write_text(
+        json.dumps(
+            {
+                "project": {
+                    "total": 1,
+                    "passed": 1,
+                    "skipped": 0,
+                    "failed": 0,
+                    "coverage_percent": 95.0,
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    pdf = tmp_path / "output" / "pdf" / "actinf_policy_entanglement_lean_combined.pdf"
+    pdf.parent.mkdir(parents=True)
+    with Image.new("RGB", (16, 16), "white") as image:
+        image.save(pdf, format="PDF")
+    pdf.with_suffix(".log").write_text(f"Output written on {pdf.name} (1 page)\n", encoding="utf-8")
+
+
 def test_run_all_inserts_pdf_and_mathlib_stages(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _seed_readiness_inputs(tmp_path)
     scripts = tmp_path / "scripts"
     scripts.mkdir()
     (scripts / "build_lean.py").write_text("import sys\nsys.exit(0)\n", encoding="utf-8")
