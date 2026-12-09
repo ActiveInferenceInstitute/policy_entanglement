@@ -94,7 +94,7 @@ inferactively-pymdp==1.0.5
 jax 0.9.2
 Agent(..., policy_len=1, gamma=1.0, inference_algo='fpi', batch_size=1, ...)
 Agent.infer_states(observations, empirical_prior, ...)
-Agent.infer_policies(qs) -> (q_pi, G)
+Agent.infer_policies(qs) -> (q_pi, neg_efe)
 ```
 
 That matches the adapter calls in `agents.py` and `inference.py`: the adapter

@@ -264,12 +264,17 @@ $[[VAR:long_horizon_steady_state_tol:g]]$; adjacent-step KL is also
 stored separately, with max
 $[[VAR:long_horizon_adjacent_kl_max:.4f]]$ nats, so the two
 semantics are not conflated.  The per-stream marginal trajectory
-reaches a stable steady state, summarised by
-$[[VAR:long_horizon_habit_accumulation:.4f]]$.  **Honest scope (no
+settles into a reproducible periodic orbit (a stable 4-cycle under the
+coupled posterior's deterministic sampling), so the strict max-tail
+bound is the orbit-radius witness, summarised by
+$[[VAR:long_horizon_habit_accumulation:.4f]]$.  The bound is dominated
+by that radius, not by a decaying transient: longer horizons and wider
+tail windows do not reduce it (issue-008 sweep).  **Honest scope (no
 over-claim):** the rollout agents perform **no parameter learning**
 (the `A`/`B`/`D` matrices are static); this quantity is therefore a
 *trajectory-stationarity* / steady-state diagnostic — the coupled
-marginals *converge and stay put* — and is **not** evidence of habit
+marginals settle into a bounded, reproducible orbit and show no
+residual drift — and is **not** evidence of habit
 *formation* (which would require learning dynamics the harness does not
 run).  It is consistent with [[SECREF:heterogeneous.habit]]'s
 prediction but is a stationarity check, not an independent

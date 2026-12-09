@@ -14,9 +14,16 @@ tests, and figures can all point at the same values:
   \langle \log q^k - \log E_k + \gamma G_k\rangle_{q^k_\lambda}$,
   in nats.
 * `vfe_total`: $\sum_k F[q^k_\lambda]$, the sum of streamwise VFE.
-* `efe_per_stream[k]`: pymdp's per-policy $G_k$ vector for stream $k$.
+  The Gibbs term $\langle\log q-\log E\rangle$ is non-negative, but the
+  total can be negative when the EFE cost $G$ is negative (expected
+  utility exceeds the epistemic term).
+* `efe_per_stream[k]`: the cost-convention $G_k=-\text{neg\_efe}$
+  vector for stream $k$; smaller values are preferred.  pymdp 1.0.5's
+  `Agent.infer_policies` returns `neg_efe` and forms
+  $q_\pi \propto \exp(\gamma\,\text{neg\_efe} + \log E)$, so the bundle
+  stores its negation.
 * `efe_under_posterior[k]`: $\langle G_k\rangle_{q^k_\lambda}$, the
-  posterior-weighted EFE for stream $k$.
+  posterior-weighted cost EFE for stream $k$.
 * `joint_entropy` and `marginal_entropies[k]`: $H(q_\lambda)$ and
   $H(q^k_\lambda)$, in nats.
 * `total_correlation`: $I(q_\lambda)=\sum_k H(q^k_\lambda)-H(q_\lambda)$.

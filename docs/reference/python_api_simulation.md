@@ -80,7 +80,7 @@ class FreeEnergyBundle:
     lam: float
     vfe_per_stream: ArrayF       # F[q^k_λ] per stream
     vfe_total: float             # Σ_k F[q^k_λ]
-    efe_per_stream: tuple[ArrayF, ...]   # G_k from pymdp
+    efe_per_stream: tuple[ArrayF, ...]   # G_k = -neg_efe, cost convention
     efe_under_posterior: ArrayF  # ⟨G_k⟩_{q^k_λ}
     joint_entropy: float         # H(q_λ)
     marginal_entropies: ArrayF   # H(q^k_λ) per stream
