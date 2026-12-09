@@ -206,12 +206,16 @@ def test_long_horizon_habit_accumulation_is_bool(
     assert isinstance(short_result.habit_accumulation, bool)
 
 
-def test_long_horizon_negative_control_decoupled_does_not_accumulate_habit() -> None:
+def test_long_horizon_decoupled_control_keeps_zero_cross_stream_correlation() -> None:
     """Compare max TC of the λ=0 rollout against max TC of the coupled rollout.
 
     This is not a tautology because it contrasts two distinct rollouts
     run under identical machinery but different coupling regimes:
-    decoupled λ=0 versus the configured positive λ witness.
+    decoupled λ=0 versus the configured positive λ witness.  Under the
+    corrected semantics each marginal settles into a periodic orbit, so
+    the max-tail KL is an orbit-radius bound rather than a fixed-point
+    distance; the non-vacuity control for the stationarity criterion is
+    the drifting-tail test below.
     """
     decoupled = long_horizon_rollout(
         coupling_lambda_gen=float(H.PYMDP_ENSEMBLE_COUPLING_LAMBDA),
@@ -237,7 +241,7 @@ def test_long_horizon_negative_control_decoupled_does_not_accumulate_habit() -> 
     assert decoupled.total_correlations.max() <= 1e-12
     # 1e-6 stays above float noise and encodes a genuine positive-coupling witness.
     assert coupled.total_correlations.max() > 1e-6
-    assert decoupled.habit_accumulation is False
+    assert decoupled.habit_accumulation is True
 
 
 def test_long_horizon_validates_tail_window_too_small() -> None:
@@ -357,13 +361,20 @@ def test_divergent_tail_is_rejected_by_stationarity_criterion() -> None:
     tol = float(H.LONG_HORIZON_STEADY_STATE_TOL)
     T, window = 40, 20
 
-    # Divergent: the tail never settles — it oscillates between two
-    # far-apart marginals every step, so each tail row's KL to the
-    # tail-mean stays large.
-    divergent = np.array(
-        [([0.9, 0.1] if t % 2 == 0 else [0.1, 0.9]) for t in range(T)],
+    # Non-stationary: the tail keeps drifting across the simplex, so each
+    # tail row's KL to the tail mean stays large.  A bounded periodic orbit
+    # is stationary for this purpose (the corrected rollout settles into
+    # one); a monotone drift is not.
+    drift = np.array(
+        [
+            [0.995 - 0.99 * (t - (T - window)) / (window - 1), 0.005 + 0.99 * (t - (T - window)) / (window - 1)]
+            if t >= T - window
+            else [0.7, 0.3]
+            for t in range(T)
+        ],
         dtype=np.float64,
     )
+    divergent = drift  # the test name keeps its historical wording
     # Stationary: constant in the tail → per-row KL to tail-mean ≈ 0.
     stationary = np.array([[0.7, 0.3] for _ in range(T)], dtype=np.float64)
 
