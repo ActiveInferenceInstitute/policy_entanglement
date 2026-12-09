@@ -21,11 +21,13 @@ from lean.joint_dist import is_pmf, joint_marginals
 from simulation.agents import build_pymdp_agent, build_pymdp_agents
 from simulation.builders import make_bernoulli_stream, make_ising_ensemble
 from simulation.inference import (
+    _run_pymdp_per_stream,
     coupled_policy_posterior,
     per_stream_efe,
     per_stream_policy_posterior,
 )
 from simulation.rollout import simulate_coupled_rollout
+from simulation.specs import CoupledEnsembleSpec, StreamSpec
 from simulation.sweep import (
     LambdaSweepResult,
     lambda_sweep,
@@ -89,6 +91,54 @@ def test_efe_costs_negate_installed_negative_efe_without_changing_posterior() ->
         np.testing.assert_allclose(posterior, expected_q, atol=1e-12, rtol=0.0)
         assert np.ptp(cost) > 0.0
         assert int(np.argmin(cost)) == int(np.argmax(posterior))
+
+
+def test_policy_posterior_is_softmax_of_costs_and_policy_log_prior() -> None:
+    """`q_pi = softmax(-gamma * G + ln E)` on a toy whose preferred policy is known.
+
+    `C` rewards observation 0 and `A` is the identity, so the policy that
+    stays in state 0 is preferred by construction; `E` is the actual policy
+    prior pymdp applied, not the state prior `D` (which is non-uniform here).
+    """
+    import jax.numpy as jnp
+
+    A = np.eye(2)
+    B = np.zeros((2, 2, 2))
+    B[:, :, 0] = np.eye(2)  # action 0: stay
+    B[:, :, 1] = np.fliplr(np.eye(2))  # action 1: switch state
+    stream = StreamSpec(
+        A=A,
+        B=B,
+        C=np.array([2.0, 0.0]),
+        D=np.array([0.9, 0.1]),
+        name="preferred-stay",
+    )
+    spec = CoupledEnsembleSpec(
+        streams=(stream,),
+        coupling_j=np.zeros(2),
+        coupling_kc=np.zeros(2),
+        gamma=1.0,
+    )
+
+    q_pi, G, E = _run_pymdp_per_stream(spec, [0])
+
+    assert int(np.argmin(G[0])) == 0, "the preferred policy must have the smallest cost"
+    assert G[0][0] == pytest.approx(-2.0, abs=1e-6)
+    assert not np.allclose(E[0], stream.D), "the policy prior is Agent.E, not the state prior D"
+    logits = -float(spec.gamma) * G[0] + np.log(E[0])
+    expected = np.exp(logits - logits.max())
+    expected /= expected.sum()
+    np.testing.assert_allclose(q_pi[0], expected, atol=1e-7, rtol=0.0)
+
+    agent = build_pymdp_agent(stream, gamma=spec.gamma)
+    qs = agent.infer_states([jnp.asarray([0])], agent.D)
+    _q_pi, neg_efe = agent.infer_policies(qs)
+    np.testing.assert_allclose(
+        G[0],
+        -np.asarray(neg_efe, dtype=np.float64).reshape(-1),
+        atol=1e-7,
+        rtol=0.0,
+    )
 
 
 def test_per_stream_observations_length_validation() -> None:
