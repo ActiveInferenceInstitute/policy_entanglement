@@ -1,9 +1,8 @@
 # Build / Run
 
-> Paths below use the `docxology/template` monorepo layout
-> (`projects/actinf_policy_entanglement_lean/`); from a standalone
-> clone of this repository, run the same commands from the repository
-> root instead.
+Run the project-local commands from the standalone repository root.
+The [legacy template integration](#legacy-template-pipeline-not-required)
+has its own working directory and setup.
 
 ## Lean
 

@@ -203,34 +203,30 @@ poles between which the framework's theorems live.
 
 ## Quick start
 
-`uv` manages the environment. The `sim` and `viz` groups bring in
-the configured `inferactively-pymdp==1.0.5` dependency (which provides the `pymdp` import/API)
-and the visualization stack respectively. The root template
-`pyproject.toml` does **not** include pymdp — run `uv sync --group sim`
-inside this project (or use the project `.venv`) for the full empirical
-suite; [`conftest.py`](conftest.py) bootstraps missing artifacts when
-tests run before analysis under `./run.sh --pipeline`.
+Run the commands below from the standalone repository root. The default
+groups include the visualization stack. Install the `sim` group for the
+empirical suite. It provides the `pymdp` API through `inferactively-pymdp==1.0.5`.
 
 ### Two pipeline paths
 
 | Path | When to use |
 |---|---|
-| **Template** `./run.sh --project actinf_policy_entanglement_lean --pipeline` | Stage 4 runs only `run_all.py` (via `docs/manuscript/config.yaml` allowlist). Stage 5 (`03_render_pdf.py`) does **not** use this project's injector — PDF is optional here. |
-| **Release** `make pipeline-release` or `uv run python scripts/run_all.py --with-pdf --with-mathlib` | Full artifact chain including `build_pdf.py`, `validate_pdf.py`, `readiness_report.py`, and optional MathlibProofs. |
+| **Pipeline and PDF** `make pipeline-pdf` | Generate the project artifacts, hydrate the manuscript, and render and validate its PDF. |
+| **Release** `make pipeline-release` | Run the PDF pipeline and build the MathlibProofs release layer. |
 
-Combined PDF output: `output/pdf/actinf_policy_entanglement_lean_combined.pdf`
-(copied to root `output/pdf/actinf_policy_entanglement_lean_combined.pdf` when the template
-stage 9 runs after a `--with-pdf` analysis).
+The combined PDF is written to `output/pdf/actinf_policy_entanglement_lean_combined.pdf`.
+The [legacy template integration](docs/guides/build_run.md#legacy-template-pipeline-not-required)
+runs from a separate parent template checkout.
 
 ```bash
-# Default (core + dev + viz):
-uv sync
+# Install the locked default groups
+uv sync --locked
 
-# Add the pymdp simulation harness:
-uv sync --group sim --group viz
+# Include the pymdp simulation harness for the pipeline and PDF
+uv sync --locked --group sim
 
-# Lean build (boundary fragment, no Mathlib needed):
-cd lean && lake build                              # 22/22 jobs green
+# Build the stock Lean boundary in a subshell
+(cd lean && lake build)
 
 # Every gate is an arm of scripts/gate.py; `make` targets are aliases:
 make build-lean      # lake build + sorry/axiom/unsafe budget gate
