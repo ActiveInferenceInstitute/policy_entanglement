@@ -24,12 +24,12 @@ import re
 from pathlib import Path
 from typing import Any
 
-import pytest
 import yaml
+
+from manuscript.variables_pipeline import lean_facts, registry_facts, run_all_facts
 
 PROJECT = Path(__file__).resolve().parent.parent
 MANUSCRIPT_VARIABLES_JSON = PROJECT / "output" / "data" / "manuscript_variables.json"
-MANUSCRIPT_VARIABLES_SCRIPT = PROJECT / "scripts" / "manuscript_variables.py"
 RUN_ALL_SCRIPT = PROJECT / "scripts" / "run_all.py"
 LABELS_YAML = PROJECT / "docs" / "manuscript" / "refs" / "labels.yaml"
 CITATIONS_YAML = PROJECT / "docs" / "manuscript" / "refs" / "citations.yaml"
@@ -120,30 +120,12 @@ def _oracle() -> dict[str, int]:
             variables = {key: int(value) for key, value in raw_variables.items() if isinstance(value, int)}
         elif isinstance(payload, dict):
             variables = {key: int(value) for key, value in payload.items() if isinstance(value, int)}
-    elif MANUSCRIPT_VARIABLES_SCRIPT.is_file():
-        module = _load_module("manuscript_variables", MANUSCRIPT_VARIABLES_SCRIPT)
-        try:
-            lean_facts = module._lean_facts(PROJECT)
-            registry_facts = module._registry_facts(PROJECT)
-            run_all_facts = module._run_all_facts(PROJECT)
-        except Exception:  # pragma: no cover - defensive skip path
-            pytest.skip(
-                "output/data/manuscript_variables.json missing; run `uv run python scripts/manuscript_variables.py` first"
-            )
-        variables = {
-            "lean_theorem_count": int(lean_facts["lean_theorem_count"]),
-            "lean_def_count": int(lean_facts["lean_def_count"]),
-            "lean_structure_count": int(lean_facts["lean_structure_count"]),
-            "lean_total_declarations": int(lean_facts["lean_total_declarations"]),
-            "lean_submodule_count": int(lean_facts["lean_submodule_count"]),
-            "lean_lake_jobs_total": int(lean_facts["lean_lake_jobs_total"]),
-            "run_all_script_count": int(run_all_facts["run_all_script_count"]),
-            "manuscript_section_file_count": int(registry_facts["manuscript_section_file_count"]),
-        }
     else:
-        pytest.skip(
-            "output/data/manuscript_variables.json missing; run `uv run python scripts/manuscript_variables.py` first"
-        )
+        variables = {
+            **lean_facts(PROJECT),
+            **registry_facts(PROJECT),
+            **run_all_facts(PROJECT),
+        }
 
     labels = yaml.safe_load(LABELS_YAML.read_text(encoding="utf-8"))
     citations = yaml.safe_load(CITATIONS_YAML.read_text(encoding="utf-8"))

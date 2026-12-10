@@ -3,14 +3,11 @@
 Single source of truth for every figure, equation, and citation
 referenced from the manuscript body.  The auto-injection pipeline at
 [`scripts/inject_manuscript_variables.py`](../../../scripts/inject_manuscript_variables.py)
-reads these YAMLs together with
-[`output/data/manuscript_variables.json`](../../../output/data/manuscript_variables.json)
-and resolves every `[[FIG:...]]`, `[[FIGREF:...]]`, `[[EQ:...]]`,
+reads these YAMLs together with the generated
+`output/data/manuscript_variables.json` and resolves every `[[FIG:...]]`, `[[FIGREF:...]]`, `[[EQ:...]]`,
 `[[EQREF:...]]`, `[[VAR:...]]`, `[[CITELIST:topic]]`, and `[@key]`
-token in the source.  Output is written under
-[`output/manuscript/`](../../../output/manuscript/) by the render
-pipeline — that directory exists only after injection/rendering has
-run.
+token in the source. The render pipeline writes the processed files to
+`output/manuscript/` during injection and rendering.
 
 ## Files
 
