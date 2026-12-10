@@ -160,9 +160,8 @@ The 15 / 18 / 46 split is documented in
 
 ## Manuscript-substituted variables
 
-`scripts/manuscript_variables.py` writes
-[`output/data/manuscript_variables.json`](../../output/data/manuscript_variables.json)
-with the in-text numeric substitutions:
+[The manuscript variables generator](../../scripts/manuscript_variables.py)
+writes the in-text numeric substitutions to `output/data/manuscript_variables.json`.
 
 | Key | Computed from | Manuscript usage |
 |---|---|---|

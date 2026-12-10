@@ -108,11 +108,10 @@ The `gnn` arm is the conformance job's only definition of the check; see
    `gnn-version=… commit=…`. The canonical release assertion and checkout/tag
    checks remain the pin-drift checks.
 
-This is the [GNN-FEP](https://github.com/ActiveInferenceInstitute/Generalized_Notation_Notation/blob/main/docs/workflows/gnn-fep.md)
-cutover state: the pin (`v5.1.0`, `75c834bd8519`) contains `src/gnn/importers.py`,
-so the member's interim local reader and its pin-shape tests are deleted and the
-arm calls the shared reader instead of carrying a copy. Nothing is vendored, and
-no newer reader is overlaid on an older parser.
+The [GNN-FEP](https://github.com/ActiveInferenceInstitute/Generalized_Notation_Notation/blob/main/docs/workflows/gnn-fep.md)
+cutover adopted the shared reader at `v5.1.0` (`75c834bd8519`). The current
+gate loads both the reader and the parser from the release selected by
+[`gnn/upstream.json`](../../gnn/upstream.json).
 
 An explicitly selected invalid checkout is an error. Optional direct pytest
 discovery may skip an absent implicit sibling; that is not a green conformance

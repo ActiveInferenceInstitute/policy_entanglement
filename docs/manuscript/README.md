@@ -81,8 +81,9 @@ The full per-file table is in [`INDEX.md`](INDEX.md).
   `[[FIGREF:label]]`.
 * **Manuscript variables.**  In-text variable substitutions use
   the `[[VAR:key]]` or `[[VAR:key:fmt]]` token, where `key` is a
-  field in [`../../output/data/manuscript_variables.json`](../../output/data/manuscript_variables.json)
-  emitted by [`../../scripts/manuscript_variables.py`](../../scripts/manuscript_variables.py).
+  field in the generated `output/data/manuscript_variables.json`. Run
+  `uv run python scripts/manuscript_variables.py` from the repository root to
+  write the file. [Generator](../../scripts/manuscript_variables.py).
 * **Section / theorem references.**  Use `[[SECREF:label]]` for inline
   section references and `[[THMREF:label]]` for theorems — both resolve
   through the registry, so renumbering a section in `refs/labels.yaml`
