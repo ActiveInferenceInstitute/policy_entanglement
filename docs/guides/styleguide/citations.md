@@ -10,9 +10,7 @@ keyed by a slug.  Do not hard-code current citation counts in docs:
 the live registry totals and topic roll-ups are generated from
 `citations.yaml` by
 [`scripts/manuscript_variables.py`](../../../scripts/manuscript_variables.py)
-into
-[`output/data/manuscript_variables.json`](../../../output/data/manuscript_variables.json)
-and checked by
+into the generated `output/data/manuscript_variables.json` and checked by
 [`scripts/validate_manuscript.py`](../../../scripts/validate_manuscript.py).
 The active bibliography topics are declared in the same YAML under
 `topic_order:` and `topic_titles:`.
