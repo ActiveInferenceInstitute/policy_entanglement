@@ -51,7 +51,7 @@ artifacts:
 - path: docs
   kind: doc
   description: Documentation tree.
-- path: manuscript
+- path: docs/manuscript
   kind: publication
   description: Manuscript sources and artifacts.
 provenance:
