@@ -142,3 +142,10 @@ boundary / forwarder), and the additional roadmap row resolves to the
   under the registry label `notation.sign_conventions`.
 * **Theorem labels** match the manuscript section number, not internal
   Lean naming, where the two diverge.
+
+## Can identical marginals hide policy coupling?
+
+Use the [coupling deformation](manuscript/2C_lambda_deformation.md) to vary dependence
+while tracking each policy stream separately. Compare a joint distribution with the
+product of its marginals using the [decomposition](manuscript/2D_decomposition.md).
+Agreement of the marginals leaves the dependence structure undetermined.
