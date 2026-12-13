@@ -1,5 +1,27 @@
 # `manuscript/` — Modular markdown sections
 
+## Reading the cover
+
+Start with independent uniform choices in two binary policy streams.
+Set both expected free energy vectors and the preference coupling to zero.
+A habit bonus of $\log 2$ on the diagonal doubles the weight of each
+matching choice at unit coupling. The four weights sum to six after
+rescaling by the common baseline. The resulting diagonal cells each
+have probability $1/3$, and the other two each have probability $1/6$.
+Agreement rises from $1/2$ to $2/3$ while both marginals stay uniform.
+This calculation illustrates the coupling rule in
+[`entangled_posterior`](../../src/lean/coupling.py).
+
+The [editable drawing](figures/cover.svg) supplies the [print image](figures/cover.png). To rebuild it from this directory, run `rsvg-convert -w 2240 -o figures/cover.png figures/cover.svg`.
+
+The native `make pipeline-pdf` command reads `paper.cover.image` and
+`paper.cover.alt` from [config.yaml](config.yaml). The image must be a PNG
+under `figures/`. Its text equivalent appears beneath the image on the
+title page. The pipeline regenerates the numerical results before it
+assembles the paper.
+
+## Section structure
+
 Each markdown file here corresponds to a numbered section of the
 manuscript "Policy Entanglement in Active Inference".  The
 template's PDF rendering pipeline concatenates them in lexical order to
