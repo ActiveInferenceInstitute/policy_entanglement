@@ -123,4 +123,23 @@ cross-stream mode.
 * Lean (round-3): [`SpectralWitnesses.lean`](../../lean/ActinfPolicyEntanglement/SpectralWitnesses.lean) — Prop 8.2 (upper-semicontinuity) + Thm 8.3 (sparsity-rank tradeoff), witness form; see the companion docs page [`spectral_witnesses.md`](spectral_witnesses.md).
 * Python: [`spectral.py`](../../src/lean/spectral.py).
 * Tests: [`test_spectral.py`](../../tests/test_spectral.py), [`test_multi_k_experiments.py`](../../tests/test_multi_k_experiments.py) (round-3 K>2 numerics), [`test_witness_theorems.py`](../../tests/test_witness_theorems.py).
-* Figures: [`schmidt_rank.png`](../../output/figures/schmidt_rank.png), [`tensor_train_rank_surface.png`](../../output/figures/tensor_train_rank_surface.png), and the round-3 [`multi_k_tt_rank_profile.png`](../../output/figures/multi_k_tt_rank_profile.png).
+
+## Reproducing the rank plots
+
+From the repository root, run the [analytical figures](../../scripts/generate_figures.py)
+and the [multi-stream experiment](../../scripts/simulate_multi_k.py).
+
+```bash
+uv sync --locked --group sim
+uv run --no-sync python scripts/generate_figures.py
+uv run --no-sync python scripts/simulate_multi_k.py
+```
+
+* `output/figures/schmidt_rank.png` shows how the numerical rank of
+  the two-stream matrix changes with coupling. Check `SPECTRAL_RANK_ATOL`
+  before interpreting small singular values.
+* `output/figures/tensor_train_rank_surface.png` shows the ranks of
+  successive tensor cuts at `TT_RANK_PROFILE_LAMBDA`.
+* `output/figures/multi_k_tt_rank_profile.png` shows the simulated
+  rank profile at `MULTI_K_SENTINEL_LAMBDA`. Compare cuts only for
+  stream counts shared by both experiments.

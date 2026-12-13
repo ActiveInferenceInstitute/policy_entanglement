@@ -85,19 +85,28 @@ for the full payload-discharge roadmap.
 
 ## Numerical example
 
-The figure
-[`../output/figures/coupling_tax_quadratic.png`](../../output/figures/coupling_tax_quadratic.png)
-shows the actual coupling tax for a K = 2 heterogeneous ensemble
-(`[VFE, EFE]`) with the Ising habit and a small symmetric
-`K_c`.  The quadratic envelope (dashed) is fitted from the small-λ
-slope and bounds the actual tax across the entire λ range tested.
+Run the [analytical figure generator](../../scripts/generate_figures.py)
+from the repository root.
+
+```bash
+uv sync --locked
+uv run --no-sync python scripts/generate_figures.py
+```
+
+Open `output/figures/coupling_tax_quadratic.png` locally. The solid
+curve measures the KL divergence from the full to the pinned
+posterior for a VFE stream paired with an EFE stream. The
+[plotting function](../../src/visualizations/analytical_figures.py)
+computes the dashed comparison $C\lambda^2$ from a single positive
+probe $p$ via $C=\mathrm{tax}(p)/p^2$. Agreement at the probe follows
+by construction. Other points test how well that scale describes the
+sampled range. The plot alone cannot certify a bound for all couplings.
 
 ## Where to look
 
 * Lean: [`Heterogeneous.lean`](../../lean/ActinfPolicyEntanglement/Heterogeneous.lean).
 * Python: [`heterogeneous.py`](../../src/lean/heterogeneous.py).
 * Tests: [`test_heterogeneous.py`](../../tests/test_heterogeneous.py).
-* Figure: [`../output/figures/coupling_tax_quadratic.png`](../../output/figures/coupling_tax_quadratic.png).
 
 **Pattern reuse note:** The witness-structure idiom introduced in this
 module (`BoundedQuadraticTax`, `SmallLambdaTolerance`) is reused in

@@ -154,26 +154,31 @@ def myEnvelope (K : Nat)
   envelope   := rankEnvelope
 ```
 
-On the **numerical** side, the parameter sweep at $K = 2$
-(`schmidt_rank` on `lean.coupling.entangled_posterior`) plus the
-multi-K sweep at $K \in \{3, 4\}$
-([`scripts/simulate_multi_k.py`](../../scripts/simulate_multi_k.py))
-exhibit both witnesses on the empirical Ising ensemble across the
-canonical sweep grid (`PARAMETER_SWEEP_LAMBDAS` and
-`MULTI_K_SWEEP_LAMBDAS`).  The companion figures
-[`multi_k_tt_rank_profile`](../../output/figures/multi_k_tt_rank_profile.png)
-and [`tensor_train_rank_surface`](../../output/figures/tensor_train_rank_surface.png)
-plot the bond-rank envelope at $K \in \{2, 3, 4, 5\}$.
+## Reproducing the numerical comparisons
+
+Run the [analytical generator](../../scripts/generate_figures.py) and
+the [multi-stream sweep](../../scripts/simulate_multi_k.py) from the
+repository root.
+
+```bash
+uv sync --locked --group sim
+uv run --no-sync python scripts/generate_figures.py
+uv run --no-sync python scripts/simulate_multi_k.py
+```
+
+The first command writes `output/figures/tensor_train_rank_surface.png`.
+The second writes `output/figures/multi_k_tt_rank_profile.png` and
+`output/figures/multi_k_total_correlation.png`. Compare the ranks at
+each cut for matching stream counts and couplings. The total correlation
+measures dependence in nats. Its magnitude alone does not determine a
+rank or supply a proof of the witness assumptions.
 
 ## Cross-references
 
 * [`spectral_structure.md`](spectral_structure.md) — the boundary
   fragment that provides `Bipartite.IsBipartiteMeanField` and the
   forward / converse Schmidt-rank-1 factorization lemmas (Prop 8.1).
-* [`free_energy.md`](free_energy.md) — `totalCorrelation` is the
-  scalar quantity whose growth (Fig.
-  [`multi_k_total_correlation`](../../output/figures/multi_k_total_correlation.png))
-  is the empirical envelope of the multi-stream rank growth.
+* [`free_energy.md`](free_energy.md) defines `totalCorrelation`.
 * [`connections_witnesses.md`](connections_witnesses.md) — the
   companion round-3 module covering Theorem 17.1 + Proposition 17.2
   (the §17 witness graduations).

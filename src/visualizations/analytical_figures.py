@@ -264,17 +264,16 @@ def figure_optimal_lambda() -> Path:
     deltas = H.OPTIMAL_LAMBDA_DELTAS.values()
     lams = np.array([optimal_lambda(d) for d in deltas])
     fig, ax = plt.subplots(figsize=PUBLICATION_STYLE.single, constrained_layout=True)
-    ax.plot(deltas, lams, linewidth=2, color=palette_color(5))
+    # Keep the figure-level provenance footer below the horizontal axis label.
+    fig.set_layout_engine("constrained", rect=(0.0, 0.06, 1.0, 0.94))
+    ax.plot(deltas, lams, linewidth=2, color=palette_color(0))
     ax.axhline(0.0, color="gray", linestyle=":", linewidth=0.7)
     ax.axvline(0.0, color="gray", linestyle=":", linewidth=0.7)
-    ax.set_xlabel(r"Utility surplus $\Delta_{\mathrm{util}}/\Delta_{\max}$")
-    ax.set_ylabel(r"Optimal coupling $\lambda^\star(\Delta)$")
-    ax.set_title(
-        r"Closed-form optimal coupling, K=2 Ising toy "
-        r"($\lambda^\star = 2\,\mathrm{arctanh}\,\Delta$)"
-    )
-    ax.grid(alpha=0.3)
-    pin_theorem(ax, "Thm 5.5 + 5.6", loc="upper left")
+    ax.set_xlabel(r"Target alignment $\Delta_{\mathrm{align}}/\Delta_{\max}$")
+    ax.set_ylabel(r"Coupling $\lambda^\star$")
+    ax.set_title(r"Coupling needed to realize a target alignment")
+    ax.grid(alpha=0.3, color="#999")
+    pin_theorem(ax, r"$\alpha(\lambda)=\tanh(\lambda/2)$", loc="upper left")
     add_stats_box(
         ax,
         {"grid": len(deltas), "λ min": float(lams.min()), "λ max": float(lams.max())},
