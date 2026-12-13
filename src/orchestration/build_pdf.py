@@ -226,20 +226,45 @@ def _author_block_from_config(config: Mapping[str, Any]) -> str:
     return author_str
 
 
-def _title_page_body_from_config(config: Mapping[str, Any]) -> str:
+def _cover_lines(paper: Mapping[str, Any], source_manuscript: Path) -> list[str]:
+    """Place a manuscript-local print image and its text equivalent on page one."""
+    if "cover" not in paper:
+        return []
+    cover = _as_mapping(paper["cover"])
+    image = str(cover.get("image") or "")
+    caption = str(cover.get("alt") or "").strip()
+    if not caption or not re.fullmatch(r"figures/[A-Za-z0-9_-]+\.png", image):
+        raise ValueError("paper.cover needs alt text and a figures/<name>.png image")
+    path = source_manuscript / image
+    if not path.is_file() or not path.resolve().is_relative_to(source_manuscript.resolve()):
+        raise ValueError(f"paper.cover image is missing or outside the manuscript: {image}")
+    return [
+        r"\vfill",
+        r"\includegraphics[width=.94\linewidth,height=.44\textheight,keepaspectratio]"
+        + "{../../docs/manuscript/"
+        + image
+        + r"}\par",
+        r"\vspace{0.6em}",
+        r"{\small " + _latex_text(caption) + r"\par}",
+    ]
+
+
+def _title_page_body_from_config(config: Mapping[str, Any], *, source_manuscript: Path) -> str:
     """Replace Pandoc's bare ``\\maketitle`` with a metadata-rich title page."""
     paper = _as_mapping(config.get("paper"))
     title = _latex_text(paper.get("title") or "")
     subtitle = _latex_text(paper.get("subtitle") or "")
-    if subtitle:
+    cover = _cover_lines(paper, source_manuscript)
+    if subtitle or cover:
         return "\n".join(
             [
                 r"\begin{titlepage}",
                 r"\centering",
-                r"\vspace*{2cm}",
+                r"\vspace*{0pt}" if cover else r"\vspace*{2cm}",
                 r"{\LARGE\bfseries " + title + r"\par}",
                 r"\vspace{0.75em}",
                 r"{\large " + subtitle + r"\par}",
+                *cover,
                 r"\vfill",
                 r"\makeatletter",
                 r"{\@author\par}",
@@ -321,7 +346,7 @@ def _postprocess_combined_tex(*, combined_tex: Path, source_manuscript: Path) ->
         # applies, so there is nothing to inject.
         text, _subs = re.subn(r"\\date\{\s*\}", r"\\date{\\today}", text, count=1)
 
-    title_body = _title_page_body_from_config(config)
+    title_body = _title_page_body_from_config(config, source_manuscript=source_manuscript)
     text = text.replace("\\maketitle", title_body, 1)
     combined_tex.write_text(text, encoding="utf-8")
 

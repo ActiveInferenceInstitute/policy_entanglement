@@ -5,6 +5,10 @@ from __future__ import annotations
 import hashlib
 from pathlib import Path
 
+import numpy as np
+import pytest
+
+from lean.coupling import entangled_posterior
 from orchestration.build_pdf import (
     COMBINED_STEM,
     _author_block_from_config,
@@ -106,6 +110,38 @@ def test_postprocess_combined_tex_injects_author_and_titlepage(tmp_path: Path) -
     assert "10.5281/zenodo.1" in out
     assert "\\begin{titlepage}" in out
     assert "\\maketitle" not in out
+
+
+def test_publication_cover_is_part_of_the_title_page(tmp_path: Path) -> None:
+    tex = tmp_path / "doc.tex"
+    tex.write_text("\\begin{document}\n\\maketitle\n", encoding="utf-8")
+    _postprocess_combined_tex(combined_tex=tex, source_manuscript=PROJECT / "docs" / "manuscript")
+    body = tex.read_text(encoding="utf-8").split("\\begin{titlepage}")[1].split("\\end{titlepage}")[0]
+    assert r"\includegraphics[" in body
+    assert "{../../docs/manuscript/figures/cover.png}" in body
+    assert "Both marginals stay uniform." in body
+
+
+@pytest.mark.parametrize("image", ["../cover.png", "figures/no-such-cover.png", "figures/exploit}%.png"])
+def test_cover_requires_a_local_print_image(tmp_path: Path, image: str) -> None:
+    tex = tmp_path / "doc.tex"
+    tex.write_text("\\maketitle\n", encoding="utf-8")
+    (tmp_path / "config.yaml").write_text(
+        f"paper:\n  cover:\n    image: '{image}'\n    alt: Example\n", encoding="utf-8"
+    )
+    with pytest.raises(ValueError, match="paper.cover"):
+        _postprocess_combined_tex(combined_tex=tex, source_manuscript=tmp_path)
+
+
+def test_cover_probabilities_from_log_two_bonus() -> None:
+    priors = [np.full(2, 0.5), np.full(2, 0.5)]
+    for strength, agreement in [(0.0, 1 / 2), (1.0, 2 / 3)]:
+        joint = entangled_posterior(
+            priors, [np.zeros(2), np.zeros(2)], np.eye(2) * np.log(2), np.zeros((2, 2)), gamma=1.0, lam=strength
+        )
+        np.testing.assert_allclose(joint.sum(axis=0), priors[1], rtol=0, atol=1e-12)
+        np.testing.assert_allclose(joint.sum(axis=1), priors[0], rtol=0, atol=1e-12)
+        assert np.trace(joint) == pytest.approx(agreement, rel=0, abs=1e-12)
 
 
 def test_mirror_render_auxiliary_files(tmp_path: Path) -> None:

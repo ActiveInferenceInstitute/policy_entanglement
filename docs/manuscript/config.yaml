@@ -3,6 +3,9 @@
 # pipeline rendering / publication tooling.
 
 paper:
+  cover:
+    image: figures/cover.png
+    alt: "For a uniform baseline and a log-two bonus on equal choices, the diagonal probabilities rise from one quarter to one third. Both marginals stay uniform."
   title: "Policy Entanglement in Active Inference"
   subtitle: "A Coupling-Parameter Deformation Framework for Multi-Stream Policy Posterior Distributions, Machine-Checked and Simulated with a Typed Float Boundary"
   version: "1.0"
