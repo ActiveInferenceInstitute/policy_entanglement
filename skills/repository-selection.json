@@ -1,0 +1,40 @@
+{
+  "schema": "aii-host-skill-bundle/v1",
+  "host_repository": "ActiveInferenceInstitute/policy_entanglement",
+  "host_baseline": "aef877880d3897e0c68d758b41dec1a8e22bd858",
+  "skills_source": {
+    "repository": "ActiveInferenceInstitute/aii-active-inference-skills",
+    "commit": "a51b4323f4aab07011948cb223203b9410a256e5"
+  },
+  "selected_ids": [
+    "aii-compare-inference",
+    "aii-trace-research-claim",
+    "aii-validate-gnn"
+  ],
+  "selection": {
+    "repository": "ActiveInferenceInstitute/policy_entanglement",
+    "revision": "8a1147edb9c6481dc4e02cbc54bb0a46ada9b1ee",
+    "url": "https://github.com/ActiveInferenceInstitute/policy_entanglement/blob/8a1147edb9c6481dc4e02cbc54bb0a46ada9b1ee/docs/CONCEPTS.md",
+    "direct_skills": [
+      "aii-compare-inference",
+      "aii-trace-research-claim"
+    ],
+    "prerequisite_skills": [
+      "aii-validate-gnn"
+    ],
+    "routes": [
+      {
+        "route_id": "repo-1251738367",
+        "revision": "8a1147edb9c6481dc4e02cbc54bb0a46ada9b1ee",
+        "url": "https://github.com/ActiveInferenceInstitute/policy_entanglement/blob/8a1147edb9c6481dc4e02cbc54bb0a46ada9b1ee/docs/CONCEPTS.md",
+        "runtime": null,
+        "skills": [
+          "aii-compare-inference",
+          "aii-trace-research-claim"
+        ],
+        "qualification": "reference",
+        "run_ids": []
+      }
+    ]
+  }
+}
