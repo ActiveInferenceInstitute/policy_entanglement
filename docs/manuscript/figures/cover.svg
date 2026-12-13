@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 950" width="1120" height="950" role="img" font-family="Helvetica, Arial, sans-serif"><title>Coupling changes the odds of agreement</title><desc>For a uniform baseline and a log-two bonus on equal choices, the diagonal probabilities rise from one quarter to one third. Both marginals stay uniform.</desc>
+<rect x="0" y="0" width="1120" height="950" fill="#141414" stroke="none" stroke-width="1"/>
+<rect x="54" y="57" width="13" height="13" fill="#ff675d" stroke="none" stroke-width="1"/>
+<text x="84.00" y="74.00" font-size="25" font-weight="700" text-anchor="start" fill="#ff675d">TWO BINARY POLICY STREAMS</text>
+<text x="50.00" y="145.00" font-size="49" font-weight="700" text-anchor="start" fill="#ffffff">Coupling changes the odds of agreement</text>
+<path d="M54.00 185.00 L1066.00 185.00" stroke="#444444" fill="none" stroke-width="2" />
+<text x="297.00" y="279.00" font-size="32" font-weight="700" text-anchor="middle" fill="#ffffff">Independent</text>
+<rect x="182" y="331" width="115" height="115" fill="#383838" stroke="none" stroke-width="1"/>
+<text x="239.00" y="400.00" font-size="35" font-weight="700" text-anchor="middle" fill="#eeeeee">1/4</text>
+<rect x="302" y="331" width="115" height="115" fill="#383838" stroke="none" stroke-width="1"/>
+<text x="359.00" y="400.00" font-size="35" font-weight="700" text-anchor="middle" fill="#eeeeee">1/4</text>
+<text x="239.00" y="610.00" font-size="22" font-weight="400" text-anchor="middle" fill="#c4c4c4">0</text>
+<text x="151.00" y="399.00" font-size="22" font-weight="400" text-anchor="middle" fill="#c4c4c4">0</text>
+<rect x="182" y="451" width="115" height="115" fill="#383838" stroke="none" stroke-width="1"/>
+<text x="239.00" y="520.00" font-size="35" font-weight="700" text-anchor="middle" fill="#eeeeee">1/4</text>
+<rect x="302" y="451" width="115" height="115" fill="#383838" stroke="none" stroke-width="1"/>
+<text x="359.00" y="520.00" font-size="35" font-weight="700" text-anchor="middle" fill="#eeeeee">1/4</text>
+<text x="359.00" y="610.00" font-size="22" font-weight="400" text-anchor="middle" fill="#c4c4c4">1</text>
+<text x="151.00" y="519.00" font-size="22" font-weight="400" text-anchor="middle" fill="#c4c4c4">1</text>
+<text x="297.00" y="696.00" font-size="27" font-weight="400" text-anchor="middle" fill="#ffffff">Equal choices   1/2</text>
+<text x="819.00" y="279.00" font-size="32" font-weight="700" text-anchor="middle" fill="#ffffff">Coupled</text>
+<rect x="704" y="331" width="115" height="115" fill="#ff675d" stroke="none" stroke-width="1"/>
+<text x="761.00" y="400.00" font-size="35" font-weight="700" text-anchor="middle" fill="#141414">1/3</text>
+<rect x="824" y="331" width="115" height="115" fill="#383838" stroke="none" stroke-width="1"/>
+<text x="881.00" y="400.00" font-size="35" font-weight="700" text-anchor="middle" fill="#eeeeee">1/6</text>
+<text x="761.00" y="610.00" font-size="22" font-weight="400" text-anchor="middle" fill="#c4c4c4">0</text>
+<text x="673.00" y="399.00" font-size="22" font-weight="400" text-anchor="middle" fill="#c4c4c4">0</text>
+<rect x="704" y="451" width="115" height="115" fill="#383838" stroke="none" stroke-width="1"/>
+<text x="761.00" y="520.00" font-size="35" font-weight="700" text-anchor="middle" fill="#eeeeee">1/6</text>
+<rect x="824" y="451" width="115" height="115" fill="#ff675d" stroke="none" stroke-width="1"/>
+<text x="881.00" y="520.00" font-size="35" font-weight="700" text-anchor="middle" fill="#141414">1/3</text>
+<text x="881.00" y="610.00" font-size="22" font-weight="400" text-anchor="middle" fill="#c4c4c4">1</text>
+<text x="673.00" y="519.00" font-size="22" font-weight="400" text-anchor="middle" fill="#c4c4c4">1</text>
+<text x="819.00" y="696.00" font-size="27" font-weight="400" text-anchor="middle" fill="#ffffff">Equal choices   2/3</text>
+<path d="M478.00 450.00 L633.00 450.00" stroke="#eeeeee" fill="none" stroke-width="3" />
+<path d="M623 442 L637 450 L623 458" stroke="#eeeeee" fill="none" stroke-width="3" />
+<text x="558.00" y="414.00" font-size="26" font-weight="700" text-anchor="middle" fill="#ff675d">Tilt</text>
+<path d="M54.00 767.00 L1066.00 767.00" stroke="#444444" fill="none" stroke-width="2" />
+<text x="54.00" y="830.00" font-size="32" font-weight="700" text-anchor="start" fill="#ffffff">Twice the weight on matching choices, then normalize.</text>
+<text x="54.00" y="886.00" font-size="26" font-weight="400" text-anchor="start" fill="#c4c4c4">Illustration with unit coupling and a log(2) bonus. Both marginals stay uniform.</text>
+</svg>
