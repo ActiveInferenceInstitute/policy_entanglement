@@ -86,7 +86,15 @@ def test_hyperparameter_mi_sentinel_lambdas_match_closed_vs_empirical() -> None:
         assert abs(empirical_mutual_information(lf) - ising_mutual_information(lf)) < tol, f"sentry λ={lam}"
 
 
-def test_optimal_lambda_zero_for_zero_surplus():
+def test_optimal_lambda_realizes_signed_alignment():
+    """Recover the normalized target from joint mass, including anti-alignment."""
+    for delta in (-1.5, -0.25, 0.0, 0.25, 1.5):
+        joint = ising_joint_posterior(optimal_lambda(delta, delta_max=2.0))
+        alignment = joint[0, 0] + joint[1, 1] - joint[0, 1] - joint[1, 0]
+        assert alignment == pytest.approx(delta / 2.0, abs=1e-12)
+
+
+def test_optimal_lambda_zero_for_zero_alignment():
     assert abs(optimal_lambda(0.0)) < 1e-12
 
 

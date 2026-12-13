@@ -25,6 +25,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from PIL import Image
 
 from simulation.agents import pymdp_available  # noqa: E402
 
@@ -86,6 +87,14 @@ def test_figure_function_emits_png(gen_module, fn_name: str) -> None:
     fn = getattr(gen_module, fn_name)
     out = fn()
     _assert_png(out)
+
+
+def test_inverse_alignment_plot_names_the_target(gen_module) -> None:
+    """Distinguish the target from the utility in the separate VFE objective."""
+    with Image.open(gen_module.figure_optimal_lambda()) as image:
+        axis = json.loads(image.info["project.figure_statistics"])["axes"][0]
+    assert "target alignment" in axis["xlabel"].lower()
+    assert "optimal" not in axis["title"].lower()
 
 
 def test_figure_coupling_graph_when_networkx_present(gen_module) -> None:
