@@ -147,14 +147,26 @@ def myEmbedding : SophisticatedInferenceEmbedding logE G gamma support where
   preserveVFE := preservationProof
 ```
 
-On the **numerical** side, the long-horizon rollout configured by
-`simulation.hyperparameters.LONG_HORIZON_STEPS` and the
-revertibility experiment at every `λ` on
-`simulation.hyperparameters.REVERTIBILITY_LAMBDAS` provide the empirical
-sidecars.  See the figures
-[`long_horizon_marginals`](../../output/figures/long_horizon_marginals.png),
-[`long_horizon_steady_state`](../../output/figures/long_horizon_steady_state.png),
-and [`revertibility_witness`](../../output/figures/revertibility_witness.png).
+## Reproducing the numerical checks
+
+Run the [rollout](../../scripts/simulate_long_horizon.py) and
+[projection experiment](../../scripts/simulate_revertibility.py) from
+the repository root. The `sim` group supplies the required pymdp backend.
+
+```bash
+uv sync --locked --group sim
+uv run --no-sync python scripts/simulate_long_horizon.py
+uv run --no-sync python scripts/simulate_revertibility.py
+```
+
+* `output/figures/long_horizon_marginals.png` tracks each stream and
+  the joint total correlation over `LONG_HORIZON_STEPS`.
+* `output/figures/long_horizon_steady_state.png` measures variation
+  around the trailing-window mean. A quiet window alone cannot
+  establish convergence.
+* `output/figures/revertibility_witness.png` compares total correlation
+  with the KL divergence to the product of the marginals across
+  `REVERTIBILITY_LAMBDAS`. Inspect the marginal residuals separately.
 
 ## Note on Theorem 17.1's relationship to habit accumulation
 

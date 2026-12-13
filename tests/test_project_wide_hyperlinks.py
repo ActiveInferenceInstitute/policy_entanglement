@@ -107,6 +107,8 @@ def _is_public_authoring_page(path: Path) -> bool:
     return path.suffix == ".md" and (
         path in PUBLIC_ENTRY_POINTS
         or path.is_relative_to("docs/guides")
+        or path.is_relative_to("docs/modules")
+        or path.is_relative_to("docs/reference")
         or (path.is_relative_to("docs") and path.name in {"README.md", "INDEX.md"})
     )
 
@@ -169,11 +171,23 @@ def test_public_authoring_links_reject_local_generated_and_untracked_files(tmp_p
         "[draft](draft.md)\n",
         encoding="utf-8",
     )
-    subprocess.run(["git", "add", "--", "README.md", str(tracked)], cwd=tmp_path, check=True)
+    for directory in ("modules", "reference"):
+        page = tmp_path / "docs" / directory / "topic.md"
+        page.parent.mkdir(parents=True)
+        page.write_text(
+            "[generator](../../scripts/manuscript%20variables.py)\n"
+            "`output/data/manuscript_variables.json`\n"
+            "[output](../../output/)\n"
+            "[variables](../../output/data/manuscript_variables.json)\n",
+            encoding="utf-8",
+        )
+    subprocess.run(["git", "add", "--", "README.md", "docs", str(tracked)], cwd=tmp_path, check=True)
 
     assert _broken_links_in(tmp_path / "README.md") == []
     assert _untracked_public_links(tmp_path) == {
-        Path("README.md"): ["output/data/manuscript_variables.json", "draft.md"]
+        Path("README.md"): ["output/data/manuscript_variables.json", "draft.md"],
+        Path("docs/modules/topic.md"): ["../../output/", "../../output/data/manuscript_variables.json"],
+        Path("docs/reference/topic.md"): ["../../output/", "../../output/data/manuscript_variables.json"],
     }
 
 

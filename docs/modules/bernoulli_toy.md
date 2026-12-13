@@ -75,42 +75,40 @@ Implementations:
   `empirical_mutual_information(λ)` as a numeric cross-check from the
   posterior.  Tests verify they agree to floating tolerance.
 
-The figure
-[`../output/figures/ising_mi_curve.png`](../../output/figures/ising_mi_curve.png)
-overlays the closed form and the empirical TC, demonstrating they
-match across the entire λ ∈ [0, 6] range.
+`output/figures/ising_mi_curve.png` compares the closed form with a
+direct sum over the joint distribution. The reported maximum residual
+uses every grid point, including those without a plotted marker.
 
-## Closed-form optimal coupling
+## Choosing a coupling for a target alignment
 
-Given a *utility surplus* $\Delta$ for aligned outcomes (capped at
-$\Delta_{\max}$), the optimal coupling that maximizes
-$\Delta \cdot \mathbb{E}_q[J] - I(q)$ is
-
-$$
-\lambda^*(\Delta) \;=\; 2\,\mathrm{arctanh}(\Delta / \Delta_{\max}).
-$$
-
-It is zero at $\Delta = 0$, monotonic in $\Delta$, and diverges as
-$\Delta \to \pm\Delta_{\max}$.
-
-* Lean: `BernoulliToy.optimalLambda` (def-level; uses
-  `floatArctanh = ½·log((1+x)/(1-x))`, will swap to `Real.arctanh`
-  under the Mathlib refinement).
-* Python: `optimal_lambda(δ, δ_max)`.
-
-Figure: [`../output/figures/optimal_lambda.png`](../../output/figures/optimal_lambda.png).
-
-## Free-energy curve
+The expected signed alignment is $\alpha(\lambda)=2\sigma(\lambda)-1
+=\tanh(\lambda/2)$. For a target $\Delta/\Delta_{\max}$ strictly
+between $-1$ and $1$, invert this relation to obtain
 
 $$
-F(\lambda) \;=\; -\,\mathrm{utility}\cdot\big(2\sigma(\lambda)-1\big) \;-\; I(\lambda),
+\lambda^*(\Delta) = 2\,\operatorname{arctanh}(\Delta/\Delta_{\max}).
 $$
 
-monotonically decreasing in $|\lambda|$ for any $\mathrm{utility} \geq 0$
-(and approaching the saturation value $-\,\mathrm{utility} - \log 2$
-as $\lambda \to \infty$).
+This is the calculation in `optimal_lambda` and
+`output/figures/optimal_lambda.png`. A target of zero gives zero
+coupling. Perfect alignment or anti-alignment requires an infinite
+limit.
 
-Figure: [`../output/figures/free_energy_curve.png`](../../output/figures/free_energy_curve.png).
+## Reading the sign of the information term
+
+`output/figures/free_energy_curve.png` plots the toy score
+$-u\alpha(\lambda)-I(\lambda)$ from `ising_free_energy_curve`.
+For $u\geq 0$ the score decreases on $\lambda\geq 0$ and tends to
+$-u-\log 2$. Changing the sign of the coupling reverses alignment
+while leaving the information unchanged.
+
+The [variational calculation](../manuscript/S03_bernoulli_complete_derivation.md)
+charges information as a cost. Its objective is
+$-u\alpha(\lambda)+I(\lambda)$, where $u$ is utility per unit of
+alignment. Its derivative is
+$(\lambda-2u)\operatorname{sech}^2(\lambda/2)/4$, so the minimizing
+coupling is $2u$. This optimum and the inverse alignment above answer
+different questions.
 
 ## Phases (illustrative thresholds)
 
@@ -121,13 +119,21 @@ phases following the manuscript §10 picture:
 * `mixed` ("skilled") for $\lambda_c^{(1)} \leq \lambda \leq \lambda_c^{(2)}$;
 * `frozen` for $\lambda > \lambda_c^{(2)}$.
 
-The default thresholds (0.5, 2.5) are *illustrative* — real critical
-couplings depend on the model.  Figure:
-[`../output/figures/phase_diagram.png`](../../output/figures/phase_diagram.png).
+`output/figures/phase_diagram.png` shows the chosen thresholds.
+Their locations illustrate the classification for this model.
+
+## Reproducing the figures
+
+Run the [analytical figure generator](../../scripts/generate_figures.py)
+from the repository root. It prints the paths of the local PNGs.
+
+```bash
+uv sync --locked
+uv run --no-sync python scripts/generate_figures.py
+```
 
 ## Where to look
 
 * Lean: [`BernoulliToy.lean`](../../lean/ActinfPolicyEntanglement/BernoulliToy.lean).
 * Python: [`bernoulli_toy.py`](../../src/lean/bernoulli_toy.py).
 * Tests: [`test_bernoulli_toy.py`](../../tests/test_bernoulli_toy.py).
-* Figures: `output/figures/{ising_mi_curve, optimal_lambda, free_energy_curve, phase_diagram}.png`.

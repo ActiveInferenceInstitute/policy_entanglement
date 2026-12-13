@@ -81,7 +81,7 @@ Everything under
   [`../../src/policy_entanglement_gnn/`](../../src/policy_entanglement_gnn/), a structural-and-numerical fifth
   representation rather than a theorem-proving track.
 * **Docs** — this directory.
-* **Outputs** — [`../output/`](../../output/) (disposable).
+* **Outputs** — [the pipeline](../../scripts/run_all.py) writes to `output/`.
 
 ### Lean submodule inventory (17 files, 22 lake jobs)
 
@@ -143,8 +143,18 @@ If a script grows a function that *computes* something rather than
 
 ## Output policy
 
-* `output/` is **disposable**: every file in it can be regenerated
-  by re-running the corresponding script.
+Run the [default pipeline](../../scripts/run_all.py) from the repository
+root after [setting up the toolchain](../guides/build_run.md).
+
+```bash
+uv sync --locked --group sim
+uv run --no-sync python scripts/run_all.py
+```
+
+The pipeline creates local files under `output/`. For a single
+figure, follow the shorter commands in the relevant
+[module guide](../modules/).
+
 * `output/figures/` — manuscript figures (PNG, 300 dpi).
 * `output/data/` — JSON / CSV variable substitutions for the
   rendering pipeline.
