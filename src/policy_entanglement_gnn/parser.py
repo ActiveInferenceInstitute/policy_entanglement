@@ -9,7 +9,8 @@ Markdown document of ordered ``## Section`` blocks.  The required sections are
 optional.
 
 The parser is **project-owned** — it does not import any upstream GNN code (the
-upstream repository is CC BY-NC-SA 4.0; it is cited, not vendored).  It is also
+upstream repository is Apache-2.0 for tooling and CC BY 4.0 for the
+specification and docs from release 5.4.0; it is cited, not vendored).  It is also
 **non-vacuous**: it raises :class:`GNNParseError` on a missing required section,
 a missing ``type=`` declaration, a named-dimension reference (unsupported here),
 and a parameterization whose element count disagrees with the declared
