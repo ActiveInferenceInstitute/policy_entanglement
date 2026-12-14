@@ -118,6 +118,24 @@ def test_load_labels_returns_figures_and_equations() -> None:
     assert fig.number >= 1
 
 
+def test_efe_registry_uses_predictive_bayes_and_expected_log_preference() -> None:
+    body = load_labels(REFS / "labels.yaml").equations["efe_decomposition"].latex
+    compact = " ".join(body.split())
+    assert r"\log\frac{q(s\mid\pi)}{q(s\mid o,\pi)}" in compact
+    assert r"\mathbb{E}_{q(o\mid\pi)}[-\log \tilde p(o)]" in compact
+    assert r"D_{\mathrm{KL}}" not in compact
+
+
+def test_bernoulli_registry_distinguishes_atoms_from_the_agreement_event() -> None:
+    eq = load_labels(REFS / "labels.yaml").equations
+    cells = eq["bernoulli_pair_masses"].latex
+    event = "".join(eq["bernoulli_alignment_probability"].latex.split())
+    for cell in ("(0,0)", "(1,1)", "(0,1)", "(1,0)"):
+        assert rf"q_\lambda{cell}" in cells
+    assert r"q_\lambda(0,0)+q_\lambda(1,1)" in event
+    assert r"q_\lambda(\pi^1=\pi^2)\cdot2" not in event
+
+
 def test_load_citations_includes_pymdp() -> None:
     cr = load_citations(REFS / "citations.yaml")
     assert isinstance(cr, CitationRegistry)

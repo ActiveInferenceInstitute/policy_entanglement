@@ -76,14 +76,13 @@ below.
   manuscript follows this sign — *no inverted-sign "ELBO" form appears
   anywhere*; an apparent extra minus in a body equation is a typo, not
   a convention change.
-* **Expected free energy.**  $G(\pi) \geq 0$ on the standard
-  active-inference decomposition; both the epistemic value and the
-  pragmatic value are reported as *negated* quantities so that
-  minimizing $G$ corresponds to *maximizing* utility plus information
-  gain.  When the body writes "epistemic value, negated" / "pragmatic
-  value, negated" (as in [[SECREF:setup.pomdp]]), the negation is
-  already absorbed into the sign of $G$ — no further sign-flip is
-  needed downstream.
+* **Expected free energy.** Under the finite normalized preference
+  convention in [[SECREF:setup.pomdp]], $G(\pi)$ is the sum of outcome
+  risk and ambiguity, so it is nonnegative. Equivalently,
+  [[EQREF:efe_decomposition]] subtracts information gain from the expected
+  negative log preference. Minimize this cost. The signed scores returned by
+  `pymdp` and their conversion to costs are described separately in
+  [[SECREF:pymdp_free_energy]].
 * **Kullback–Leibler divergence.**
   $D_{\mathrm{KL}}(q\,\|\,p) = \mathbb{E}_q[\log q - \log p] \geq 0$,
   *never* reversed.  The first argument is the distribution one is

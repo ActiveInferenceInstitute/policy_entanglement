@@ -23,11 +23,31 @@ Under planning-as-inference with expected free energy [@friston-2014; @dacosta-2
 
 [[EQ:policy_prior_efe_posterior]]
 
-with the standard EFE decomposition into pragmatic and epistemic components
+For a fixed policy $\pi$, use one normalized predictive joint law $q(s,o\mid\pi)$.
+Its marginals determine the state and outcome forecasts. Its Bayes conditional
+$q(s\mid o,\pi)$ describes the state after observing a supported outcome.
+Let $\tilde p(o)$ be a normalized preference distribution, positive wherever
+$q(o\mid\pi)>0$. Take expectations only on the joint support.
+
+In [[EQREF:policy_prior_efe_posterior]], risk is
+$D_{\mathrm{KL}}(q(o\mid\pi)\,\|\,\tilde p(o))$ and ambiguity is
+$H_q(O\mid S,\pi)$. Adding $H_q(O\mid\pi)$ to risk gives the expected
+negative log preference. Subtracting that same entropy from ambiguity gives
+the negative mutual information $-I_q(S;O\mid\pi)$. Thus
 
 [[EQ:efe_decomposition]]
 
-(Sign conventions for $F$, $G$, $K_c$ are cataloged in [[SECREF:notation.sign_conventions]]; the "negated" annotations above match the standard EFE convention there.)
+Using outcome KL in place of the expected preference cost here would
+lower the score by $H_q(O\mid\pi)$. For instance, when outcomes are
+independent of states and the forecast matches preferences, risk and
+information gain vanish. Expected free energy still equals the entropy
+of the outcome forecast.
+
+This identity uses the predictive Bayes conditional. Replacing it in the
+log ratio by another recognition law $r(s\mid o,\pi)$ with the same
+support adds the expected divergence
+$\mathbb E_{q(o\mid\pi)} D_{\mathrm{KL}}(q(s\mid o,\pi)\,\|\,r(s\mid o,\pi))$.
+See [[SECREF:notation.sign_conventions]] for the sign convention.
 
 VFE-only streams are obtained by treating $G$ as an immediate variational objective (no recursive lookahead), where action selection is the gradient step on $F$ at the current belief; the policy distribution effectively collapses to a delta on the next-action argmin. In planning-as-inference with $\gamma$ moderate, $q(\pi)$ remains a proper distribution over the policy space.
 
