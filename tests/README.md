@@ -1,31 +1,40 @@
 # `tests/` — No-mocks Python test suite
 
-Mirrors [`../src/`](../src/) module-for-module.  Every test runs real
-numerical computations on real `numpy` arrays.  No `MagicMock`, no
-`mocker.patch`, no `unittest.mock`.
+The suite exercises [the implementation](../src/) with real NumPy arrays,
+files and subprocesses. See the [test conventions](AGENTS.md) for tolerances
+and Lean build coordination.
 
 ## Status
 
 | Metric | Value |
 |---|---|
-| Test collection and pass/skip split | Live in [`../output/reports/test_results.json`](../output/reports/test_results.json) after the full suite runs |
-| Coverage on `src/` | Live in [`../output/reports/coverage.json`](../output/reports/coverage.json); CI floor 95 % |
+| Test collection and pass/skip split | `output/reports/test_results.json` from the [regression gate](../src/gates/regression_gate.py) |
+| Coverage on `src/` | `output/reports/coverage.json` from the [coverage runner](../src/gates/regression_pytest.py) |
 | Required coverage floor | 95 % |
 | Lean-build gate | `tests/lean/test_lean_build.py` (auto-skipped if `lake` is missing) |
 | Per-suite breakdown | [`../docs/reference/statistics_reference.md`](../docs/reference/statistics_reference.md) §7 |
 | Live audit page | [`../docs/reference/veridical_status.md`](../docs/reference/veridical_status.md) |
 
+These report paths are relative to the repository root. A fresh clone
+has neither report. The regression step of `make pipeline` generates both.
+Direct pytest runs below print their results to the terminal.
+
 ## Running
 
+Start in the project root with `uv sync --locked`. Add the simulation
+dependencies with `uv sync --locked --group sim` for the coverage run.
+The [session fixture](../conftest.py) can build missing artifacts on
+first use, even for a single test.
+
 ```bash
-# Full suite + coverage (run from the project directory):
-uv run pytest tests/ --cov=src --cov-report=term-missing --cov-fail-under=95
+# Non-release selection with coverage
+uv run --no-sync pytest tests/ -m "not slow" --cov=src --cov-report=term-missing --cov-fail-under=95
 
 # Single file:
-uv run pytest tests/test_decomposition.py -v
+uv run --no-sync pytest tests/test_decomposition.py -v
 
 # Single test:
-uv run pytest tests/test_bernoulli_toy.py::test_empirical_mi_matches_closed_form -v
+uv run --no-sync pytest tests/test_bernoulli_toy.py::test_empirical_mi_matches_closed_form -v
 ```
 
 The suite's selections are the declared markers, not file lists:
