@@ -57,16 +57,12 @@ if [ "$1" = "build" ]; then
         + """
 fi
 if [ "$1" = "env" ] && [ "$2" = "lean" ]; then
-  printf '%s\\n' \\
-    "'MathlibProofs.streamMarginal_productDist' depends on axioms: [propext, Classical.choice, Quot.sound]" \\
-    "'MathlibProofs.logDiv_prod_separates' depends on axioms: [propext, Classical.choice, Quot.sound]" \\
-    "'MathlibProofs.klReal_nonneg' depends on axioms: [propext, Classical.choice, Quot.sound]" \\
-    "'MathlibProofs.klReal_split_via_intermediate' depends on axioms: [propext, Classical.choice, Quot.sound]" \\
-    "'MathlibProofs.klReal_minimises_generalK' depends on axioms: [propext, Classical.choice, Quot.sound]" \\
-    "'MathlibProofs.entanglement_decomposition_generalK' depends on axioms: [propext, Classical.choice, Quot.sound]" \\
-    "'MathlibProofs.free_energy_decomposition_full' depends on axioms: [propext, Classical.choice, Quot.sound]" \\
-    "'MathlibProofs.streamMarginal_pos' depends on axioms: [propext, Classical.choice, Quot.sound]" \\
-    "'MathlibProofs.multiInformation_nonneg_at_joint' depends on axioms: [propext, Classical.choice, Quot.sound]"
+"""
+        + "\n".join(
+            f"  echo \"'MathlibProofs.{name}' depends on axioms: [propext, Classical.choice, Quot.sound]\""
+            for name in (*mpg.KEYSTONE_THEOREMS, *mpg.ATTAINMENT_THEOREMS)
+        )
+        + """
   exit 0
 fi
 exit 1

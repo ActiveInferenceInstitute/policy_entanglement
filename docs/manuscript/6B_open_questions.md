@@ -81,14 +81,16 @@ intervals between samples unchecked. In an equal-maxima model the tail
 comparison in [[SECREF:app.convexity]] remains essential.
 
 **Q2 — Bifurcation structure.**
-For non-convex $F$, what are the bifurcation structures of
-$\lambda^\star$ as $J, K_c$ vary?  *Conjecture*: cusps and Hopf-like
-bifurcations on a finite-codimensional set in potential-space.
-The dispersion-comparison reformulation of Q1 makes the bifurcation
-locus the level set
-$\{(\lambda, J, K_c) : \mathrm{Var}_{\mathcal{E}_\lambda}(J) = \mathrm{Var}_{q_\lambda}(J - \gamma K_c)\}$,
-codimension-one in the joint $(\lambda, J, K_c, \gamma)$ space —
-testable empirically via the [[SECREF:phase]] phase-diagram code.
+For nonconvex $F$, how do interior stationary points appear or
+disappear as $J$ and $K_c$ vary? Candidate folds require both a
+vanishing first derivative and the variance equality in Q1. Testing
+a generic fold further requires a nonzero third derivative and a
+parameter that moves the first derivative through zero. The
+[[SECREF:phase]] phase diagrams can help locate such candidates.
+A switch between two separated global minimizers may instead occur
+when their values coincide, even if both curvatures remain positive.
+A Hopf bifurcation would require a specified dynamical system with
+an oscillatory mode beyond this scalar optimization problem.
 
 **Q3 — Universality classes.**
 Different choices of $J$ (sparse pairwise, low-rank, hierarchical)

@@ -15,10 +15,10 @@ The total-correlation contribution $\partial I/\partial \lambda|_0$
 vanishes identically because $I$ attains its minimum at the mean-field
 submanifold ([[THMREF:prop_6_3]]); the multi-information's
 $\lambda$-sensitivity is second-order Fisher information, not first
-order ([[EQREF:d2F_dlambda2]]).  Under the standing assumption of a *centered* habit potential
-under the bare prior, $\langle J\rangle_{E_{\mathrm{MF}}} = 0$ — true
-by symmetry for every example in [[SECREF:examples]] and the standing
-convention here onward — the marginal gain reduces to
+order ([[EQREF:d2F_dlambda2]]).  We may center $J$ by subtracting its mean
+under the bare prior. This shifts both log partitions by the same
+linear term and preserves the normalized laws and their log-partition
+difference. In this convention the initial slope reduces to
 
 [[EQ:centered_energy_slope]]
 
@@ -26,13 +26,11 @@ so coupling pays *in marginal terms* when
 
 [[EQ:coupling_payoff_criterion]]
 
-In words: **coupling pays when the habitual cross-stream alignment is
-more beneficial (under the current marginal posteriors) than the EFE
-cost of cross-stream commitments.**  When the prior is asymmetric
-($\langle J\rangle_{E_{\mathrm{MF}}} \ne 0$), the inequality picks up
-the prior alignment $\langle J\rangle_{E_{\mathrm{MF}}}$ on the
-right — habit coupling under the posterior must exceed *both* the EFE
-cost and the prior alignment for first-order benefit.
+In the original coordinates, **coupling helps to first order when
+posterior alignment exceeds the sum of prior alignment and the
+precision-weighted cross-stream EFE cost**. Equivalently, the gain in
+alignment must pay for that cost. Equality leaves the direction of
+change unresolved at first order.
 
 ## Two-parameter habit/EFE generalization
 
