@@ -1,7 +1,6 @@
 # Empirical Simulation Suite: Bernoulli Validation, Coupling-Tax Envelope, Phase Diagram, and Spectral Structure
 
-This section pairs every theoretical claim of [[SECREF:decomposition]]–[[SECREF:phase]] with a *concrete*
-computational experiment.  All experiments are reproduced by the
+This section pairs selected claims from [[SECREF:decomposition]]–[[SECREF:phase]] with computational experiments.  All experiments are reproduced by the
 companion code under
 [`src/`](../../src/) and [`scripts/`](../../scripts/); the deterministic
 artifacts they emit live under `output/`.
@@ -88,14 +87,16 @@ test gate:
   $I(1) = [[VAR:ising_mi_at_lam_1:.4f]]$,
   $I(2) = [[VAR:ising_mi_at_lam_2:.4f]]$ nats; the saturation is
   $I(\infty) = [[VAR:ising_mi_saturation:.4f]] \approx \log 2$.
-- Sweep $\Delta_{\mathrm{util}}$ and plot
-  $\lambda^\star = 2 \cdot \operatorname{arctanh}(\Delta_{\mathrm{util}})$
-  (see [[EQREF:optimal_lambda]]); for $\Delta_{\mathrm{util}} = 0.5$
-  the optimal coupling is $\lambda^\star \approx [[VAR:lambda_star_delta_05:.4f]]$,
-  for $\Delta_{\mathrm{util}} = 0.9$ it is
-  $\lambda^\star \approx [[VAR:lambda_star_delta_09:.4f]]$.
-- Verify the existence and convexity claims of [[SECREF:decomposition]] by numerical
-  fixed-point iteration on the free-energy curve.
+- Sweep the target alignment $\Delta_{\mathrm{align}}$ and use
+  [[EQREF:optimal_lambda]] to recover its coupling. Targets $0.5$ and
+  $0.9$ require couplings of approximately
+  $[[VAR:lambda_star_delta_05:.4f]]$ and
+  $[[VAR:lambda_star_delta_09:.4f]]$, respectively.
+- Evaluate the score in [[EQREF:bernoulli_energy_curve]] at four
+  utilities. Its negative information term rewards dependence. The
+  separate variational calculation in [[SECREF:app.bernoulli]] puts
+  a positive cost on dependence. The plotted grid supplies no
+  convexity or attainment guarantee for [[SECREF:decomposition]].
 
 **Reproduce.**
 
@@ -144,7 +145,7 @@ This block exercises [[THMREF:thm_8_1]] (coupling-tax bound) numerically.
 
 [[FIG:phase_diagram]]
 
-The 2-D free-energy landscape $F(\lambda, \Delta_{\mathrm{util}})$ is sampled on a
+The score in [[EQREF:bernoulli_energy_curve]] is sampled on a
 $[[VAR:phase_landscape_lambda_points]] \times [[VAR:phase_landscape_utility_points]]$
 linspace grid over
 $[[[VAR:phase_landscape_lambda_min:g]], [[VAR:phase_landscape_lambda_max:g]]]
@@ -152,10 +153,11 @@ $[[[VAR:phase_landscape_lambda_min:g]], [[VAR:phase_landscape_lambda_max:g]]]
 [[[VAR:phase_landscape_utility_min:g]], [[VAR:phase_landscape_utility_max:g]]]$
 (`simulation.hyperparameters.PHASE_LANDSCAPE_LAMBDAS`,
 `PHASE_LANDSCAPE_UTILITIES`); each cell is one call to
-`lean.bernoulli_toy.ising_free_energy_curve`.  The U-shaped low-utility band
-(cf. [[SECREF:phase]]) gives way to monotone-decreasing curves at high utility, and the
-locus of $\lambda^\star$ is the color minimum at each utility column
-(cf. [[EQREF:optimal_lambda]]).
+`lean.bernoulli_toy.ising_free_energy_curve`. At zero utility the score
+is $-I(\lambda)$, which decreases from zero toward $-\log 2$.
+A positive utility adds a further decrease. Every row therefore reaches
+its sampled minimum at $\lambda=[[VAR:phase_landscape_lambda_max:g]]$.
+Extending the grid moves that minimum to the new endpoint.
 
 [[FIG:phase_landscape]]
 
