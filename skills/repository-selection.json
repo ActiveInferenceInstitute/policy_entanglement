@@ -1,5 +1,5 @@
 {
-  "host_baseline": "8cc39f26e7e82723da14252459cbcb28476a57d5",
+  "host_baseline": "d8aad14dc50ef353dde94b7ce0b3cb14af137719",
   "host_repository": "ActiveInferenceInstitute/policy_entanglement",
   "schema": "aii-host-skill-bundle/v1",
   "selected_ids": [
@@ -34,7 +34,7 @@
     "url": "https://github.com/ActiveInferenceInstitute/policy_entanglement/blob/8a1147edb9c6481dc4e02cbc54bb0a46ada9b1ee/docs/CONCEPTS.md"
   },
   "skills_source": {
-    "commit": "bf2042e70430b9ec5787559c7fca26b87d3c15aa",
+    "commit": "5e8317002b02f17a1f5b97f458027e85953b4a7d",
     "repository": "ActiveInferenceInstitute/aii-active-inference-skills"
   }
 }
