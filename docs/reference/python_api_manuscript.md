@@ -380,8 +380,12 @@ def validate_pdf_artifacts(*, project_root: Path,
 ### `audit_matrix.py`
 
 Claim audit matrix rows for the pymdp / Lean / manuscript cross-check CSV.
+`AUDIT_MATRIX_PATH` is relative to the project root. The default writer
+and drift check use the [current matrix](pymdp_lean_manuscript_matrix.csv).
+Dated files in `docs/_audit/` retain their historical contents.
 
 ```python
+AUDIT_MATRIX_PATH: Path
 AUDIT_MATRIX_COLUMNS: tuple[str, ...]
 def build_audit_matrix_rows(project_root: Path) -> list[dict[str, str]]
 def render_audit_matrix_csv(project_root: Path) -> str

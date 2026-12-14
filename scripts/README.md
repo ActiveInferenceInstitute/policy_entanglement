@@ -33,7 +33,7 @@ Scripts must not implement algorithms.  See
 | [`simulate_btai.py`](simulate_btai.py) | Shipped BTAI baseline worked run over the registered MCTS budget grid | `btai_baseline.json` + `btai_baseline.png` |
 | [`simulate_adversarial.py`](simulate_adversarial.py) | Shipped adversarial-perturbation sweep over the registered $(\varepsilon,\lambda)$ grid | `adversarial_sweep.json` + `adversarial_sweep.png` |
 | [`build_dashboard.py`](build_dashboard.py) | Interactive multi-view Plotly dashboard + plaintext invariants + JSON payload | `../output/web/dashboard.html`, `../output/reports/dashboard_*.txt`, `../output/data/dashboard_payload.json` |
-| [`generate_audit_matrix.py`](generate_audit_matrix.py) | Regenerate the pymdp / Lean / manuscript claim audit matrix CSV | `../docs/_audit/pymdp_lean_manuscript_matrix_2026-05-21.csv` (via `--write`) |
+| [`generate_audit_matrix.py`](generate_audit_matrix.py) | Regenerate the pymdp / Lean / manuscript claim audit matrix CSV | `../docs/reference/pymdp_lean_manuscript_matrix.csv` (via `--write`) |
 | [`gnn_to_pymdp.py`](gnn_to_pymdp.py) | GNN → pymdp structural-config generator from `.gnn` declarations (S08 deliverable); `--harness` emits the full production-harness config (per-stream `A`/`B`/`C`/`D`, coupling, `gamma`) | JSON config on stdout |
 | [`generate_index.py`](generate_index.py) | Regenerate `docs/manuscript/INDEX.md` from the registry | `docs/manuscript/INDEX.md` |
 | [`generate_theorem_map.py`](generate_theorem_map.py) | Auto-generate the per-theorem four-track wiring table | `../docs/reference/_theorem_map.md` |

@@ -1,4 +1,4 @@
-# Cross-track rows for docs/_audit/pymdp_lean_manuscript_matrix_*.csv
+# Cross-track rows for docs/reference/pymdp_lean_manuscript_matrix.csv
 # (theorem rows come from labels.yaml via scripts/generate_audit_matrix.py)
 
 tracks:
