@@ -16,55 +16,36 @@ The Lean type-level statement is in
 
 ## Definitions
 
-$$
-F[q_\lambda] \;\equiv\; \mathbb{E}_{q_\lambda}[\gamma G_\lambda] - \mathbb{E}_{q_\lambda}[\log \mathcal{E}_\lambda] - H(q_\lambda),
-$$
+[[EQ:proof_joint_objective]]
 
-$$
-F[q_\lambda^k] \;\equiv\; \mathbb{E}_{q_\lambda^k}[\gamma G_k] - \mathbb{E}_{q_\lambda^k}[\log E_k] - H(q_\lambda^k),
-$$
+[[EQ:proof_marginal_objective]]
 
 with $G_\lambda(\pi)=\sum_k G_k(\pi^k)+\lambda K_c(\pi)$ and, for the
 **normalized** entangled prior $\mathcal{E}_\lambda \propto \big(\prod_k E_k\big)\,e^{\lambda J}$,
 
-$$
-\log \mathcal{E}_\lambda(\pi) \;=\; \sum_k \log E_k(\pi^k) + \lambda J(\pi) - \log Z_E(\lambda).
-$$
+[[EQ:proof_log_prior]]
 
 ## Expanding the EFE expectation
 
-$$
-\gamma G_\lambda(\pi) \;=\; \gamma\sum_k G_k(\pi^k) + \gamma\lambda K_c(\pi),
-$$
+[[EQ:proof_scaled_energy]]
 
 so
 
-$$
-\mathbb{E}_{q_\lambda}[\gamma G_\lambda] \;=\; \gamma\sum_k \mathbb{E}_{q_\lambda^k}[G_k] + \gamma\lambda\langle K_c\rangle_{q_\lambda}.
-$$
+[[EQ:proof_expected_energy]]
 
 ## Expanding the prior log-expectation
 
-$$
-\mathbb{E}_{q_\lambda}[\log \mathcal{E}_\lambda] \;=\; \sum_k \mathbb{E}_{q_\lambda^k}[\log E_k] + \lambda\langle J\rangle_{q_\lambda} - \log Z_E(\lambda).
-$$
+[[EQ:proof_expected_log_prior]]
 
 ## Combining
 
 Substitute both expansions into the definition of $F[q_\lambda]$:
 
-$$
-\begin{aligned}
-F[q_\lambda] &= \sum_k \Big(\gamma \mathbb{E}_{q_\lambda^k}[G_k] - \mathbb{E}_{q_\lambda^k}[\log E_k]\Big) - H(q_\lambda) + \gamma\lambda\langle K_c\rangle_{q_\lambda} - \lambda\langle J\rangle_{q_\lambda} + \log Z_E(\lambda) \\
-             &= \sum_k F[q_\lambda^k] + \sum_k H(q_\lambda^k) - H(q_\lambda) + \gamma\lambda\langle K_c\rangle_{q_\lambda} - \lambda\langle J\rangle_{q_\lambda} + \log Z_E(\lambda).
-\end{aligned}
-$$
+[[EQ:proof_expanded_objective]]
 
 Finally, using the multi-information identity $\sum_k H(q_\lambda^k) - H(q_\lambda) = I(q_\lambda)$ and [[EQ:total_correlation]],
 
-$$
-\boxed{\;F[q_\lambda] \;=\; \sum_k F[q_\lambda^k] \;+\; \gamma\lambda\langle K_c\rangle_{q_\lambda} \;+\; \log Z_E(\lambda) \;-\; \lambda\langle J\rangle_{q_\lambda} \;+\; I(q_\lambda).\;}
-$$
+[[EQ:proof_decomposition_identity]]
 
 This is exactly the registry equation [[EQ:tc_decomp]].  The Python helper
 `entanglement_decomposition_rhs` sums the same four grouped pieces:
@@ -109,13 +90,7 @@ fact; one is *additive over streams*, the other *multiplicative
 through normalizers*.  The closed form makes derivatives in $\lambda$
 trivial via standard exponential-family identities,
 
-$$
-\frac{\mathrm{d}}{\mathrm{d}\lambda}\log Z_E(\lambda)
-  = \langle J\rangle_{\mathcal{E}_\lambda},
-\qquad
-\frac{\mathrm{d}}{\mathrm{d}\lambda}\log Z(\lambda)
-  = \langle J - \gamma K_c\rangle_{q_\lambda},
-$$
+[[EQ:proof_prior_partition_derivative]]
 
 so the registered first- and second-derivative forms
 [[EQREF:dF_dlambda]] and [[EQREF:d2F_dlambda2]] follow:

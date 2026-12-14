@@ -4,9 +4,7 @@
 
 The variational free energy under $q_\lambda$ admits a clean decomposition. Define
 
-$$
-F[q_\lambda] = \mathbb{E}_{q_\lambda}\!\left[\gamma\, G_\lambda(\pi) - \log \mathcal{E}_\lambda(\pi)\right] - H(q_\lambda).
-$$
+[[EQ:coupled_free_energy]]
 
 Let $q_\lambda^k$ denote the marginal of $q_\lambda$ on stream $k$, and $F[q_\lambda^k]$ the *marginal* free energy if stream $k$ were treated in isolation against its own $E_k, G_k$.
 
@@ -63,11 +61,7 @@ source:
 
 Expand $F[q_\lambda] = \mathbb{E}_{q_\lambda}[\gamma\, G_\lambda - \log \mathcal{E}_\lambda] - H(q_\lambda)$ using
 
-$$
-\gamma G_\lambda(\pi) = \gamma \sum_k G_k(\pi^k) + \gamma\lambda K_c(\pi),
-\qquad
-\log \mathcal{E}_\lambda(\pi) = \sum_k \log E_k(\pi^k) + \lambda J(\pi) - \log Z_E(\lambda)
-$$
+[[EQ:coupled_energy_log_prior]]
 
 for the normalized entangled prior $\mathcal{E}_\lambda \propto (\prod_k E_k)\,e^{\lambda J}$.  Linearity of expectation separates $\mathbb{E}[\gamma G_\lambda]$ and $\mathbb{E}[\log \mathcal{E}_\lambda]$ into per-stream pieces plus the $\gamma\lambda\langle K_c\rangle$, $\lambda\langle J\rangle$, and $\log Z_E(\lambda)$ terms.  The entropies $-H(q_\lambda)$ combine with $\sum_k \mathbb{E}_{q_\lambda^k}[\gamma G_k - \log E_k]$ into $\sum_k F[q_\lambda^k] + \big(\sum_k H(q_\lambda^k) - H(q_\lambda)\big)$; the parenthesis is multi-information [[EQ:total_correlation]], i.e.\ $I(q_\lambda)$.  Altogether this yields [[EQ:tc_decomp]].  Full line-by-line algebra is in [[SECREF:app.proof_decomp]]; the Python record `entanglement_decomposition_rhs` sums the same four grouped terms and matches the Gibbs definition of $F$ on random joints (see `tests/test_decomposition.py`).
 
@@ -134,10 +128,7 @@ the normalizer of the entangled prior.  Differentiating once gives
 so $\lambda \mapsto F[q_\lambda]$ has at least one stationary point in
 $(0, \infty)$ whenever the marginal slope is negative,
 
-$$
-\langle J\rangle_{q_0} \;-\; \gamma\,\langle K_c\rangle_{q_0}
-  \;>\; \langle J\rangle_{E_{\mathrm{MF}}},
-$$
+[[EQ:local_improvement_condition]]
 
 i.e.\ when the *posterior* coupling alignment net of EFE cost exceeds
 the *prior* coupling alignment.  Since $F$ is real-analytic and bounded

@@ -9,11 +9,7 @@ From the closed form [[EQREF:closed_form_F]]
 first-derivative identity [[EQREF:dF_dlambda]], the marginal gain at
 $\lambda = 0$ specializes to
 
-$$
-\frac{\partial F[q_\lambda]}{\partial \lambda}\Big|_0
-  \;=\; \langle J\rangle_{E_{\mathrm{MF}}} \;-\; \langle J\rangle_{q_0}
-  \;+\; \gamma\,\langle K_c\rangle_{q_0}.
-$$
+[[EQ:uncoupled_energy_slope]]
 
 The total-correlation contribution $\partial I/\partial \lambda|_0$
 vanishes identically because $I$ attains its minimum at the mean-field
@@ -24,16 +20,11 @@ under the bare prior, $\langle J\rangle_{E_{\mathrm{MF}}} = 0$ — true
 by symmetry for every example in [[SECREF:examples]] and the standing
 convention here onward — the marginal gain reduces to
 
-$$
-\frac{\partial F[q_\lambda]}{\partial \lambda}\Big|_0
-  \;=\; \gamma\,\langle K_c\rangle_{q_0} \;-\; \langle J\rangle_{q_0},
-$$
+[[EQ:centered_energy_slope]]
 
 so coupling pays *in marginal terms* when
 
-$$
-\langle J\rangle_{q_0} \;>\; \gamma\,\langle K_c\rangle_{q_0}.
-$$
+[[EQ:coupling_payoff_criterion]]
 
 In words: **coupling pays when the habitual cross-stream alignment is
 more beneficial (under the current marginal posteriors) than the EFE
@@ -61,9 +52,7 @@ geometry [[THMREF:thm_6_4]], and Schmidt-rank witness
 Concretely, if we allow distinct precisions on habit-coupling vs.
 preference-coupling:
 
-$$
-q_{\lambda_E,\lambda_G}(\pi) \propto \prod_k E_k(\pi^k)\exp(\lambda_E J(\pi))\exp(-\gamma\lambda_G K_c(\pi))\exp(-\gamma\sum_k G_k(\pi^k))
-$$
+[[EQ:separate_coupling_strengths]]
 
 then the open question is: under what conditions on $J, K_c$ does the
 optimal $(\lambda_E^\star, \lambda_G^\star)$ lie on the diagonal
@@ -92,11 +81,7 @@ $\mathrm{d}^2 \log Z/\mathrm{d}\lambda^2 = \mathrm{Var}(\text{stat})$
 justified by finite-sum differentiation on the policy alphabet —
 gives [[EQREF:d2F_dlambda2]], and at $\lambda = 0$ specifically
 
-$$
-\frac{\partial^2 F}{\partial \lambda^2}\Big|_0
-  \;=\; \mathrm{Var}_{E_{\mathrm{MF}}}(J)
-  \;-\; \mathrm{Var}_{q_0}(J - \gamma K_c).
-$$
+[[EQ:uncoupled_curvature]]
 
 The right-hand side is negative — i.e.\ $F$ is locally *concave* at
 $\lambda = 0$, and the mean-field baseline is a local saddle in the

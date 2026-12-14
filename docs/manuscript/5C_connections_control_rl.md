@@ -14,7 +14,7 @@ Path-integral and KL control [@kappen-2005; @todorov-2006;
 @theodorou-todorov-2012; @rawlik-toussaint-vijayakumar-2013]
 solve stochastic optimal control via free-energy duality:
 
-$$V(x) = -\frac{1}{\rho}\log \mathbb{E}_{p_{\mathrm{free}}}[\exp(-\rho C(\tau))]$$
+[[EQ:path_integral_value]]
 
 where $C(\tau)$ is the trajectory cost (renamed from the standard $J$
 to avoid clashing with our habit potential $J$) and $p_{\mathrm{free}}$
@@ -81,7 +81,7 @@ modeler or by a separate option-learning layer.
 
 Product of Experts (PoE) [@hinton-2002] combines models multiplicatively:
 
-$$P(x) \propto \prod_j f_j(x).$$
+[[EQ:product_of_experts]]
 
 Our $\mathcal{E}_\lambda(\pi) = \prod_k E_k(\pi^k) \cdot \exp(\lambda J(\pi))$
 is a PoE on the joint policy space, with the coupling potential acting
@@ -105,7 +105,7 @@ Under this reparametrization, the entangled prior
 $\mathcal{E}_\lambda(\pi) = \prod_k E_k(\pi^k)\,\exp(\lambda J(\pi)) /
 Z_E$ maps to a copula density
 
-$$c(u^1, \ldots, u^K) = \exp\!\bigl(\lambda J(\pi(u^1, \ldots, u^K))\bigr)$$
+[[EQ:copula_factor]]
 
 on the unit hypercube (up to the normalizer $Z_E$). The framework
 therefore recovers the parametric copula-density slice of copula

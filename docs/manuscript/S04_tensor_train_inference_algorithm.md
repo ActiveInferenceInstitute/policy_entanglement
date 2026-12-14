@@ -19,9 +19,7 @@ rank evidence.
 Suppose $J(\pi) = J(\pi^1, \dots, \pi^K)$ admits a TT representation
 with bond dimension $r$:
 
-$$
-J(\pi^1,\dots,\pi^K) \;=\; \sum_{a_0,\dots,a_K} A^{(1)}_{a_0,\pi^1,a_1}\,A^{(2)}_{a_1,\pi^2,a_2}\cdots A^{(K)}_{a_{K-1},\pi^K,a_K},
-$$
+[[EQ:tensor_train_score]]
 
 with boundary indices $a_0 = a_K = 1$.  Each tensor $A^{(k)}$ has
 shape $(r,|\Pi^k|,r)$ except at the boundaries.
@@ -34,9 +32,7 @@ local interaction graph $e \in \mathcal{E}$ (the practically
 relevant case — pairwise / triplet couplings between adjacent
 streams), the factorization
 
-$$
-\exp(\lambda J) \;=\; \prod_{e\in\mathcal{E}} \exp(\lambda J_e)
-$$
+[[EQ:edge_factor_product]]
 
 is a product of bond-dimension-bounded operators that contracts
 into a TT of bond dimension $r' = O(r^d)$ where $d$ is the maximum
@@ -47,9 +43,7 @@ order of an interaction.  For pairwise couplings, $r' = O(r^2)$.
 Per-pass cost of computing $q_\lambda$, its marginals, and its
 log-partition is
 
-$$
-\mathcal{O}\!\big(K \cdot |\Pi_{\max}|^2 \cdot r'^2\big),
-$$
+[[EQ:tensor_inference_complexity]]
 
 where $|\Pi_{\max}| = \max_k |\Pi^k|$.  Compared to dense inference
 (which is $\mathcal{O}\!\big(\prod_k |\Pi^k|\big)$), this is
