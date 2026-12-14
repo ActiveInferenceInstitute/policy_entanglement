@@ -34,7 +34,7 @@ from manuscript.status_patterns import (
 from orchestration import run_all
 
 PROJECT = Path(__file__).resolve().parent.parent
-AUDIT_MATRIX = PROJECT / "docs" / "_audit" / "pymdp_lean_manuscript_matrix_2026-05-21.csv"
+AUDIT_MATRIX = PROJECT / "docs" / "reference" / "pymdp_lean_manuscript_matrix.csv"
 AUDIT_MATRIX_COLUMNS = (
     "claim_area",
     "public_surface",

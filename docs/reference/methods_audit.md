@@ -126,11 +126,19 @@ It should not say:
 
 ## Claim audit matrix
 
-Cross-track claim ledger (theorem rows + pymdp / GNN / Mathlib / publication /
-regression tracks):
+The [current claim matrix](pymdp_lean_manuscript_matrix.csv) connects theorem
+rows and the pymdp, GNN, Mathlib, publication and regression tracks to their
+evidence. On 14 December 2026 it superseded the [21 May audit](../_audit/pymdp_lean_manuscript_matrix_2026-05-21.csv)
+for current claims. The names of Theorems 5.5 and 5.6 now distinguish finite
+attainment from conditional convexity. The original audit remains unchanged.
+The registry retains its boundary and witness classifications. The separate
+Mathlib proofs apply under the hypotheses in their statements.
 
-- CSV: [`../_audit/pymdp_lean_manuscript_matrix_2026-05-21.csv`](../_audit/pymdp_lean_manuscript_matrix_2026-05-21.csv)
-- Generator: `uv run python scripts/generate_audit_matrix.py --write`
-- Drift gate: `tests/test_status_docs.py` (minimum row count, theorem coverage, artifact paths)
+- `uv run python scripts/generate_audit_matrix.py --write` rebuilds the current
+  CSV from `labels.yaml` and `audit_tracks.yaml` in `docs/manuscript/refs/`.
+- `uv run python scripts/generate_audit_matrix.py --check` detects drift.
+- `tests/test_status_docs.py` checks the row count, theorem coverage and
+  evidence paths. `tests/test_audit_matrix_and_float_interval.py` checks
+  that the default writer preserves dated evidence.
 - Publication DOI: https://doi.org/10.5281/zenodo.20418904 (wired in `docs/manuscript/config.yaml`, `CITATION.cff`, and `src/manuscript/publication_metadata.py`)
 

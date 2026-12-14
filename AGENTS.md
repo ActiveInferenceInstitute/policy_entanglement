@@ -66,7 +66,7 @@ The per-round revision history with explanations of *why* counts
 moved between rounds lives in [`docs/CHANGELOG.md`](docs/CHANGELOG.md).
 
 **Claim audit matrix:** CSV
-[`docs/_audit/pymdp_lean_manuscript_matrix_2026-05-21.csv`](docs/_audit/pymdp_lean_manuscript_matrix_2026-05-21.csv);
+[`docs/reference/pymdp_lean_manuscript_matrix.csv`](docs/reference/pymdp_lean_manuscript_matrix.csv);
 regenerate with [`scripts/generate_audit_matrix.py`](scripts/generate_audit_matrix.py)
 (`--write` / `--check`); cross-track rows from
 [`docs/manuscript/refs/audit_tracks.yaml`](docs/manuscript/refs/audit_tracks.yaml).
