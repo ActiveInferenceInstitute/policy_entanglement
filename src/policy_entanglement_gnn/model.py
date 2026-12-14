@@ -12,7 +12,8 @@ framework lives in :mod:`policy_entanglement_gnn.bridge`; the binding to Lean li
 GNN is the notation introduced by Smékal & Friedman (2023); this module
 implements the v1.1 grammar documented at the upstream repository's
 ``doc/gnn/gnn_syntax.md``.  No upstream GNN code is imported — the parser is
-project-owned and spec-conformant (the upstream repository is CC BY-NC-SA 4.0;
+project-owned and spec-conformant (the upstream repository is Apache-2.0 for
+tooling and CC BY 4.0 for the specification and docs from release 5.4.0;
 it is cited, not vendored).
 """
 
