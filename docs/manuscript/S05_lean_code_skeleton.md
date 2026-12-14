@@ -154,7 +154,7 @@ fragment.
 
 [[LEAN:thm_4_1]]
 
-#### Existence of optimal coupling
+#### Closed partition identity used in the attainment argument
 
 [[LEAN:thm_4_2]]
 

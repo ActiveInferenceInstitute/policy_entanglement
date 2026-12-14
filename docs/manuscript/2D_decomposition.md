@@ -102,46 +102,63 @@ at the Mathlib layer.
 
 [[LEAN:cor_4_4]]
 
-## Optimal coupling: existence of lambda*
+## When does free energy attain a finite coupling minimum?
 
-**[[THMREF:thm_4_2]] (Existence of optimal coupling).** For fixed
-$J, K_c$ with bounded potentials, $F[q_\lambda]$ is real-analytic in
-$\lambda$ on $[0,\infty)$ and admits the closed exponential-family
-identity
+**[[THMREF:thm_4_2]] (Finite attainment).** Fix the finite policy
+support of $E_{\mathrm{MF}}$, the precision $\gamma$ and finite
+potentials. Write $F(\lambda)=F[q_\lambda]$ on $\lambda\geq 0$.
+Assume $F'(0)<0$. If the largest supported value of $J$ strictly
+exceeds the largest supported value of $J-\gamma K_c$, then $F$
+attains a global minimum at a finite positive coupling. With convexity,
+this comparison of maxima is also necessary and the minimum is unique.
+
+**Proof.** Both partition sums are positive finite sums of exponentials.
+Their logarithms are real analytic at each finite coupling, with
 
 [[EQ:closed_form_F]]
 
-The Lean boundary companion threads the algebraic identity through
-the coupling-log-weight skeleton so every parameter
-$(J, K_c, \gamma, \lambda)$ is genuinely referenced:
-
-[[LEAN:thm_4_2]]
-
-
-where $Z(\lambda) = \sum_\pi E_{\mathrm{MF}}(\pi)\,e^{\lambda(J-\gamma K_c)(\pi) - \gamma G_{\mathrm{MF}}(\pi)}$
-is the normalizer of $q_\lambda$ and
-$Z_E(\lambda) = \sum_\pi E_{\mathrm{MF}}(\pi)\,e^{\lambda J(\pi)}$ is
-the normalizer of the entangled prior.  Differentiating once gives
+Here $Z_E$ sums $E_{\mathrm{MF}}\exp(\lambda J)$ over policies.
+The posterior normalizer $Z$ sums
+$E_{\mathrm{MF}}\exp(-\gamma G_{\mathrm{MF}}+\lambda(J-\gamma K_c))$.
+Differentiating the two finite sums gives
 
 [[EQ:dF_dlambda]]
 
-so $\lambda \mapsto F[q_\lambda]$ has at least one stationary point in
-$(0, \infty)$ whenever the marginal slope is negative,
+In particular the initial slope is negative exactly when
 
 [[EQ:local_improvement_condition]]
 
-i.e.\ when the *posterior* coupling alignment net of EFE cost exceeds
-the *prior* coupling alignment.  Since $F$ is real-analytic and bounded
-below on $[0,\infty)$ — boundedness follows from the compactness of the
-simplex on a finite $\Pi$ and the boundedness of the potentials $J$,
-$K_c$, $G_k$ standing-assumed in [[SECREF:setup.mf_baseline]], so
-$\log Z_E(\lambda)$ and $\log Z(\lambda)$ are continuous bounded
-functions of $\lambda$ — and $F'(0) < 0$ under the stated marginal-slope
-condition, $F'(\lambda)$ achieves a zero in some open interval and a
-stationary point $\lambda^\star \in (0, \infty)$ exists.  Since the multi-information $I$
-attains its minimum at the mean-field surface, $\mathrm{d}I/\mathrm{d}\lambda|_0 = 0$
-identically.  To see this in one line: by the chain rule along the
-e-geodesic, the covariance form is
+so small positive couplings improve on zero. This local test alone
+cannot locate a minimum. Let $a$ and $b$ be the two supported maxima,
+in the order given above. Factoring the largest exponential out of each
+sum yields $F(\lambda)=(a-b)\lambda+O(1)$ as $\lambda\to\infty$.
+Each remaining sum tends to its positive coefficient on the maximizing
+set. For $a>b$, the tail eventually exceeds $F(0)$, so continuity on a
+sufficiently large compact interval gives a global minimizer. Initial
+descent excludes the left endpoint and the tail bound excludes the
+right endpoint. The minimum is stationary.
+
+For the converse, the tilted expectations in [[EQREF:dF_dlambda]]
+converge to their respective maxima. Hence $F'(\lambda)\to a-b$.
+Under convexity the derivative is nondecreasing. If $a\leq b$, it
+cannot become positive. Reaching zero at a finite point would make
+the function constant on the entire remaining ray. Analyticity would
+then force $F'(0)=0$, a contradiction. If $a>b$, two distinct minima
+would similarly give a constant interval. This proves uniqueness under
+the stated assumptions. [[SECREF:app.convexity]] treats equal maxima
+without convexity and gives a binary counterexample to the initial-slope
+test.
+
+**Formal scope.** The [Lean companion](../../lean/ActinfPolicyEntanglement/Decomposition.lean)
+`Decomposition.freeEnergy_closedForm_witness` records the algebraic
+identity conditionally. The attainment argument above is an analytic
+proof in the text.
+
+[[LEAN:thm_4_2]]
+
+**Why the initial slope contains no first-order information cost.**
+The multi-information $I$ has a minimum at the product law. Its
+derivative along the family vanishes at zero, as seen from
 
 [[EQ:mi_derivative_covariance]]
 
@@ -159,28 +176,28 @@ the first-order condition collapses to the simpler form
 $\langle J\rangle_{q_0} > \gamma\langle K_c\rangle_{q_0}$ used
 throughout [[SECREF:examples]] and [[SECREF:comparative]].
 
-**[[THMREF:thm_4_3]] (Convexity of $F$ in $\lambda$ — witness-form).** If $J - \gamma K_c$ is log-concave on $\Pi$ (in the finite-simplex sense developed in [[SECREF:app.convexity]]), then $\lambda \mapsto F[q_\lambda]$ is convex on $[0,\infty)$ and $\lambda^*$ is unique. The boundary fragment ships the witness-consuming Lean companion `Convexity.freeEnergy_convex_in_lam_witness`; the analytic content is a structural witness that Mathlib4 can discharge from convex-analysis and log-partition facts without changing the boundary theorem.
+**[[THMREF:thm_4_3]] (Conditional convexity).** On a nondegenerate interval,
+$F$ is convex exactly when the prior variance of $J$ is at least the
+posterior variance of $J-\gamma K_c$ at every point. Twice
+differentiating the log partitions gives [[EQREF:d2F_dlambda2]],
+so the comparison is equivalent to nonnegative curvature.
+Strict inequality throughout the interior suffices for strict convexity.
+A constant function also passes the weak comparison.
 
-**[[THMREF:thm_4_3]] says,** in cognitive terms: when habit coupling and preference coupling are coherent (no internal contradictions in what joint policies the agent prefers and habituates), the optimal entanglement strength is uniquely determined.
-
-When they are incoherent, the framework predicts *multiple stable coupling regimes* — a point we develop into a phase-structure analysis in [[SECREF:phase]].
+The [Lean companion](../../lean/ActinfPolicyEntanglement/Convexity.lean)
+`Convexity.freeEnergy_convex_in_lam_witness` consumes a convexity
+witness. The variance comparison must be established for the model
+under study. A region of negative curvature alone establishes neither
+multiple minima nor a change of phase.
 
 ## Takeaways
 
-> **1. The decomposition is exact, not an approximation.**
-> Variational free energy under the entangled posterior is *identically* the sum of per-stream marginal free energies, a coupling/partition bundle, and a non-negative multi-information term — see [[EQREF:tc_decomp]].
+> **Local gain.** Compare the two expectations at zero to determine
+> whether weak coupling lowers variational free energy to first order.
 >
-> **2. Coupling pays for itself iff the surplus exceeds the
-> multi-information cost.**
-> The optimum $\lambda^\star$ is determined by a single first-order
-> condition balancing $\langle J - \gamma K_c\rangle$ against the
-> total-correlation slope.
->
-> **3. Coherent potentials yield a unique optimum;
-> incoherent potentials predict phase regimes.**
-> Convexity of $F$ in $\lambda$ ([[THMREF:thm_4_3]]) is the
-> theoretical hinge: when it holds, $\lambda^\star$ is uniquely
-> determined; when it fails, multiple stable couplings co-exist (see
-> [[SECREF:phase]]).
+> **Finite optimum.** Check the support maxima to control the tail.
+> Under convexity and initial descent, their difference decides finite
+> attainment. A bounded search can return its endpoint even when no
+> finite optimizer exists on the full ray.
 
 ---

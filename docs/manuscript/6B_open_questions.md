@@ -13,13 +13,11 @@ For a contributor choosing an entry point, the highest-leverage
 items by category are:
 
 - **Q1 (uniqueness of $\lambda^\star$) — analytical, highest-leverage.**
-  Convexity of $F[q_\lambda]$ on $[0, \infty)$ governs whether the
-  framework's central control parameter is *learnable* by ordinary
-  gradient descent on free energy. A positive resolution promotes a
-  large fraction of the typed-API theorems in [[SECREF:lean_plan]]
-  from analytic-boundary contracts to substantive proofs in the same
-  Mathlib4 layer, because the dispersion-comparison inequality
-  reformulated in Q1 is the missing analytic content.
+  Characterize which families satisfy the variance comparison in
+  [[THMREF:thm_4_3]]. Once convexity and initial descent hold,
+  [[THMREF:thm_4_2]] decides whether a finite minimum exists. The
+  remaining challenge is to verify the premises from structural
+  restrictions on the policy model.
 - **Q5 (gauge freedom in $J$) — identifiability, necessary
   preparation.** No empirical fitting of $\lambda$, $J$, or $K_c$ to
   observed behavior can proceed until the gauge orbit is
@@ -66,39 +64,21 @@ Using the closed-form identity [[EQREF:closed_form_F]] and its second
 derivative [[EQREF:d2F_dlambda2]], convexity of $F[q_\lambda]$ on
 $[0,\infty)$ reduces to the *dispersion-comparison inequality*
 [[EQ:dispersion_comparison]],
-a crisper characterization than [[THMREF:thm_4_3]]'s "log-concavity of
-$J - \gamma K_c$".
+as shown in [[THMREF:thm_4_3]]. The posterior log partition
+uses base weights $E_{\mathrm{MF}}\exp(-\gamma G_{\mathrm{MF}})$,
+tilted by the statistic $J-\gamma K_c$. The prior uses base weights
+$E_{\mathrm{MF}}$ and statistic $J$. Each second derivative is a
+variance under its own tilted law. Even if $K_c=0$, per-stream
+costs can reweight the support and change that variance.
 
-*Why the reformulation holds.* On $\lambda \in [0, \infty)$ where
-$Z_E(\lambda)$ and $Z(\lambda)$ are finite and strictly positive
-(automatic for finite policy spaces with bounded $J$, $K_c$), the
-log-partition $\log Z(\lambda)$ is the cumulant-generating function
-of $J - \gamma K_c$ under the $\lambda$-tilted base measure
-$\propto E_{\mathrm{MF}}\,\exp(\lambda(J-\gamma K_c))$, so
-$\partial_\lambda^2 \log Z(\lambda) = \mathrm{Var}_{q_\lambda}(J - \gamma K_c)$
-is the variance under the entangled posterior. The matching log-prior
-partition gives
-$\partial_\lambda^2 \log Z_E(\lambda) = \mathrm{Var}_{\mathcal{E}_\lambda}(J)$,
-and [[EQREF:d2F_dlambda2]] unfolds to the difference
-$\partial_\lambda^2 F[q_\lambda] = \mathrm{Var}_{\mathcal{E}_\lambda}(J) - \mathrm{Var}_{q_\lambda}(J - \gamma K_c)$
-*pointwise on the domain where both cumulant-generating functions are
-finite*. Convexity of $F$ in $\lambda$ on that domain is therefore
-*equivalent* to the dispersion-comparison inequality
-[[EQREF:dispersion_comparison]], not
-merely implied by it; uniqueness of any interior $\lambda^\star$
-follows from strict convexity, i.e. strict inequality on the open
-interval.
-
-*Conjecture* (sharpened): when $E_{\mathrm{MF}}$ is uniform and
-$K_c \equiv 0$, the inequality reduces to
-$\mathrm{Var}_{\mathcal{E}_\lambda}(J) \geq \mathrm{Var}_{q_\lambda}(J)$ on
-the same exponential family, which by Brascamp–Lieb / Bakry–Émery
-holds whenever the natural-statistic distribution under the
-entangled prior is log-concave [@brascamp-lieb-1976; @bakry-emery-1985]; under that hypothesis
-$\lambda^\star$ is unique. Empirically testable via
-[`output/data/parameter_sweep.csv`](../../output/data/parameter_sweep.csv)
-across the registered $J$ families: a measured negative left-hand
-side at any sweep point falsifies global convexity for that family.
+**Open problem.** Which restrictions on both sets of base weights
+and statistics imply [[EQREF:dispersion_comparison]] uniformly?
+Classical concentration inequalities [@brascamp-lieb-1976; @bakry-emery-1985]
+motivate possible bounds. A bound on one law alone cannot compare two
+differently tilted variances. A single negative curvature value disproves
+global convexity, while a finite grid of positive values leaves the
+intervals between samples unchecked. In an equal-maxima model the tail
+comparison in [[SECREF:app.convexity]] remains essential.
 
 **Q2 — Bifurcation structure.**
 For non-convex $F$, what are the bifurcation structures of

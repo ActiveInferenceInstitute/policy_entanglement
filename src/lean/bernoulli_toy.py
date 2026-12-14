@@ -12,9 +12,9 @@ Key closed forms:
   of the K=2 joint, where ``σ`` is the logistic and ``H_b`` the binary
   entropy.  Saturates at ``log 2`` as ``|λ| → ∞``.
 * ``optimal_lambda(Δ) = 2 · arctanh(Δ/Δ_max)`` — the coupling that
-  realizes a target alignment surplus ``Δ`` ([[THMREF:thm_4_2]]).
+  realizes a target alignment surplus ``Δ``.
 * ``ising_free_energy_curve(λ, u) = -u·tanh(λ/2) - I(λ)`` — closed-form
-  free-energy curve for the symmetric toy at utility surplus ``u``.
+  reward score for the symmetric toy at utility surplus ``u``.
 
 Example::
 
@@ -181,16 +181,15 @@ def optimal_lambda(delta: float, delta_max: float = 1.0) -> float:
 def ising_free_energy_curve(lam: float, utility: float) -> float:
     """`F(lam) = -utility · alignment(lam) − I(lam)`.
 
-    The closed-form free-energy curve for the K=2 Ising toy with a
-    single utility scalar — *utility* is the surplus an aligned outcome
-    delivers, and ``alignment(lam) = 2σ(lam) − 1 = tanh(lam/2)`` is the
-    signed expected alignment under the lambda-entangled posterior.
+    This reward score subtracts information. It is distinct from both
+    the variational log-partition difference and an objective that adds
+    information as a penalty. At zero utility the curve equals minus the
+    mutual information.
 
-    * For ``lam > 0``: alignment is positive; F decreases (coupling pays).
-    * For ``lam < 0``: alignment is negative (coupling *penalises*
-      alignment); F increases, reflecting anti-alignment coupling.
-    * For ``utility ≥ 0`` and ``lam ≥ 0``: F is monotonically decreasing
-      in lam (both summands non-positive).
+    Its derivative is -(lam + 2 * utility) * sech(lam / 2)**2 / 4.
+    For nonnegative utility the score strictly decreases along the
+    nonnegative coupling ray. For negative coupling the sign depends on
+    lam + 2 * utility. A grid endpoint is only a constrained minimum.
 
     Mirrors ``BernoulliToy.isingFreeEnergyCurve``.
     """
