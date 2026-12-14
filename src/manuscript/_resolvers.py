@@ -86,9 +86,14 @@ def _figure_block(label: str, fig, manuscript_dir: Path) -> str:
     return f"\n![{caption}]({rel_to_manuscript}){{#fig:{label}}}\n"
 
 
-def _figref(label: str, fig) -> str:
-    """Inline clickable cross-reference: ``\\hyperref[fig:LABEL]{Fig.~N}``."""
-    return f"`\\hyperref[fig:{label}]{{Fig.~{fig.number}}}`{{=latex}}"
+def _figref(label: str) -> str:
+    """Use the same LaTeX label for the caption number and its link.
+
+    Registry order can differ from the assembled figure order. The starred
+    reference reads the caption counter without nesting a second hyperlink.
+    """
+    target = f"fig:{label}"
+    return rf"`\hyperref[{target}]{{Fig.~\ref*{{{target}}}}}`{{=latex}}"
 
 
 def _equation_block(label: str, eq, *, number: str | None = None) -> str:
@@ -173,7 +178,7 @@ def _resolve_figref(
     if fig is None:
         result.missing_figures.append(label)
         return f"[[MISSING:FIGREF:{label}]]"
-    return _figref(label, fig)
+    return _figref(label)
 
 
 def _resolve_eq(
