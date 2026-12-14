@@ -21,11 +21,11 @@ A standard discrete POMDP active inference unit:
 
 Under planning-as-inference with expected free energy [@friston-2014; @dacosta-2020]:
 
-$$q(\pi) \propto E(\pi) \exp\!\big(-\gamma\, G(\pi)\big), \qquad G(\pi) = \mathrm{Risk}(\pi) + \mathrm{Ambiguity}(\pi)$$
+[[EQ:policy_prior_efe_posterior]]
 
 with the standard EFE decomposition into pragmatic and epistemic components
 
-$$G(\pi) = \underbrace{\mathbb{E}_{q(o,s\mid\pi)}\big[\log q(s\mid \pi) - \log p(s\mid o,\pi)\big]}_{\text{epistemic value, negated}} + \underbrace{\mathbb{E}_{q(o\mid\pi)}\!\big[D_{\mathrm{KL}}(q(o\mid\pi)\,\|\,\tilde p(o))\big]}_{\text{pragmatic value, negated}}.$$
+[[EQ:efe_decomposition]]
 
 (Sign conventions for $F$, $G$, $K_c$ are cataloged in [[SECREF:notation.sign_conventions]]; the "negated" annotations above match the standard EFE convention there.)
 
@@ -38,7 +38,7 @@ multi-stream setting that is the substantive subject of this manuscript.
 
 We posit $K$ concurrent policy variables
 
-$$\pi = (\pi^1, \pi^2, \ldots, \pi^K), \qquad \pi^k \in \Pi^k, \qquad \Pi = \prod_{k=1}^K \Pi^k.$$
+[[EQ:policy_product_space]]
 
 **Generic streams.** The $K$ streams are generic in three independent senses, all of which the framework handles uniformly:
 
@@ -54,7 +54,7 @@ Let $\mathcal{V} \subseteq \{1,\ldots,K\}$ index VFE-only streams and $\mathcal{
 
 Strict mean-field across streams:
 
-$$E_{\mathrm{MF}}(\pi) = \prod_{k=1}^K E_k(\pi^k), \qquad G_{\mathrm{MF}}(\pi) = \sum_{k=1}^K G_k(\pi^k), \qquad q_{\mathrm{MF}}(\pi) = \prod_{k=1}^K q_k(\pi^k),$$
+[[EQ:mean_field_prior_cost]]
 
 with each $q_k(\pi^k) \propto E_k(\pi^k)\exp(-\gamma_k G_k(\pi^k))$ a single-stream posterior. This is the regime exemplified by `pymdp`'s factorized-A, factorized-B, factorized-policy treatment of multi-factor models [@heins-2022].
 

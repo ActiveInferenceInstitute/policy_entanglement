@@ -19,47 +19,28 @@ mean-field marginals
 $E_1(\pi^1) = E_2(\pi^2) = \tfrac12$, zero per-stream EFE, and the
 *swing-1 Ising* coupling
 
-$$
-J(\pi^1,\pi^2) \;=\; \mathbf{1}[\pi^1 = \pi^2] - \tfrac12,
-\qquad J \in \{+\tfrac12,-\tfrac12\}.
-$$
+[[EQ:bernoulli_agreement_score]]
 
 ## Joint posterior
 
 The unnormalized joint at coupling $\lambda$ is
 $\tilde q_\lambda(\pi) = \tfrac14\,\exp(\lambda\,J(\pi))$.  The normalizer is
 
-$$
-Z(\lambda) \;=\; \tfrac14\big(2 e^{\lambda/2} + 2 e^{-\lambda/2}\big)
-\;=\; \tfrac12\,(e^{\lambda/2}+e^{-\lambda/2})
-\;=\; \cosh(\lambda/2).
-$$
+[[EQ:bernoulli_partition_sum]]
 
 Hence the normalized joint:
 
-$$
-q_\lambda(\pi^1=\pi^2) \;=\; \frac{e^{\lambda/2}}{4\cosh(\lambda/2)},
-\qquad
-q_\lambda(\pi^1\ne\pi^2) \;=\; \frac{e^{-\lambda/2}}{4\cosh(\lambda/2)}.
-$$
+[[EQ:bernoulli_pair_masses]]
 
 The *aligned mass* (sum over the two aligned atoms) is
 
-$$
-P_a(\lambda) \;\equiv\; q_\lambda(\pi^1=\pi^2) \cdot 2
-\;=\; \frac{e^{\lambda/2}}{2\cosh(\lambda/2)}
-\;=\; \frac{1}{1+e^{-\lambda}}
-\;=\; \sigma(\lambda).
-$$
+[[EQ:bernoulli_alignment_probability]]
 
 ## Marginals (uniform by symmetry)
 
 By inspection, summing over $\pi^2$:
 
-$$
-q_\lambda^1(\pi^1=0) = \tfrac12 P_a + \tfrac12(1-P_a) = \tfrac12,
-\qquad q_\lambda^1(\pi^1=1) = \tfrac12.
-$$
+[[EQ:bernoulli_marginal_probability]]
 
 Marginals are uniform Bernoulli($\tfrac12$) for any $\lambda$ —
 *marginal invariance* of the Ising deformation.
@@ -68,24 +49,16 @@ Marginals are uniform Bernoulli($\tfrac12$) for any $\lambda$ —
 
 Using natural log throughout:
 
-$$
-H(q_\lambda^k) \;=\; \log 2 \quad (k=1,2).
-$$
+[[EQ:bernoulli_marginal_entropy]]
 
 For the joint, the four atoms have masses
 $\{P_a/2, P_a/2, (1-P_a)/2, (1-P_a)/2\}$, so
 
-$$
-H(q_\lambda) \;=\; -2\cdot\frac{P_a}{2}\log\frac{P_a}{2}
-                 \;-\;2\cdot\frac{1-P_a}{2}\log\frac{1-P_a}{2}.
-$$
+[[EQ:bernoulli_joint_entropy_sum]]
 
 Expand:
 
-$$
-H(q_\lambda) \;=\; -P_a(\log P_a - \log 2) - (1-P_a)(\log(1-P_a) - \log 2)
-             \;=\; H_b(P_a) + \log 2,
-$$
+[[EQ:bernoulli_joint_entropy_reduction]]
 
 where $H_b(p) = -p\log p - (1-p)\log(1-p)$.
 
@@ -93,20 +66,14 @@ where $H_b(p) = -p\log p - (1-p)\log(1-p)$.
 
 By definition $I(q_\lambda) = \sum_k H(q_\lambda^k) - H(q_\lambda)$:
 
-$$
-\boxed{\;
-I(\lambda) \;=\; 2\log 2 - H_b(\sigma(\lambda)) - \log 2
-\;=\; \log 2 - H_b(\sigma(\lambda)).\;}
-$$
+[[EQ:bernoulli_mutual_information]]
 
 Equivalently, using the identities
 $\log\big((1+e^\lambda)/2\big) = \log\cosh(\lambda/2) + \lambda/2$
 and $\sigma - \tfrac12 = \tfrac12\tanh(\lambda/2)$, one obtains the
 **second canonical form**
 
-$$
-I(\lambda) \;=\; \tfrac{\lambda}{2}\,\tanh(\lambda/2)\;-\;\log\cosh(\lambda/2).
-$$
+[[EQ:bernoulli_information_hyperbolic]]
 
 This is the form that appears naturally in [[SECREF:app.convexity]]'s
 exponential-family decomposition (where $\psi(\lambda) =
@@ -129,18 +96,14 @@ Sanity checks:
 
 Define the **expected alignment** of the joint posterior as
 
-$$
-\alpha(\lambda) \;\equiv\; 2\sigma(\lambda) - 1 \;=\; \tanh(\lambda/2),
-$$
+[[EQ:bernoulli_correlation]]
 
 ranging from $0$ at $\lambda = 0$ (uniform) to $\pm 1$ at $\lambda \to \pm\infty$
 (perfectly aligned / anti-aligned).  Given a *target alignment*
 $\Delta_{\mathrm{align}} \in (-\Delta_{\max}, \Delta_{\max})$ with $\Delta_{\max} = 1$,
 inverting $\alpha(\lambda) = \Delta_{\mathrm{align}}$ yields
 
-$$
-\boxed{\;\lambda^\star(\Delta_{\mathrm{align}}) \;=\; 2\,\operatorname{arctanh}\!\big(\Delta_{\mathrm{align}}/\Delta_{\max}\big).\;}
-$$
+[[EQ:target_alignment_coupling]]
 
 This is the closed-form coupling that *realizes* the target alignment
 $\Delta_{\mathrm{align}}$; it is the **inverse of the alignment–coupling
@@ -168,9 +131,7 @@ and simplify with $\mathrm{d}\tanh(\lambda/2)/\mathrm{d}\lambda = \tfrac12\,\mat
 the first-order condition is
 $-\tfrac{u}{2}\,\mathrm{sech}^2(\lambda/2) + \tfrac{\lambda}{4}\,\mathrm{sech}^2(\lambda/2) = 0$,
 which simplifies (since $\mathrm{sech}^2(\lambda/2) > 0$) to
-$$
-\boxed{\;\lambda^\star_{\mathrm{VFE}}(u) \;=\; 2u.\;}
-$$
+[[EQ:vfe_optimal_coupling]]
 The second derivative is $\tfrac14\,\mathrm{sech}^2(\lambda/2)$ at $\lambda^\star$
 modulo a correction of order $u$ through the chain rule, and is positive
 on a neighborhood of $\lambda^\star$, confirming a strict minimum.
@@ -210,9 +171,7 @@ decomposition theorem's $F[q_\lambda]$ carries $+\,I(q_\lambda)$. The
 same glyph $F$ is reused for brevity; the two are reconciled in the
 remark immediately below.
 
-$$
-F(\lambda) \;=\; -\,u\,(2\sigma(\lambda)-1) \;-\; I(\lambda),
-$$
+[[EQ:bernoulli_energy_curve]]
 
 monotonically decreasing in $|\lambda|$ for $u \geq 0$.  See
 [`output/figures/free_energy_curve.png`](../../output/figures/free_energy_curve.png).

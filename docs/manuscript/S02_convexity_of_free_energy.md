@@ -11,9 +11,7 @@ case is verified numerically by
 
 [[SECREF:app.proof_decomp]] establishes the closed identity
 
-$$
-F[q_\lambda] \;=\; \log Z_E(\lambda) \;-\; \log Z(\lambda),
-$$
+[[EQ:partition_log_difference]]
 
 where the two normalizers are the entangled prior $\mathcal{E}_\lambda$
 and the entangled posterior $q_\lambda$ respectively.  Each is the
@@ -22,13 +20,7 @@ parameter $\lambda$, sufficient statistic $J$ (for the prior side)
 and $J - \gamma K_c$ (for the posterior side).  Standard
 exponential-family identities give
 
-$$
-\frac{\mathrm{d}}{\mathrm{d}\lambda}\log Z_E(\lambda)
-  = \langle J\rangle_{\mathcal{E}_\lambda},
-\qquad
-\frac{\mathrm{d}^2}{\mathrm{d}\lambda^2}\log Z_E(\lambda)
-  = \mathrm{Var}_{\mathcal{E}_\lambda}(J),
-$$
+[[EQ:partition_slope_identities]]
 
 and analogously for $\log Z(\lambda)$ with statistic $J - \gamma K_c$
 and reference distribution $q_\lambda$.  Both log-partitions are
@@ -39,11 +31,7 @@ side is "more convex" in $\lambda$.
 
 Differentiating the closed identity once more:
 
-$$
-\frac{\mathrm{d}^2 F[q_\lambda]}{\mathrm{d}\lambda^2}
-  \;=\; \mathrm{Var}_{\mathcal{E}_\lambda}(J)
-  \;-\; \mathrm{Var}_{q_\lambda}(J - \gamma K_c).
-$$
+[[EQ:free_energy_curvature]]
 
 Hence:
 
@@ -70,11 +58,7 @@ If for every $\lambda \geq 0$ the prior dispersion of the habit
 coupling dominates the posterior dispersion of the combined
 statistic,
 
-$$
-\mathrm{Var}_{\mathcal{E}_\lambda}(J)
-  \;\geq\; \mathrm{Var}_{q_\lambda}(J - \gamma K_c)
-\qquad \text{for all } \lambda \geq 0,
-$$
+[[EQ:variance_convexity_condition]]
 
 then $F[q_\lambda]$ is convex on $[0, \infty)$ and $\lambda^\star$ is
 unique.  This is the crisp form of [[THMREF:thm_4_3]] in the language
@@ -87,11 +71,7 @@ domain via Brascamp–Lieb (we omit the standard argument).
 In the symmetric K = 2 Ising example with uniform $E_{\mathrm{MF}}$,
 zero per-stream EFE, and bilinear $J = J_0(2\pi^1 - 1)(2\pi^2 - 1)$:
 
-$$
-\log Z_E(\lambda) = \log\cosh(\lambda J_0),
-\qquad
-\log Z(\lambda) = \log\cosh(\lambda J_0)
-$$
+[[EQ:symmetric_log_partitions]]
 
 (both partition functions agree because $\gamma K_c \equiv 0$ here),
 so $F[q_\lambda] \equiv 0$ — the toy is *flat* in $\lambda$ when no
