@@ -1259,7 +1259,10 @@ equations:
 
   efe_decomposition:
     latex: |
-      G(\pi) = \underbrace{\mathbb{E}_{q(o,s\mid\pi)}\big[\log q(s\mid \pi) - \log p(s\mid o,\pi)\big]}_{\text{epistemic value, negated}} + \underbrace{\mathbb{E}_{q(o\mid\pi)}\!\big[D_{\mathrm{KL}}(q(o\mid\pi)\,\|\,\tilde p(o))\big]}_{\text{pragmatic value, negated}}.
+      G(\pi) =
+      \underbrace{\mathbb{E}_{q(s,o\mid\pi)}\left[
+      \log\frac{q(s\mid\pi)}{q(s\mid o,\pi)}\right]}_{\text{negative information gain}}
+      +\underbrace{\mathbb{E}_{q(o\mid\pi)}[-\log \tilde p(o)]}_{\text{expected preference cost}}.
     name: "EFE decomposition"
     sections: ["§3"]
 
@@ -1605,18 +1608,20 @@ equations:
 
   bernoulli_pair_masses:
     latex: |
-      q_\lambda(\pi^1=\pi^2) \;=\; \frac{e^{\lambda/2}}{4\cosh(\lambda/2)},
-      \qquad
-      q_\lambda(\pi^1\ne\pi^2) \;=\; \frac{e^{-\lambda/2}}{4\cosh(\lambda/2)}.
+      \begin{aligned}
+      q_\lambda(0,0) = q_\lambda(1,1) &= \frac{e^{\lambda/2}}{4\cosh(\lambda/2)},\\
+      q_\lambda(0,1) = q_\lambda(1,0) &= \frac{e^{-\lambda/2}}{4\cosh(\lambda/2)}.
+      \end{aligned}
     name: "Bernoulli pair masses"
     sections: ["Appendix C"]
 
   bernoulli_alignment_probability:
     latex: |
-      P_a(\lambda) \;\equiv\; q_\lambda(\pi^1=\pi^2) \cdot 2
-      \;=\; \frac{e^{\lambda/2}}{2\cosh(\lambda/2)}
-      \;=\; \frac{1}{1+e^{-\lambda}}
-      \;=\; \sigma(\lambda).
+      \begin{aligned}
+      P_a(\lambda) &\equiv q_\lambda(\pi^1=\pi^2) = q_\lambda(0,0)+q_\lambda(1,1)\\
+      &= \frac{e^{\lambda/2}}{2\cosh(\lambda/2)}
+      = \frac{1}{1+e^{-\lambda}} = \sigma(\lambda).
+      \end{aligned}
     name: "Bernoulli alignment probability"
     sections: ["Appendix C"]
 
