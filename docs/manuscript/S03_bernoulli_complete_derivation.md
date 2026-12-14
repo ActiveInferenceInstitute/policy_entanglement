@@ -28,11 +28,14 @@ $\tilde q_\lambda(\pi) = \tfrac14\,\exp(\lambda\,J(\pi))$.  The normalizer is
 
 [[EQ:bernoulli_partition_sum]]
 
-Hence the normalized joint:
+Write $q_\lambda(i,j)$ for the probability of the single ordered pair
+$(\pi^1,\pi^2)=(i,j)$. Normalizing each cell gives
 
 [[EQ:bernoulli_pair_masses]]
 
-The *aligned mass* (sum over the two aligned atoms) is
+The agreement event contains both diagonal cells of
+[[EQREF:bernoulli_pair_masses]]. Summing their probabilities gives the
+*aligned mass*
 
 [[EQ:bernoulli_alignment_probability]]
 

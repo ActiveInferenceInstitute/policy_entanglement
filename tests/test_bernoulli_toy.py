@@ -20,6 +20,16 @@ from lean.bernoulli_toy import (
 from simulation import hyperparameters as H
 
 
+@pytest.mark.parametrize("lam", [0.0, np.log(2.0), 2.0])
+def test_alignment_probability_sums_both_diagonal_atoms(lam):
+    q = ising_joint_posterior(lam)
+    a = np.exp(lam / 2) / (4 * np.cosh(lam / 2))
+    b = np.exp(-lam / 2) / (4 * np.cosh(lam / 2))
+    np.testing.assert_allclose(q, [[a, b], [b, a]], rtol=0, atol=1e-12)
+    assert np.trace(q) == pytest.approx(1 / (1 + np.exp(-lam)), abs=1e-12)
+    assert np.trace(q) + q[0, 1] + q[1, 0] == pytest.approx(1.0, abs=1e-12)
+
+
 def test_ising_coupling_shape_and_zero_mean():
     K = ising_coupling()
     assert K.shape == (2, 2)

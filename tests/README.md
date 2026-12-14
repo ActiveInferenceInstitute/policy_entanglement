@@ -116,6 +116,8 @@ which the CI workflow calls directly.
 | Schmidt rank 1 ⇔ mean-field (Prop 8.1) | `test_schmidt_rank_one_for_outer_product`, `test_schmidt_rank_two_for_correlated_joint`, `test_schmidt_rank_one_iff_mean_field_holds_for_*` |
 | Coupling tax ≥ 0; = 0 for pure-mode ensembles | `test_coupling_tax_zero_for_purely_reflexive`, `test_coupling_tax_zero_for_purely_planning`, `test_coupling_tax_positive_for_heterogeneous_at_nonzero_lambda` |
 | O(λ²) coupling-tax bound (Theorem 9.1) | `test_coupling_tax_within_quadratic_bound_holds_for_small_lambda` |
+| Expected free energy as risk plus ambiguity, or preference cost minus information | `test_efe_risk_and_ambiguity_match_preference_cost_minus_information`, `test_efe_registry_uses_predictive_bayes_and_expected_log_preference` |
+| Agreement in the binary toy sums the two diagonal cell probabilities | `test_alignment_probability_sums_both_diagonal_atoms`, `test_bernoulli_registry_distinguishes_atoms_from_the_agreement_event` |
 | Closed-form vs empirical MI of K=2 Ising | `test_empirical_mi_matches_closed_form` |
 | pymdp λ=0 free-energy baseline (TC=0, coupling=0, H(q)=ΣH(q^k)) | `test_free_energy_bundle_lambda_zero_baseline` |
 | pymdp total correlation monotone in λ (Prop 7.3 inside POMDP) | `test_total_correlation_monotone_under_symmetric_coupling` |

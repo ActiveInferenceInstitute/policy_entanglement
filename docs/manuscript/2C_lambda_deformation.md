@@ -18,7 +18,7 @@ These need not be informed by anything outside the agent: they are parameters of
 
 ## Definition: lambda-entangled policy posterior
 
-The single-stream policy law in [[EQREF:policy_prior_efe_posterior]] has two inputs. In the joint model, habit coupling changes the prior in [[EQREF:deformed_prior]]. Preference coupling changes expected free energy in [[EQREF:deformed_efe]]. Combining them gives the policy posterior in [[EQREF:deformed_posterior]].
+At fixed policy precision, [[EQREF:policy_prior_efe_posterior]] combines the habit prior with expected free energy. In the joint model, habit coupling changes the prior in [[EQREF:deformed_prior]]. Preference coupling changes expected free energy in [[EQREF:deformed_efe]]. Combining them gives the policy posterior in [[EQREF:deformed_posterior]].
 
 [[EQ:deformed_prior]]
 
