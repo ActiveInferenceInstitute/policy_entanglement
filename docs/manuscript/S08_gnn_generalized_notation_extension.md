@@ -77,7 +77,7 @@ The cleanest place to make the GNN bridge concrete is the **K=2 Bernoulli toy** 
 
 The toy has two binary policy streams ($\Pi^1 = \Pi^2 = \{0, 1\}$), per-stream Bernoulli habit priors $E_1, E_2$, and a single scalar coupling $J(\pi^1, \pi^2) = \mathbf{1}[\pi^1 = \pi^2] - \tfrac12$ (the mean-zero, swing-1 aligned/anti-aligned Ising structure).  The closed-form mutual information curve [[EQREF:ising_mi_closed_form]] is
 
-$$I(\lambda) = \log 2 - H_b\!\big(\sigma(\lambda)\big),$$
+[[EQ:gnn_binary_information]]
 
 where $\sigma$ is the logistic and $H_b$ is the binary entropy.  The shipped GNN source `gnn/bernoulli_toy.gnn.md` declares the two binary policy variables, the $2\times2$ coupling $J$ (with $J_{00}=J_{11}=+\tfrac12$ aligned and $J_{01}=J_{10}=-\tfrac12$ anti-aligned), and the deformation parameter $\lambda$.  The Triple Play [@smekal-friedman-2023] emits from that single source three views:
 

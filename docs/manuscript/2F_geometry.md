@@ -14,10 +14,10 @@ The mean-field submanifold $\mathcal{M}_{\mathrm{MF}} \subset \mathcal{M}$ is th
 **[[THMREF:prop_6_1]].** $\mathcal{M}_{\mathrm{MF}}$ is *e-flat* in $\mathcal{M}$: closed under exponential geodesics (interpolations affine in log-probability).  The Lean companion `Geometry.mfImage_isMeanField` machine-checks only the *definitional membership* $\textsf{IsMeanField}(\textsf{mfToJoint}\,m)$ (every product distribution is mean-field, by `rfl`); it does **not** discharge the e-flatness / closure-under-log-mixtures identity, which is the open real-analytic content scoped to the separate Mathlib layer (registry `status: proved` but `faithfulness: statement-restricted` — see `docs/reference/veridical_status.md`).
 
 **[[THMREF:prop_6_2]] (m-projection / marginalization).** For any $q \in \mathcal{M}$, the *m-projection* onto $\mathcal{M}_{\mathrm{MF}}$ is given by taking marginals:
-$$\hat{m}(q) = \prod_k q^k = \arg\min_{p \in \mathcal{M}_{\mathrm{MF}}} D_{\mathrm{KL}}(q\,\|\,p).$$
+[[EQ:mean_field_projection]]
 
 **[[THMREF:prop_6_3]] (Total correlation as Bregman divergence to projection).**
-$$I(q) = D_{\mathrm{KL}}(q\,\|\,\hat m(q)).$$
+[[EQ:total_correlation_divergence]]
 
 Hence the multi-information appearing in [[THMREF:thm_4_1]] is
 precisely the Bregman divergence from the joint posterior to its
