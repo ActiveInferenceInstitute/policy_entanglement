@@ -158,6 +158,16 @@ fragment.
 
 [[LEAN:thm_4_2]]
 
+The separate Mathlib package proves a finite-support attainment
+criterion in `MathlibProofs.FiniteCriterion`. With positive weights,
+initial descent and convexity on the nonnegative ray, the largest prior
+score must strictly exceed the largest posterior score for a finite
+minimum to exist. This condition is also sufficient and yields uniqueness.
+The binary example in `MathlibProofs.PolicyOptimumAudit` verifies that
+even strict convexity can leave the infimum unattained. These real-valued
+results leave the numerical representation and the policy-specific
+witness contracts separate.
+
 #### Coupling-pays-for-itself verdict
 
 [[LEAN:cor_4_2]]
