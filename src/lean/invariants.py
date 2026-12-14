@@ -166,8 +166,10 @@ def free_energy_invariants(
     grid: SweepGrid,
     utilities: Sequence[float] = (0.0, 0.5, 1.0, 2.0),
 ) -> list[Invariant]:
-    """Free-energy curve must be monotone-decreasing in |λ| for any utility ≥ 0
-    (the U-shape collapses to monotone whenever the utility surplus is real-valued).
+    """Check the Ising reward score on the nonnegative part of the coupling grid.
+
+    For u ≥ 0 the score −u tanh(λ/2) − I(λ) decreases on λ ≥ 0.
+    The separate variational objective uses a positive information term.
     """
     lams = grid.values()
     out: list[Invariant] = []

@@ -1,6 +1,6 @@
 # AGENTS.md — `manuscript/`
 
-**Publication:** DOI https://doi.org/10.5281/zenodo.20418904 · configured in [`config.yaml`](config.yaml) · claim matrix [`../_audit/pymdp_lean_manuscript_matrix_2026-05-21.csv`](../_audit/pymdp_lean_manuscript_matrix_2026-05-21.csv)
+**Publication:** DOI https://doi.org/10.5281/zenodo.20418904 · configured in [`config.yaml`](config.yaml) · claim matrix [`../reference/pymdp_lean_manuscript_matrix.csv`](../reference/pymdp_lean_manuscript_matrix.csv)
 
 ## Current state
 

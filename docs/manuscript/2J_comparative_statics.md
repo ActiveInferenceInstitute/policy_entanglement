@@ -15,10 +15,10 @@ The total-correlation contribution $\partial I/\partial \lambda|_0$
 vanishes identically because $I$ attains its minimum at the mean-field
 submanifold ([[THMREF:prop_6_3]]); the multi-information's
 $\lambda$-sensitivity is second-order Fisher information, not first
-order ([[EQREF:d2F_dlambda2]]).  Under the standing assumption of a *centered* habit potential
-under the bare prior, $\langle J\rangle_{E_{\mathrm{MF}}} = 0$ — true
-by symmetry for every example in [[SECREF:examples]] and the standing
-convention here onward — the marginal gain reduces to
+order ([[EQREF:d2F_dlambda2]]).  We may center $J$ by subtracting its mean
+under the bare prior. This shifts both log partitions by the same
+linear term and preserves the normalized laws and their log-partition
+difference. In this convention the initial slope reduces to
 
 [[EQ:centered_energy_slope]]
 
@@ -26,13 +26,11 @@ so coupling pays *in marginal terms* when
 
 [[EQ:coupling_payoff_criterion]]
 
-In words: **coupling pays when the habitual cross-stream alignment is
-more beneficial (under the current marginal posteriors) than the EFE
-cost of cross-stream commitments.**  When the prior is asymmetric
-($\langle J\rangle_{E_{\mathrm{MF}}} \ne 0$), the inequality picks up
-the prior alignment $\langle J\rangle_{E_{\mathrm{MF}}}$ on the
-right — habit coupling under the posterior must exceed *both* the EFE
-cost and the prior alignment for first-order benefit.
+In the original coordinates, **coupling helps to first order when
+posterior alignment exceeds the sum of prior alignment and the
+precision-weighted cross-stream EFE cost**. Equivalently, the gain in
+alignment must pay for that cost. Equality leaves the direction of
+change unresolved at first order.
 
 ## Two-parameter habit/EFE generalization
 
@@ -70,7 +68,9 @@ analysis.
 
 ## Sensitivity to potential structure
 
-For sparse pairwise $J = \sum_{(i,j)\in\mathcal{C}} J_{ij}$, the optimal $\lambda^*$ is determined by the *spectral radius* of the Fisher matrix at the MF point, evaluated on the coupling support. Rigorously:
+For a sparse pairwise potential, a local curvature test describes
+sensitivity along the chosen coupling direction. Finding a global
+optimum also requires control of the large-coupling regime.
 
 **[[THMREF:prop_10_1]] (witness-form; live Lean companion
 `Convexity.freeEnergy_localConcavity_at_zero_witness`).** Differentiating
@@ -83,32 +83,26 @@ gives [[EQREF:d2F_dlambda2]], and at $\lambda = 0$ specifically
 
 [[EQ:uncoupled_curvature]]
 
-The right-hand side is negative — i.e.\ $F$ is locally *concave* at
-$\lambda = 0$, and the mean-field baseline is a local saddle in the
-joint-policy direction — whenever the *posterior* dispersion of the
-combined coupling statistic exceeds the *prior* dispersion of the
-habit coupling.  Two regimes make this fail:
+The free energy is locally concave at zero if the posterior
+variance of the combined statistic strictly exceeds the prior
+variance of the habit statistic. Reversing the strict inequality gives
+positive local curvature. Equal variances leave the second-order
+test inconclusive. If the posterior statistic is constant, its
+variance vanishes but its expectation can still contribute to the
+first derivative.
 
-* **Constant statistic.**  If $J - \gamma K_c$ is $q_0$-a.s.\ constant,
-  the right variance vanishes and $\partial^2 F / \partial \lambda^2|_0 \geq 0$ —
-  the coupling has no first-order effect.
-* **Strongly habit-anchored prior.**  If the bare prior $E_{\mathrm{MF}}$
-  already concentrates $J$ tightly (large $\mathrm{Var}_{E_{\mathrm{MF}}}(J)$)
-  while the per-stream EFE damps the posterior dispersion of
-  $J - \gamma K_c$, the saddle property weakens.
+A slope and a curvature answer different questions. A negative initial
+slope gives local improvement even when the curvature is positive.
+The strictly convex example in [[SECREF:app.convexity]] exhibits
+exactly this behavior without a finite optimal coupling. A claim of
+a saddle would additionally require a stationary point and variation in
+other directions.
 
-In every other case — including all the worked examples of
-[[SECREF:examples]], where $E_{\mathrm{MF}}$ is uniform so
-$\mathrm{Var}_{E_{\mathrm{MF}}}(J) = \langle J^2\rangle$ is small
-relative to the posterior-amplified statistic — the mean-field
-baseline is a genuine saddle and *some* coupling pays for itself.
-The interesting question is therefore not whether to couple but *how
-much*, governed by the higher-order structure of $F$ in $\lambda$.
-
-The locus of $\lambda^\star(\Delta_{\mathrm{util}}, \gamma)$ for the
-K=2 Ising toy is shown below ([[FIGREF:lambda_star_locus]]); it sweeps
-sigmoidally in the utility surplus and is amplified by larger EFE
-precision $\gamma$.
+The plot [[FIGREF:lambda_star_locus]] instead inverts the chosen
+alignment target $\Delta_{\mathrm{eff}}=\tanh(\gamma u)$. In exact
+arithmetic with unit maximum alignment this gives $2\gamma u$.
+The plotted locus implements that parameterization. It supplies no
+test of whether a log-partition difference has a finite minimum.
 
 [[FIG:lambda_star_locus]]
 

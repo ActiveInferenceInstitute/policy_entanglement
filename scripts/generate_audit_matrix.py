@@ -18,11 +18,12 @@ from _bootstrap import ensure_project_paths  # noqa: E402
 ensure_project_paths(project_root=PROJECT_ROOT)
 
 from manuscript.audit_matrix import (  # noqa: E402
+    AUDIT_MATRIX_PATH,
     render_audit_matrix_csv,
     write_audit_matrix,
 )
 
-DEFAULT_OUTPUT = PROJECT_ROOT / "docs" / "_audit" / "pymdp_lean_manuscript_matrix_2026-05-21.csv"
+DEFAULT_OUTPUT = PROJECT_ROOT / AUDIT_MATRIX_PATH
 
 
 def main() -> int:
@@ -30,7 +31,7 @@ def main() -> int:
     parser.add_argument(
         "--write",
         action="store_true",
-        help="Write the CSV to docs/_audit/ (default when neither --check nor --write is given).",
+        help="Write the CSV to docs/reference/ (default when neither --check nor --write is given).",
     )
     parser.add_argument(
         "--check",
@@ -51,7 +52,7 @@ def main() -> int:
         print(f"audit matrix OK: {DEFAULT_OUTPUT}")
         return 0
 
-    out_path = write_audit_matrix(PROJECT_ROOT, DEFAULT_OUTPUT)
+    out_path = write_audit_matrix(PROJECT_ROOT)
     print(out_path)
     return 0
 

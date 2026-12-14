@@ -1,5 +1,7 @@
 module
 public import Mathlib
+public import MathlibProofs.FiniteCriterion
+public import MathlibProofs.PolicyOptimumAudit
 
 @[expose] public section
 

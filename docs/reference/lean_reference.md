@@ -35,6 +35,18 @@ The boundary fragment is **`sorry`-free, `axiom`-free, and
 uv run python scripts/build_lean.py     # asserts the budget is 0
 ```
 
+## When does a finite coupling optimum exist?
+
+See the [finite attainment proofs](../../lean/MathlibProofs/README.md#finite-attainment)
+for a module map and the reproducible audit command. The real-valued theorem
+`MathlibProofs.FiniteCriterion.unique_iff_max_gap` assumes positive weights
+on finite nonempty supports, convexity on the nonnegative ray and a negative
+initial derivative. A unique positive minimizer exists exactly when the
+largest prior score exceeds the largest posterior score. The binary example
+in `MathlibProofs.PolicyOptimumAudit` shows why strict convexity and initial
+descent alone do not settle this question. The stock Lean registry below
+tracks a separate set of witness contracts.
+
 ## Witness-contract summary
 
 The boundary fragment exposes analytic content as **witness-consuming

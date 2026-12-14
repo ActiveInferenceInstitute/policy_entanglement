@@ -20,6 +20,7 @@ from manuscript.registry import (
     Registry,
     Section,
     load_citations,
+    load_registry,
 )
 from manuscript.renderer import _format_var, render_section
 from manuscript.tokens import iter_tokens
@@ -107,9 +108,27 @@ def test_render_section_resolves_figref() -> None:
         variables={},
         manuscript_dir=MANUSCRIPT,
     )
-    # Renders as a clickable LaTeX hyperref (raw_tex via Pandoc).
-    assert "\\hyperref[fig:x]" in out.text
-    assert "Fig.~1" in out.text
+    assert out.text == r"See `\hyperref[fig:x]{Fig.~\ref*{fig:x}}`{=latex}."
+
+
+def test_figure_links_follow_caption_labels_across_reordered_and_repeated_references() -> None:
+    # The registry assigns ordinals before the text is assembled. The caption
+    # counter belongs to LaTeX and can differ from those ordinals.
+    reg = load_registry(REFS)
+    first, second = "free_energy_curve", "ising_mi_curve"
+    assert reg.labels.figures[first].number != reg.labels.figures[second].number
+    out = render_section(
+        f"[[FIGREF:{first}]] [[FIGREF:{second}]] [[FIGREF:{first}]]",
+        registry=reg,
+        variables={},
+        manuscript_dir=MANUSCRIPT,
+    )
+    assert out.is_complete
+    assert out.text == (
+        r"`\hyperref[fig:free_energy_curve]{Fig.~\ref*{fig:free_energy_curve}}`{=latex} "
+        r"`\hyperref[fig:ising_mi_curve]{Fig.~\ref*{fig:ising_mi_curve}}`{=latex} "
+        r"`\hyperref[fig:free_energy_curve]{Fig.~\ref*{fig:free_energy_curve}}`{=latex}"
+    )
 
 
 def test_render_section_resolves_eq_block() -> None:

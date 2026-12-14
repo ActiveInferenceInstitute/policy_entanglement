@@ -128,3 +128,31 @@ def test_run_mathlib_proofs_gate_prints_success(
     assert mpg.run_mathlib_proofs_gate(tmp_path) == 0
     out = capsys.readouterr().out
     assert "keystone" in out
+
+
+def test_missing_imported_criterion_fails_even_if_decomposition_passes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "lean" / "MathlibProofs"
+    root.mkdir(parents=True)
+    source = root / "MathlibProofs.lean"
+    source.write_text("\n".join(f"theorem {k} : True := trivial" for k in mpg.KEYSTONE_THEOREMS))
+    before = "\n".join(
+        f"'MathlibProofs.{name}' depends on axioms: [propext, Classical.choice, Quot.sound]"
+        for name in mpg.KEYSTONE_THEOREMS
+    )
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: subprocess.CompletedProcess([], 0, before, ""))
+    issues = mpg.axiom_audit(root, source, project_root=tmp_path)
+    assert any("FiniteCriterion.unique_iff_max_gap" in issue for issue in issues)
+    assert any("PolicyOptimumAudit.no_finite_minimizer" in issue for issue in issues)
+
+
+def test_module_hygiene_excludes_lake_cache(tmp_path: Path) -> None:
+    root = tmp_path / "lean" / "MathlibProofs"
+    for folder in (root / "MathlibProofs", root / ".lake" / "packages"):
+        folder.mkdir(parents=True)
+        (folder / "Probe.lean").write_text("theorem a : True := by sorry\n")
+    findings = mpg.local_hygiene_issues(root, tmp_path)
+    assert len(findings) == 1
+    assert "MathlibProofs/Probe.lean" in findings[0]
+    assert mpg.local_warning_issues("warning: MathlibProofs/FiniteCriterion.lean:42:1: unused")

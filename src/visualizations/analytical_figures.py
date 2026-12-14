@@ -51,7 +51,6 @@ from simulation.builders import ising_coupling_tensor
 
 from ._io import _save_with_metadata as _save
 from .annotations import (
-    FREE_ENERGY_LABEL,
     MI_LABEL,
     add_provenance_footer,
     add_stats_box,
@@ -158,22 +157,20 @@ def figure_free_energy_curve() -> Path:
     utility_levels = [0.0, 0.5, 1.0, 2.0]
     extrema: list[float] = []
     for utility in utility_levels:
-        Fs = np.array(  # noqa: N806 — F = free energy (manuscript symbol).
-            [ising_free_energy_curve(lam, utility) for lam in lams]
-        )
-        extrema.append(float(Fs.min()))
-        ax.plot(lams, Fs, label=rf"utility $u = {utility}$", linewidth=2.0)
-    ax.set_ylabel(FREE_ENERGY_LABEL)
-    ax.set_title(r"K=2 Ising: free-energy curve (utility sweep)")
+        scores = np.array([ising_free_energy_curve(lam, utility) for lam in lams])
+        extrema.append(float(scores.min()))
+        ax.plot(lams, scores, label=rf"utility $u = {utility}$", linewidth=2.0)
+    ax.set_ylabel("Score [nats]")
+    ax.set_title("Ising score with an information reward")
     ax.legend(loc="upper right", title="surplus")
     apply_lambda_axis(ax)
-    pin_theorem(ax, "Thm 5.6 (witness)", loc="lower left")
+    pin_theorem(ax, r"$-u\tanh(\lambda/2)-I(\lambda)$", loc="lower left")
     add_stats_box(
         ax,
         {
             "grid": len(lams),
             "utility levels": len(utility_levels),
-            "min F": min(extrema),
+            "min score": min(extrema),
         },
         loc="lower right",
     )
@@ -241,9 +238,9 @@ def figure_phase_diagram() -> Path:
         ]
     )
     fig, ax = plt.subplots(figsize=PUBLICATION_STYLE.wide, constrained_layout=True)
-    ax.fill_between(lams, 0, 1, where=phases == 0, alpha=0.45, label="disordered (mean-field)", color=palette_color(2))
-    ax.fill_between(lams, 0, 1, where=phases == 1, alpha=0.45, label="mixed (skilled)", color=palette_color(1))
-    ax.fill_between(lams, 0, 1, where=phases == 2, alpha=0.45, label="frozen (archetypal)", color=palette_color(6))
+    ax.fill_between(lams, 0, 1, where=phases == 0, alpha=0.45, label="disordered", color=palette_color(2))
+    ax.fill_between(lams, 0, 1, where=phases == 1, alpha=0.45, label="mixed", color=palette_color(1))
+    ax.fill_between(lams, 0, 1, where=phases == 2, alpha=0.45, label="frozen", color=palette_color(6))
     ax.set_yticks([])
     ax.set_title(
         rf"Coupling phase diagram "
@@ -327,7 +324,7 @@ def figure_schmidt_rank_vs_lambda() -> Path:
 
 
 def figure_phase_landscape() -> Path:
-    """Phase landscape over (λ, utility): heatmap of free energy."""
+    """Ising score with a negative information term over coupling and utility."""
     lams = H.PHASE_LANDSCAPE_LAMBDAS.values()
     utilities = H.PHASE_LANDSCAPE_UTILITIES.values()
     score = np.zeros((utilities.size, lams.size), dtype=np.float64)
@@ -338,8 +335,8 @@ def figure_phase_landscape() -> Path:
         lams=lams,
         utilities=utilities,
         score=score,
-        title="K=2 Ising: free energy F(λ, utility)",
-        cbar_label="F  [nats]",
+        title="Ising score with an information reward",
+        cbar_label="Score [nats]",
         out_path=OUTPUT_DIR / "phase_landscape.png",
         cmap="viridis",
         metadata=_md("figure_phase_landscape"),
