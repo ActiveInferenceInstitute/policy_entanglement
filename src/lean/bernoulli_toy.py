@@ -2,8 +2,9 @@
 
 The simplest non-trivial instance of the framework: two binary policy
 streams with a symmetric Ising habit coupling
-``J(π) = (2π¹-1)(2π²-1)``.  Every framework theorem has a closed-form
-witness here that can be checked algebraically *and* numerically.
+``J(π) = (2π¹ - 1)(2π² - 1) / 2``. Matching pairs score +½ and
+nonmatching pairs score −½. The difference between scores is one,
+so the log odds of agreement increase by λ under the tilt.
 
 Key closed forms:
 
