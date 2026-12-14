@@ -67,15 +67,35 @@ for the normalized entangled prior $\mathcal{E}_\lambda \propto (\prod_k E_k)\,e
 
 ## What the decomposition says
 
-Three terms, three readings:
+Group the terms in [[EQREF:tc_decomp]] according to what they measure.
 
-**(i) $\sum_k F[q_\lambda^k]$.** The free energy that would obtain if each stream were optimized in isolation against the *marginal* of $q_\lambda$. This is *not* the same as $\sum_k F[q_k^{\mathrm{MF}}]$, because the marginals $q_\lambda^k$ are themselves shaped by coupling — coupling deforms what a stream considers a-posteriori plausible even before we charge the multi-information cost.
+**(i) Marginal free energies.** The sum $\sum_k F[q_\lambda^k]$
+evaluates each stream at the marginal of the joint law. Those marginals
+may differ from the optima obtained by fitting the streams separately.
 
-**(ii) $\lambda(\gamma\langle K_c\rangle - \langle J\rangle)$.** The *coupling cost* — what it costs (or pays) the agent to maintain the joint structure encoded by the potentials. Sign depends on alignment between habit coupling $J$ (which the agent likes) and preference-side coupling $K_c$ (which contributes EFE). When $J$ and $K_c$ point in compatible directions — e.g., when habitual joint policies happen to also minimize joint EFE — this term can be net negative and pays for itself.
+**(ii) Coupling and prior normalization.** The contribution
+$\lambda(\gamma\langle K_c\rangle-\langle J\rangle)+\log Z_E(\lambda)$
+combines the expected interaction with the cost of normalizing the
+coupled prior. Adding a constant to $J$ shifts the expectation and
+the log normalizer by cancelling amounts. Dropping the normalizer
+would make the comparison depend on the arbitrary origin of $J$.
 
-**(iii) $I(q_\lambda) \geq 0$.** The multi-information term appears **with a plus sign** in [[EQ:tc_decomp]]: holding the marginals fixed, any genuine cross-stream correlation raises the Gibbs variational objective by exactly $I(q_\lambda)$ nats.  *When* joint structure still *pays off* for the agent is a comparison with the coupling / EFE / log-partition bundle in the same identity — not literal subtraction of $I$ from “free energy” in isolation.  [[THMREF:cor_4_2]]--[[THMREF:cor_4_4]] formalize the sign bookkeeping of that trade-off.
+**(iii) Dependence.** Replacing the product of the marginals by the
+joint law increases the negative entropy term by exactly
+$I(q_\lambda)\geq 0$. Even at fixed marginals the interaction
+expectation in (ii) can change. Only when that expectation is
+unchanged, with the model held fixed, does the difference of the
+full objectives reduce to the information term alone.
 
-Read together, the three terms expose the central trade-off of policy entanglement.  The marginal sum (i) tracks how each stream is faring on its own slice of the deformed posterior; the coupling bundle (ii) is the *price tag* of maintaining the structure encoded in $J$ and $K_c$, and can be paid in either direction depending on whether habit and preference are aligned or in tension; the multi-information (iii) is the *correlation surcharge* that any non-mean-field joint owes purely for being correlated.  Coupling pays for itself precisely when the bundle (ii) is sufficiently negative to absorb both the correlation surcharge (iii) and any worsening of per-stream marginals (i).  Stating it this way also clarifies why the framework refuses to call (iii) a "cost" in isolation: $I(q_\lambda)$ is the price of joint structure measured *against* mean-field, but (i) and (ii) measure how much that structure buys back, and only the sum across all three is a meaningful free-energy comparison.
+For example, take uniform binary priors, zero costs, habit scores
+$+1/2$ for agreement and $-1/2$ for disagreement, and $\lambda=\log 2$.
+The coupled prior assigns probability $1/3$ to each agreeing pair
+and $1/6$ to each disagreeing pair. Its marginals are uniform. Moving
+the trial law from their product to this coupled prior raises the
+information term by about $0.05663$ nats. The interaction contributes
+$-(\log 2)/6$ nats to the change, so the full objective falls by
+about $0.05889$ nats. The prior normalizer cancels in this fixed-model
+comparison and must be retained when varying the model coupling.
 
 The Lean companions for the three immediate corollaries are auto-extracted below.
 
