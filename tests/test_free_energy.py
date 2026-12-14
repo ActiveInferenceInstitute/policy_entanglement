@@ -19,6 +19,37 @@ from lean.free_energy import (
 from lean.joint_dist import joint_marginals, mean_field_to_joint
 
 
+@pytest.mark.parametrize(
+    ("joint", "preference"),
+    [
+        ([[0.25, 0.25], [0.25, 0.25]], [0.5, 0.5]),
+        ([[0.45, 0.05], [0.05, 0.45]], [0.5, 0.5]),
+        ([[0.12, 0.28], [0.39, 0.21]], [0.7, 0.3]),
+        ([[0.5, 0.0], [0.0, 0.5]], [0.5, 0.5]),
+    ],
+)
+def test_efe_risk_and_ambiguity_match_preference_cost_minus_information(joint, preference):
+    """State rows and outcome columns share one predictive law under a fixed policy."""
+    q = np.asarray(joint)
+    state = q.sum(axis=1)
+    outcome = q.sum(axis=0)
+    risk = kl_divergence(outcome, np.asarray(preference))
+    ambiguity = sum(mass * shannon_entropy(row / mass) for row, mass in zip(q, state, strict=True))
+    preference_cost = -np.dot(outcome, np.log(preference))
+    posterior = q / outcome
+    s, o = np.nonzero(q)
+    negative_gain = np.sum(q[s, o] * np.log(state[s] / posterior[s, o]))
+    assert negative_gain == pytest.approx(-total_correlation(q), abs=1e-9)
+    assert preference_cost + negative_gain == pytest.approx(risk + ambiguity, abs=1e-9)
+    # Substituting outcome KL for preference cost loses the marginal outcome entropy.
+    assert preference_cost - risk == pytest.approx(shannon_entropy(outcome), abs=1e-9)
+    # A different conditional state law adds its posterior divergence.
+    surrogate = posterior**2 / np.sum(posterior**2, axis=0)
+    substitute = np.sum(q[s, o] * np.log(state[s] / surrogate[s, o]))
+    correction = sum(outcome[i] * kl_divergence(posterior[:, i], surrogate[:, i]) for i in range(outcome.size))
+    assert substitute == pytest.approx(negative_gain + correction, abs=1e-9)
+
+
 def test_shannon_entropy_uniform_2():
     p = np.array([0.5, 0.5])
     assert abs(shannon_entropy(p) - np.log(2.0)) < 1e-12
