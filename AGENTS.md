@@ -53,8 +53,8 @@ for the witness-payload-discharge plan.
 | Hygiene budget | Guarded by `scripts/build_lean.py`: zero `sorry`, zero `axiom`, zero `unsafe`/`partial`/`noncomputable`, zero boundary `Mathlib` imports |
 | Lean declarations and theorem-row counts | Source-derived from Lean files and `docs/manuscript/refs/labels.yaml`; live roll-up in `output/data/manuscript_variables.json` and `docs/reference/_theorem_map.md` |
 | Pipeline scripts (`scripts/run_all.py`) | Canonical default list lives in `scripts/run_all.py`; release runs may add `--with-pdf` and `--with-mathlib` subgates |
-| Python tests | Live full-suite count and pass/skip split from `output/reports/test_results.json` |
-| Coverage on `src/` | ≥ 95 % gate; live percentage from `output/reports/test_results.json`; critical validator-module floors are enforced by `scripts/regression_gate.py` |
+| Python tests | Selected test count and pass/skip split from `output/reports/test_results.json` |
+| Coverage on `src/` | ≥ 95 % gate; recorded percentage from `output/reports/test_results.json`; critical validator-module floors are enforced by `scripts/regression_gate.py` |
 | Lint / type-check | Run `uvx ruff check src/ scripts/ tests/` and `uv run mypy src/ scripts/`; both must be zero-error |
 | PNG figures (in `output/figures/`) | Live count from `output/reports/release_readiness.json` / `output/figures/` |
 | Rendered manuscript files (in `output/manuscript/`) | Live count from `output/reports/release_readiness.json` |
@@ -102,7 +102,7 @@ regenerate with [`scripts/generate_audit_matrix.py`](scripts/generate_audit_matr
 │   ├── gates/           ← Parameterised pipeline gate logic (`regression_gate.py`)
 │   ├── orchestration/   ← End-to-end pipeline runner (`run_all.py`)
 │   └── dashboard_types/ ← Shared panel/control/invariant dataclasses
-├── tests/               ← live full-suite collection from output/reports/test_results.json (pure-numpy + pymdp-marked + viz + lean-build gate + hyperparameters + equation auto-numbering + free-energy bundle + statistics + metadata + veridicality + python-api coverage + token-resolution + project-wide hyperlink audit)
+├── tests/               ← selected run from output/reports/test_results.json (pure-numpy + pymdp-marked + viz + lean-build gate + hyperparameters + equation auto-numbering + free-energy bundle + statistics + metadata + veridicality + python-api coverage + token-resolution + project-wide hyperlink audit)
 ├── scripts/             ← thin orchestrators; `run_all.py` runs the canonical default pipeline
 └── output/              ← Generated artifacts (figures, data, simulations, manuscript, pdf) — disposable
 ```
@@ -122,7 +122,7 @@ regenerate with [`scripts/generate_audit_matrix.py`](scripts/generate_audit_matr
    never use them as ordinary identifiers — use `Pol`, `q_lam`,
    `lam`, etc.
 4. **Every numeric value flows through `[[VAR:...]]`.** No hardcoded
-   `121-point grid`, `seed = 42`, `T = 10 steps` etc. in `manuscript/`
+   `121-point grid`, `seed = 42`, `T = 10 steps` etc. in `docs/manuscript/`
    prose, headings, figure captions, figure short labels, or rendered
    registry titles. All such values are owned by
    [`src/simulation/hyperparameters.py`](src/simulation/hyperparameters.py),
@@ -276,7 +276,7 @@ analytical drift.
 
 | Want to … | Edit | Then run |
 |---|---|---|
-| add a Lean theorem | a file under `lean/ActinfPolicyEntanglement/` | `cd lean && lake build` then `uv run python scripts/build_lean.py` |
+| add a Lean theorem | a file under `lean/ActinfPolicyEntanglement/` | `make build-lean` from the repository root |
 | add an algebraic lemma reusable across modules | `lean/ActinfPolicyEntanglement/Scalar.lean` | `cd lean && lake build` |
 | add an analytical helper | a file under `src/lean/` | `uv run pytest tests/test_<module>.py` |
 | add a pymdp harness piece | a file under `src/simulation/` | `uv run pytest tests/test_simulation_*.py` |
@@ -285,11 +285,11 @@ analytical drift.
 | add a figure | `scripts/generate_figures.py` or `scripts/simulate_*.py` | `uv run python scripts/<script>.py` |
 | change a grid / seed / rollout horizon | [`src/simulation/hyperparameters.py`](src/simulation/hyperparameters.py) | full pipeline (JSON mirror + manuscript prose update automatically) |
 | add a manuscript variable | extend a `_*_facts` helper in [`scripts/manuscript_variables.py`](scripts/manuscript_variables.py) and reference it via `[[VAR:key]]` | `uv run python scripts/manuscript_variables.py && uv run python scripts/inject_manuscript_variables.py` |
-| change manuscript prose | a file under `manuscript/` (no hardcoded numbers — use `[[VAR:…]]`) | `uv run python scripts/inject_manuscript_variables.py && uv run python scripts/validate_manuscript.py` |
+| change manuscript prose | a file under `docs/manuscript/` (no hardcoded numbers — use `[[VAR:…]]`) | `uv run python scripts/inject_manuscript_variables.py && uv run python scripts/validate_manuscript.py` |
 | add a registered equation | extend `docs/manuscript/refs/labels.yaml` under `equations:` and place via `[[EQ:label]]` | full pipeline (auto-numbering picks it up at render time) |
-| validate the release PDF | `manuscript/`, `output/manuscript/`, local Pandoc/XeLaTeX renderer | `uv run python scripts/build_pdf.py && uv run python scripts/validate_pdf.py` |
+| validate the release PDF | `docs/manuscript/`, `output/manuscript/`, local Pandoc/XeLaTeX renderer | `uv run python scripts/build_pdf.py && uv run python scripts/validate_pdf.py` |
 | prepare MathlibProofs | `lean/MathlibProofs/` only | `uv run python scripts/build_mathlib_proofs.py` (do not cite as proved until real theorem source builds) |
-| add architecture / math / stats docs | a file under `docs/` | (none) |
+| add architecture / math / stats docs | a file under `docs/` | `make docs` |
 
 ## Cross-track invariants
 
@@ -319,6 +319,18 @@ the other so the two stay in sync.
 | Manuscript registry + token rendering + auto-numbering | (no Lean counterpart) | [`src/manuscript/`](src/manuscript/) |
 
 ## Verification gates (before commit)
+
+For README or AGENTS changes, run `make docs` and
+`uv run --no-sync pytest tests/test_agents_readme_audit.py` from the project
+root after `uv sync --locked`. The [session fixture](conftest.py) can generate
+missing figures and simulation artifacts even during a documentation check.
+Use `uv sync --locked --group sim` for simulation coverage. Keep generated
+paths in code spans and link readers to their tracked producers.
+
+When reviewing a posterior calculation, check the support of the prior
+before invoking the real-valued decomposition. The [Python helper](src/lean/coupling.py)
+accepts `strict_positive_marginals=True` to test the positivity assumption.
+A numerical example alone cannot discharge a Lean witness.
 
 Every gate is an arm of one entry point, [`scripts/gate.py`](scripts/gate.py);
 the `make` targets are thin aliases of the same arms, and
@@ -377,7 +389,7 @@ stage already runs `scripts/build_lean.py`), the fast arm runs
   and
   [`docs/reference/lean_reference.md`](docs/reference/lean_reference.md)
   for per-theorem witness signatures.
-- The canonical manuscript is the modular set under `manuscript/`;
+- The canonical manuscript is the modular set under `docs/manuscript/`;
   `scripts/generate_figures.py`, `scripts/simulate_*.py`, and
   `scripts/manuscript_variables.py` feed it numerical content from
   `src/` via `output/`.
