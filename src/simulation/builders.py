@@ -54,11 +54,21 @@ def make_bernoulli_stream(
 def ising_coupling_tensor(shape: tuple[int, ...], scale: float = 1.0) -> ArrayF:
     """Pairwise-aligned Ising coupling on a `K`-dim hypercube.
 
-    For K=2 this matches ``[[scale/2, -scale/2], [-scale/2, scale/2]]``
-    after the scaling step (since the swing is 1 and the mean is 0); for
-    K>2, every all-equal corner gets weight proportional to the number
-    of aligned pairs and other corners are penalised proportionally.
-    Mean is zero.
+    For two binary streams, the diagonal entries are ``scale`` and the
+    off-diagonal entries are ``-scale``. A probe that reweights the joint
+    by ``exp(lam * J)`` shifts the log odds of agreement by
+    ``2 * scale * lam`` when both events have positive initial mass.
+    The default peak is one. Use a peak of one half for the unit swing
+    of the analytical Bernoulli example.
+
+    >>> from lean.bernoulli_toy import ising_coupling
+    >>> ising_coupling_tensor((2, 2)).tolist()
+    [[1.0, -1.0], [-1.0, 1.0]]
+    >>> np.array_equal(ising_coupling_tensor((2, 2), scale=0.5), ising_coupling())
+    True
+
+    For more streams, the unscaled score counts agreeing pairs minus
+    disagreeing pairs. Centering and peak normalization precede scaling.
     """
     n_streams = len(shape)
     if n_streams < 2:
