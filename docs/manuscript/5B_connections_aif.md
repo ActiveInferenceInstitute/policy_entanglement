@@ -25,16 +25,7 @@ The mapping is split into three thematic groups:
 The common template used throughout Part V is the finite joint-policy
 posterior
 
-$$
-q_\lambda(\pi^{1:K}) \propto
-\prod_{k=1}^K E_k(\pi^k)
-\,
-\exp\!\left(
-  -\sum_{k=1}^K \gamma_k G_k(\pi^k)
-  + \lambda J(\pi^{1:K})
-  - \gamma\lambda K_c(\pi^{1:K})
-\right).
-$$
+[[EQ:factor_policy_posterior]]
 
 Every comparison below asks which part of this template a prior
 framework changes: the generative model, the policy-posterior
@@ -176,7 +167,7 @@ Sophisticated inference [@friston-2021] introduces beliefs about
 beliefs — the agent reasons about counterfactual consequences of its
 actions for its own beliefs. Recursive EFE has the form
 
-$$G_{\mathrm{soph}}(\pi) = \mathbb{E}_{q(o\mid\pi)}\!\left[G(\pi') + \log q(\pi'\mid o)\right].$$
+[[EQ:sophisticated_efe_recursion]]
 
 This can be represented within our template by treating one stream
 $\pi$ as the current policy and another stream $\pi'$ as the next-step

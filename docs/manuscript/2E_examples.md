@@ -4,10 +4,7 @@
 
 In the symmetric $K=2$ Bernoulli toy (defined just below) the closed-form
 multi-information has the body-scaling identity
-$$
-I(\lambda) \;=\; \lambda J_0\,\tanh(\lambda J_0) \;-\; \log\cosh(\lambda J_0)
-              \;=\; \log 2 \;-\; H_b\!\big(\sigma(2\lambda J_0)\big),
-$$
+[[EQ:binary_information_hyperbolic]]
 where $H_b$ is binary entropy and $\sigma$ is the logistic; the
 appendix-scaling form ($J \in \{\pm\tfrac12\}$) is derived line-by-line
 in [[SECREF:app.bernoulli]].  *Not* $I(\lambda) = \log\cosh\lambda$, which
@@ -16,18 +13,11 @@ would be an algebra error.
 Two streams, each with two policies: $\Pi^1 = \Pi^2 = \{0,1\}$. Marginal priors $E_k = \mathrm{Unif}$. Marginal EFEs $G_k(0) = G_k(1) = 0$ (so the streams are EFE-degenerate; all action is in the coupling). Bilinear coupling $J(\pi^1, \pi^2) = J_0\,(2\pi^1 - 1)(2\pi^2 - 1)$ — i.e., $J = +J_0$ on aligned, $J = -J_0$ on anti-aligned. Set $\gamma K_c = 0$ for clarity.
 
 The joint posterior is
-$$
-q_\lambda(\pi^1, \pi^2) \;=\; E_{\mathrm{MF}}(\pi)\,\frac{e^{\lambda J(\pi)}}{Z(\lambda)}
-\;=\; \frac{e^{\lambda J_0\,(2\pi^1-1)(2\pi^2-1)}}{4\cosh(\lambda J_0)},
-$$
+[[EQ:binary_prior_reweighting]]
 with the **normalized-joint partition** (using the normalized mean-field
 prior $E_{\mathrm{MF}}(\pi) = 1/4$ on each of the four atoms)
 
-$$
-Z(\lambda) \;=\; \sum_\pi E_{\mathrm{MF}}(\pi)\,e^{\lambda J(\pi)}
-\;=\; \tfrac{1}{4}\big(2 e^{\lambda J_0} + 2 e^{-\lambda J_0}\big)
-\;=\; \cosh(\lambda J_0).
-$$
+[[EQ:binary_partition_sum]]
 
 (The factor $1/4$ comes from $E_{\mathrm{MF}}$; the unnormalized atom-sum
 $2 e^{\lambda J_0} + 2 e^{-\lambda J_0} = 4\cosh(\lambda J_0)$ is *four*
@@ -43,11 +33,7 @@ $H(q_\lambda) = \log 2 + H_b(\sigma(2\lambda J_0))$ with binary
 entropy $H_b(p) = -p\log p - (1-p)\log(1-p)$.  The total
 correlation is then
 
-$$
-I(q_\lambda) \;=\; \sum_k H(q_\lambda^k) - H(q_\lambda)
-              \;=\; 2\log 2 - \log 2 - H_b(\sigma(2\lambda J_0))
-              \;=\; \log 2 - H_b(\sigma(2\lambda J_0)).
-$$
+[[EQ:binary_total_correlation]]
 
 Equivalently, in $\tanh$ form (the algebraic identity
 $\log 2 - H_b(\sigma(x)) = \tfrac{x}{2}\tanh(x/2) - \log\cosh(x/2)$):
@@ -62,9 +48,7 @@ related by $\lambda_{\mathrm{body}} \cdot J_0 = \lambda_{\mathrm{app}}/2$.
 
 The free energy decomposition [[EQ:tc_decomp]], applied with $K_c = 0$ and both marginal free energies $F[q_\lambda^k] = 0$ (symmetric priors, zero per-stream EFE), gives:
 
-$$
-F[q_\lambda] = \log\cosh(\lambda J_0) - \lambda J_0 \tanh(\lambda J_0) + I(q_\lambda) = 0,
-$$
+[[EQ:binary_free_energy]]
 
 since $\log Z_E(\lambda) = \log\cosh(\lambda J_0)$, $\lambda\langle J\rangle_{q_\lambda} = \lambda J_0\tanh(\lambda J_0)$, and $I(q_\lambda) = \lambda J_0\tanh(\lambda J_0) - \log\cosh(\lambda J_0)$ — these three terms cancel identically.  The result $F[q_\lambda] \equiv 0$ is expected: when $G_k = K_c = 0$ the posterior equals the prior ($q_\lambda = \mathcal{E}_\lambda$) and the Gibbs variational objective is zero by construction.
 

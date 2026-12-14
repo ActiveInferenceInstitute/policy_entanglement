@@ -1250,3 +1250,461 @@ equations:
                                             \log q_\lambda - \log \hat m(q_\lambda)\big)
     name: "Covariance form of dI/dlambda along the e-geodesic"
     sections: ["§5", "§9"]
+
+  policy_prior_efe_posterior:
+    latex: |
+      q(\pi) \propto E(\pi) \exp\!\big(-\gamma\, G(\pi)\big), \qquad G(\pi) = \mathrm{Risk}(\pi) + \mathrm{Ambiguity}(\pi)
+    name: "Policy prior EFE posterior"
+    sections: ["§3"]
+
+  efe_decomposition:
+    latex: |
+      G(\pi) = \underbrace{\mathbb{E}_{q(o,s\mid\pi)}\big[\log q(s\mid \pi) - \log p(s\mid o,\pi)\big]}_{\text{epistemic value, negated}} + \underbrace{\mathbb{E}_{q(o\mid\pi)}\!\big[D_{\mathrm{KL}}(q(o\mid\pi)\,\|\,\tilde p(o))\big]}_{\text{pragmatic value, negated}}.
+    name: "EFE decomposition"
+    sections: ["§3"]
+
+  policy_product_space:
+    latex: |
+      \pi = (\pi^1, \pi^2, \ldots, \pi^K), \qquad \pi^k \in \Pi^k, \qquad \Pi = \prod_{k=1}^K \Pi^k.
+    name: "Policy product space"
+    sections: ["§3"]
+
+  mean_field_prior_cost:
+    latex: |
+      E_{\mathrm{MF}}(\pi) = \prod_{k=1}^K E_k(\pi^k), \qquad G_{\mathrm{MF}}(\pi) = \sum_{k=1}^K G_k(\pi^k), \qquad q_{\mathrm{MF}}(\pi) = \prod_{k=1}^K q_k(\pi^k),
+    name: "Mean field prior cost"
+    sections: ["§3"]
+
+  deformed_prior:
+    latex: |
+      \boxed{\;\mathcal{E}_\lambda(\pi) \;=\; \frac{1}{Z_E(\lambda)} \prod_{k=1}^K E_k(\pi^k)\,\exp\!\big(\lambda\, J(\pi)\big)\;}
+    name: "Deformed prior"
+    sections: ["§4"]
+
+  deformed_efe:
+    latex: |
+      \boxed{\;G_\lambda(\pi) \;=\; \sum_{k=1}^K G_k(\pi^k) \;+\; \lambda\, K_c(\pi)\;}
+    name: "Deformed EFE"
+    sections: ["§4"]
+
+  deformed_posterior:
+    latex: |
+      \boxed{\;q_\lambda(\pi) \;\propto\; \mathcal{E}_\lambda(\pi)\,\exp\!\big(-\gamma\, G_\lambda(\pi)\big) \;=\; \frac{1}{Z(\lambda)}\!\left[\textstyle\prod_k E_k(\pi^k)\!\right]\!\exp\!\big(\lambda(J(\pi) - \gamma K_c(\pi)) - \gamma\textstyle\sum_k G_k(\pi^k)\big)\;}
+    name: "Deformed posterior"
+    sections: ["§4"]
+
+  joint_partition_derivative:
+    latex: |
+      \frac{\partial \log Z(\lambda)}{\partial \lambda} = \langle J - \gamma K_c\rangle_{q_\lambda}.
+    name: "Joint partition derivative"
+    sections: ["§4"]
+
+  coupled_free_energy:
+    latex: |
+      F[q_\lambda] = \mathbb{E}_{q_\lambda}\!\left[\gamma\, G_\lambda(\pi) - \log \mathcal{E}_\lambda(\pi)\right] - H(q_\lambda).
+    name: "Coupled free energy"
+    sections: ["§5"]
+
+  coupled_energy_log_prior:
+    latex: |
+      \gamma G_\lambda(\pi) = \gamma \sum_k G_k(\pi^k) + \gamma\lambda K_c(\pi),
+      \qquad
+      \log \mathcal{E}_\lambda(\pi) = \sum_k \log E_k(\pi^k) + \lambda J(\pi) - \log Z_E(\lambda)
+    name: "Coupled energy log prior"
+    sections: ["§5"]
+
+  local_improvement_condition:
+    latex: |
+      \langle J\rangle_{q_0} \;-\; \gamma\,\langle K_c\rangle_{q_0}
+        \;>\; \langle J\rangle_{E_{\mathrm{MF}}},
+    name: "Local improvement condition"
+    sections: ["§5"]
+
+  binary_information_hyperbolic:
+    latex: |
+      I(\lambda) \;=\; \lambda J_0\,\tanh(\lambda J_0) \;-\; \log\cosh(\lambda J_0)
+                    \;=\; \log 2 \;-\; H_b\!\big(\sigma(2\lambda J_0)\big),
+    name: "Binary information hyperbolic"
+    sections: ["§6"]
+
+  binary_prior_reweighting:
+    latex: |
+      q_\lambda(\pi^1, \pi^2) \;=\; E_{\mathrm{MF}}(\pi)\,\frac{e^{\lambda J(\pi)}}{Z(\lambda)}
+      \;=\; \frac{e^{\lambda J_0\,(2\pi^1-1)(2\pi^2-1)}}{4\cosh(\lambda J_0)},
+    name: "Binary prior reweighting"
+    sections: ["§6"]
+
+  binary_partition_sum:
+    latex: |
+      Z(\lambda) \;=\; \sum_\pi E_{\mathrm{MF}}(\pi)\,e^{\lambda J(\pi)}
+      \;=\; \tfrac{1}{4}\big(2 e^{\lambda J_0} + 2 e^{-\lambda J_0}\big)
+      \;=\; \cosh(\lambda J_0).
+    name: "Binary partition sum"
+    sections: ["§6"]
+
+  binary_total_correlation:
+    latex: |
+      I(q_\lambda) \;=\; \sum_k H(q_\lambda^k) - H(q_\lambda)
+                    \;=\; 2\log 2 - \log 2 - H_b(\sigma(2\lambda J_0))
+                    \;=\; \log 2 - H_b(\sigma(2\lambda J_0)).
+    name: "Binary total correlation"
+    sections: ["§6"]
+
+  binary_free_energy:
+    latex: |
+      F[q_\lambda] = \log\cosh(\lambda J_0) - \lambda J_0 \tanh(\lambda J_0) + I(q_\lambda) = 0,
+    name: "Binary free energy"
+    sections: ["§6"]
+
+  mean_field_projection:
+    latex: |
+      \hat{m}(q) = \prod_k q^k = \arg\min_{p \in \mathcal{M}_{\mathrm{MF}}} D_{\mathrm{KL}}(q\,\|\,p).
+    name: "Mean field projection"
+    sections: ["§7"]
+
+  total_correlation_divergence:
+    latex: |
+      I(q) = D_{\mathrm{KL}}(q\,\|\,\hat m(q)).
+    name: "Total correlation divergence"
+    sections: ["§7"]
+
+  bipartite_singular_expansion:
+    latex: |
+      M = U \Sigma V^\top = \sum_\alpha s_\alpha\, u_\alpha v_\alpha^\top,
+    name: "Bipartite singular expansion"
+    sections: ["§8"]
+
+  heterogeneous_marginal:
+    latex: |
+      q^k_\lambda(\pi^k) \;\propto\; \exp\!\Big(\!\!\!\!\!\!\!\!\!\!\underbrace{\log E_k(\pi^k) - \gamma G_k(\pi^k)}_{\text{single-stream EFE term}}\!\!\!\!\!\!\!\!\!\!\;+\!\!\!\!\!\!\underbrace{\sum_{j\neq k}\langle \log\Phi_{kj}(\pi^k,\pi^j)\rangle_{q^j}}_{\text{coupling messages from other streams}}\!\!\!\!\!\!\!\!\Big)
+    name: "Heterogeneous marginal"
+    sections: ["§9"]
+
+  optimized_energy_derivative:
+    latex: |
+      \frac{\mathrm{d} F[q_\lambda]}{\mathrm{d} \lambda}
+      \;=\; \langle J\rangle_{\mathcal{E}_\lambda} \;-\; \langle J\rangle_{q_\lambda}
+      \;+\; \gamma\,\langle K_c\rangle_{q_\lambda}.
+    name: "Optimized energy derivative"
+    sections: ["§9"]
+
+  frozen_energy_derivative:
+    latex: |
+      \left.\frac{\partial F}{\partial \lambda}\right|_{q\ \text{frozen}}
+      = \gamma\,\langle K_c\rangle_{q} - \langle J\rangle_{q}
+        + \langle J\rangle_{\mathcal{E}_\lambda},
+    name: "Frozen energy derivative"
+    sections: ["§9"]
+
+  information_covariance:
+    latex: |
+      \frac{\mathrm{d} I(q_\lambda)}{\mathrm{d} \lambda}
+      = \mathrm{Cov}_{q_\lambda}\!\big(J - \gamma K_c,\; \log q_\lambda - \log \hat m(q_\lambda)\big).
+    name: "Information covariance"
+    sections: ["§9"]
+
+  prior_learning_update:
+    latex: |
+      E_{\lambda,\mathrm{new}}(\pi) \propto \exp\!\Big(\sum_k \log E_k(\pi^k) + \lambda J_{\mathrm{new}}(\pi)\Big), \qquad J_{\mathrm{new}}(\pi) = J(\pi) + \alpha \cdot q_\lambda(\pi) \cdot \mathrm{success\_signal}.
+    name: "Prior learning update"
+    sections: ["§9"]
+
+  uncoupled_energy_slope:
+    latex: |
+      \frac{\partial F[q_\lambda]}{\partial \lambda}\Big|_0
+        \;=\; \langle J\rangle_{E_{\mathrm{MF}}} \;-\; \langle J\rangle_{q_0}
+        \;+\; \gamma\,\langle K_c\rangle_{q_0}.
+    name: "Uncoupled energy slope"
+    sections: ["§11"]
+
+  centered_energy_slope:
+    latex: |
+      \frac{\partial F[q_\lambda]}{\partial \lambda}\Big|_0
+        \;=\; \gamma\,\langle K_c\rangle_{q_0} \;-\; \langle J\rangle_{q_0},
+    name: "Centered energy slope"
+    sections: ["§11"]
+
+  coupling_payoff_criterion:
+    latex: |
+      \langle J\rangle_{q_0} \;>\; \gamma\,\langle K_c\rangle_{q_0}.
+    name: "Coupling payoff criterion"
+    sections: ["§11"]
+
+  separate_coupling_strengths:
+    latex: |
+      q_{\lambda_E,\lambda_G}(\pi) \propto \prod_k E_k(\pi^k)\exp(\lambda_E J(\pi))\exp(-\gamma\lambda_G K_c(\pi))\exp(-\gamma\sum_k G_k(\pi^k))
+    name: "Separate coupling strengths"
+    sections: ["§11"]
+
+  uncoupled_curvature:
+    latex: |
+      \frac{\partial^2 F}{\partial \lambda^2}\Big|_0
+        \;=\; \mathrm{Var}_{E_{\mathrm{MF}}}(J)
+        \;-\; \mathrm{Var}_{q_0}(J - \gamma K_c).
+    name: "Uncoupled curvature"
+    sections: ["§11"]
+
+  factor_policy_posterior:
+    latex: |
+      q_\lambda(\pi^{1:K}) \propto
+      \prod_{k=1}^K E_k(\pi^k)
+      \,
+      \exp\!\left(
+        -\sum_{k=1}^K \gamma_k G_k(\pi^k)
+        + \lambda J(\pi^{1:K})
+        - \gamma\lambda K_c(\pi^{1:K})
+      \right).
+    name: "Factor policy posterior"
+    sections: ["§17"]
+
+  sophisticated_efe_recursion:
+    latex: |
+      G_{\mathrm{soph}}(\pi) = \mathbb{E}_{q(o\mid\pi)}\!\left[G(\pi') + \log q(\pi'\mid o)\right].
+    name: "Sophisticated EFE recursion"
+    sections: ["§17"]
+
+  path_integral_value:
+    latex: |
+      V(x) = -\frac{1}{\rho}\log \mathbb{E}_{p_{\mathrm{free}}}[\exp(-\rho C(\tau))]
+    name: "Path integral value"
+    sections: ["§18"]
+
+  product_of_experts:
+    latex: |
+      P(x) \propto \prod_j f_j(x).
+    name: "Product of experts"
+    sections: ["§18"]
+
+  copula_factor:
+    latex: |
+      c(u^1, \ldots, u^K) = \exp\!\bigl(\lambda J(\pi(u^1, \ldots, u^K))\bigr)
+    name: "Copula factor"
+    sections: ["§18"]
+
+  normalized_correlation_ratio:
+    latex: |
+      \eta(q) = I(q) / H(q) \in [0, 1].
+    name: "Normalized correlation ratio"
+    sections: ["§19"]
+
+  proof_joint_objective:
+    latex: |
+      F[q_\lambda] \;\equiv\; \mathbb{E}_{q_\lambda}[\gamma G_\lambda] - \mathbb{E}_{q_\lambda}[\log \mathcal{E}_\lambda] - H(q_\lambda),
+    name: "Proof joint objective"
+    sections: ["Appendix A"]
+
+  proof_marginal_objective:
+    latex: |
+      F[q_\lambda^k] \;\equiv\; \mathbb{E}_{q_\lambda^k}[\gamma G_k] - \mathbb{E}_{q_\lambda^k}[\log E_k] - H(q_\lambda^k),
+    name: "Proof marginal objective"
+    sections: ["Appendix A"]
+
+  proof_log_prior:
+    latex: |
+      \log \mathcal{E}_\lambda(\pi) \;=\; \sum_k \log E_k(\pi^k) + \lambda J(\pi) - \log Z_E(\lambda).
+    name: "Proof log prior"
+    sections: ["Appendix A"]
+
+  proof_scaled_energy:
+    latex: |
+      \gamma G_\lambda(\pi) \;=\; \gamma\sum_k G_k(\pi^k) + \gamma\lambda K_c(\pi),
+    name: "Proof scaled energy"
+    sections: ["Appendix A"]
+
+  proof_expected_energy:
+    latex: |
+      \mathbb{E}_{q_\lambda}[\gamma G_\lambda] \;=\; \gamma\sum_k \mathbb{E}_{q_\lambda^k}[G_k] + \gamma\lambda\langle K_c\rangle_{q_\lambda}.
+    name: "Proof expected energy"
+    sections: ["Appendix A"]
+
+  proof_expected_log_prior:
+    latex: |
+      \mathbb{E}_{q_\lambda}[\log \mathcal{E}_\lambda] \;=\; \sum_k \mathbb{E}_{q_\lambda^k}[\log E_k] + \lambda\langle J\rangle_{q_\lambda} - \log Z_E(\lambda).
+    name: "Proof expected log prior"
+    sections: ["Appendix A"]
+
+  proof_expanded_objective:
+    latex: |
+      \begin{aligned}
+      F[q_\lambda] &= \sum_k \Big(\gamma \mathbb{E}_{q_\lambda^k}[G_k] - \mathbb{E}_{q_\lambda^k}[\log E_k]\Big) - H(q_\lambda) + \gamma\lambda\langle K_c\rangle_{q_\lambda} - \lambda\langle J\rangle_{q_\lambda} + \log Z_E(\lambda) \\
+                   &= \sum_k F[q_\lambda^k] + \sum_k H(q_\lambda^k) - H(q_\lambda) + \gamma\lambda\langle K_c\rangle_{q_\lambda} - \lambda\langle J\rangle_{q_\lambda} + \log Z_E(\lambda).
+      \end{aligned}
+    name: "Proof expanded objective"
+    sections: ["Appendix A"]
+
+  proof_decomposition_identity:
+    latex: |
+      \boxed{\;F[q_\lambda] \;=\; \sum_k F[q_\lambda^k] \;+\; \gamma\lambda\langle K_c\rangle_{q_\lambda} \;+\; \log Z_E(\lambda) \;-\; \lambda\langle J\rangle_{q_\lambda} \;+\; I(q_\lambda).\;}
+    name: "Proof decomposition identity"
+    sections: ["Appendix A"]
+
+  proof_prior_partition_derivative:
+    latex: |
+      \frac{\mathrm{d}}{\mathrm{d}\lambda}\log Z_E(\lambda)
+        = \langle J\rangle_{\mathcal{E}_\lambda},
+      \qquad
+      \frac{\mathrm{d}}{\mathrm{d}\lambda}\log Z(\lambda)
+        = \langle J - \gamma K_c\rangle_{q_\lambda},
+    name: "Proof prior partition derivative"
+    sections: ["Appendix A"]
+
+  partition_log_difference:
+    latex: |
+      F[q_\lambda] \;=\; \log Z_E(\lambda) \;-\; \log Z(\lambda),
+    name: "Partition log difference"
+    sections: ["Appendix B"]
+
+  partition_slope_identities:
+    latex: |
+      \frac{\mathrm{d}}{\mathrm{d}\lambda}\log Z_E(\lambda)
+        = \langle J\rangle_{\mathcal{E}_\lambda},
+      \qquad
+      \frac{\mathrm{d}^2}{\mathrm{d}\lambda^2}\log Z_E(\lambda)
+        = \mathrm{Var}_{\mathcal{E}_\lambda}(J),
+    name: "Partition slope identities"
+    sections: ["Appendix B"]
+
+  free_energy_curvature:
+    latex: |
+      \frac{\mathrm{d}^2 F[q_\lambda]}{\mathrm{d}\lambda^2}
+        \;=\; \mathrm{Var}_{\mathcal{E}_\lambda}(J)
+        \;-\; \mathrm{Var}_{q_\lambda}(J - \gamma K_c).
+    name: "Free energy curvature"
+    sections: ["Appendix B"]
+
+  variance_convexity_condition:
+    latex: |
+      \mathrm{Var}_{\mathcal{E}_\lambda}(J)
+        \;\geq\; \mathrm{Var}_{q_\lambda}(J - \gamma K_c)
+      \qquad \text{for all } \lambda \geq 0,
+    name: "Variance convexity condition"
+    sections: ["Appendix B"]
+
+  symmetric_log_partitions:
+    latex: |
+      \log Z_E(\lambda) = \log\cosh(\lambda J_0),
+      \qquad
+      \log Z(\lambda) = \log\cosh(\lambda J_0)
+    name: "Symmetric log partitions"
+    sections: ["Appendix B"]
+
+  bernoulli_agreement_score:
+    latex: |
+      J(\pi^1,\pi^2) \;=\; \mathbf{1}[\pi^1 = \pi^2] - \tfrac12,
+      \qquad J \in \{+\tfrac12,-\tfrac12\}.
+    name: "Bernoulli agreement score"
+    sections: ["Appendix C"]
+
+  bernoulli_partition_sum:
+    latex: |
+      Z(\lambda) \;=\; \tfrac14\big(2 e^{\lambda/2} + 2 e^{-\lambda/2}\big)
+      \;=\; \tfrac12\,(e^{\lambda/2}+e^{-\lambda/2})
+      \;=\; \cosh(\lambda/2).
+    name: "Bernoulli partition sum"
+    sections: ["Appendix C"]
+
+  bernoulli_pair_masses:
+    latex: |
+      q_\lambda(\pi^1=\pi^2) \;=\; \frac{e^{\lambda/2}}{4\cosh(\lambda/2)},
+      \qquad
+      q_\lambda(\pi^1\ne\pi^2) \;=\; \frac{e^{-\lambda/2}}{4\cosh(\lambda/2)}.
+    name: "Bernoulli pair masses"
+    sections: ["Appendix C"]
+
+  bernoulli_alignment_probability:
+    latex: |
+      P_a(\lambda) \;\equiv\; q_\lambda(\pi^1=\pi^2) \cdot 2
+      \;=\; \frac{e^{\lambda/2}}{2\cosh(\lambda/2)}
+      \;=\; \frac{1}{1+e^{-\lambda}}
+      \;=\; \sigma(\lambda).
+    name: "Bernoulli alignment probability"
+    sections: ["Appendix C"]
+
+  bernoulli_marginal_probability:
+    latex: |
+      q_\lambda^1(\pi^1=0) = \tfrac12 P_a + \tfrac12(1-P_a) = \tfrac12,
+      \qquad q_\lambda^1(\pi^1=1) = \tfrac12.
+    name: "Bernoulli marginal probability"
+    sections: ["Appendix C"]
+
+  bernoulli_marginal_entropy:
+    latex: |
+      H(q_\lambda^k) \;=\; \log 2 \quad (k=1,2).
+    name: "Bernoulli marginal entropy"
+    sections: ["Appendix C"]
+
+  bernoulli_joint_entropy_sum:
+    latex: |
+      H(q_\lambda) \;=\; -2\cdot\frac{P_a}{2}\log\frac{P_a}{2}
+                       \;-\;2\cdot\frac{1-P_a}{2}\log\frac{1-P_a}{2}.
+    name: "Bernoulli joint entropy sum"
+    sections: ["Appendix C"]
+
+  bernoulli_joint_entropy_reduction:
+    latex: |
+      H(q_\lambda) \;=\; -P_a(\log P_a - \log 2) - (1-P_a)(\log(1-P_a) - \log 2)
+                   \;=\; H_b(P_a) + \log 2,
+    name: "Bernoulli joint entropy reduction"
+    sections: ["Appendix C"]
+
+  bernoulli_mutual_information:
+    latex: |
+      \boxed{\;
+      I(\lambda) \;=\; 2\log 2 - H_b(\sigma(\lambda)) - \log 2
+      \;=\; \log 2 - H_b(\sigma(\lambda)).\;}
+    name: "Bernoulli mutual information"
+    sections: ["Appendix C"]
+
+  bernoulli_information_hyperbolic:
+    latex: |
+      I(\lambda) \;=\; \tfrac{\lambda}{2}\,\tanh(\lambda/2)\;-\;\log\cosh(\lambda/2).
+    name: "Bernoulli information hyperbolic"
+    sections: ["Appendix C"]
+
+  bernoulli_correlation:
+    latex: |
+      \alpha(\lambda) \;\equiv\; 2\sigma(\lambda) - 1 \;=\; \tanh(\lambda/2),
+    name: "Bernoulli correlation"
+    sections: ["Appendix C"]
+
+  target_alignment_coupling:
+    latex: |
+      \boxed{\;\lambda^\star(\Delta_{\mathrm{align}}) \;=\; 2\,\operatorname{arctanh}\!\big(\Delta_{\mathrm{align}}/\Delta_{\max}\big).\;}
+    name: "Target alignment coupling"
+    sections: ["Appendix C"]
+
+  vfe_optimal_coupling:
+    latex: |
+      \boxed{\;\lambda^\star_{\mathrm{VFE}}(u) \;=\; 2u.\;}
+    name: "VFE optimal coupling"
+    sections: ["Appendix C"]
+
+  bernoulli_energy_curve:
+    latex: |
+      F(\lambda) \;=\; -\,u\,(2\sigma(\lambda)-1) \;-\; I(\lambda),
+    name: "Bernoulli energy curve"
+    sections: ["Appendix C"]
+
+  tensor_train_score:
+    latex: |
+      J(\pi^1,\dots,\pi^K) \;=\; \sum_{a_0,\dots,a_K} A^{(1)}_{a_0,\pi^1,a_1}\,A^{(2)}_{a_1,\pi^2,a_2}\cdots A^{(K)}_{a_{K-1},\pi^K,a_K},
+    name: "Tensor train score"
+    sections: ["Appendix D"]
+
+  edge_factor_product:
+    latex: |
+      \exp(\lambda J) \;=\; \prod_{e\in\mathcal{E}} \exp(\lambda J_e)
+    name: "Edge factor product"
+    sections: ["Appendix D"]
+
+  tensor_inference_complexity:
+    latex: |
+      \mathcal{O}\!\big(K \cdot |\Pi_{\max}|^2 \cdot r'^2\big),
+    name: "Tensor inference complexity"
+    sections: ["Appendix D"]
+
+  gnn_binary_information:
+    latex: |
+      I(\lambda) = \log 2 - H_b\!\big(\sigma(\lambda)\big),
+    name: "GNN binary information"
+    sections: ["Appendix S8"]

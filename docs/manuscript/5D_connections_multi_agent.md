@@ -81,7 +81,7 @@ to policy-space: define the *policy-blanket leakage* of a joint $q$
 on $\Pi^1 \times \cdots \times \Pi^K$ as the normalized
 multi-information
 
-$$\eta(q) = I(q) / H(q) \in [0, 1].$$
+[[EQ:normalized_correlation_ratio]]
 
 At $\lambda = 0$ we have $\eta(q_0) = 0$ (perfect factorization
 across streams; policy posteriors are conditionally independent given

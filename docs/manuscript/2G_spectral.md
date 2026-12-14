@@ -4,7 +4,7 @@
 
 For $K = 2$, view $q_\lambda$ as a matrix $M \in \mathbb{R}^{|\Pi^1| \times |\Pi^2|}$ with $M_{ij} = q_\lambda(\pi^1 = i, \pi^2 = j)$. Singular value decomposition:
 
-$$M = U \Sigma V^\top = \sum_\alpha s_\alpha\, u_\alpha v_\alpha^\top,$$
+[[EQ:bipartite_singular_expansion]]
 
 where $s_\alpha \geq 0$, $u_\alpha, v_\alpha$ orthonormal. Define:
 

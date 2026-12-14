@@ -17,7 +17,7 @@ Each level has a clean interpretation:
 
 For stream $k \in \mathcal{P}$ (planning), the coordinate-descent update on $q^k_\lambda$ is the standard fixed-point:
 
-$$q^k_\lambda(\pi^k) \;\propto\; \exp\!\Big(\!\!\!\!\!\!\!\!\!\!\underbrace{\log E_k(\pi^k) - \gamma G_k(\pi^k)}_{\text{single-stream EFE term}}\!\!\!\!\!\!\!\!\!\!\;+\!\!\!\!\!\!\underbrace{\sum_{j\neq k}\langle \log\Phi_{kj}(\pi^k,\pi^j)\rangle_{q^j}}_{\text{coupling messages from other streams}}\!\!\!\!\!\!\!\!\Big)$$
+[[EQ:heterogeneous_marginal]]
 
 where $\Phi_{kj}(\pi^k,\pi^j) = \exp(\lambda J_{kj}(\pi^k,\pi^j) - \gamma\lambda K_{c,kj}(\pi^k,\pi^j))$. This is exactly *belief propagation on a coupled factor graph* with the coupling potentials $\Phi_{kj}$ as factors.
 
@@ -94,11 +94,7 @@ and
 $\partial \log Z/\partial \lambda = \langle J - \gamma K_c\rangle_{q_\lambda}$
 gives the **total** gradient along the family $\lambda \mapsto q_\lambda$,
 
-$$
-\frac{\mathrm{d} F[q_\lambda]}{\mathrm{d} \lambda}
-\;=\; \langle J\rangle_{\mathcal{E}_\lambda} \;-\; \langle J\rangle_{q_\lambda}
-\;+\; \gamma\,\langle K_c\rangle_{q_\lambda}.
-$$
+[[EQ:optimized_energy_derivative]]
 
 The same answer can be unpacked in the Gibbs decomposition of
 [[SECREF:decomposition]]:
@@ -106,19 +102,12 @@ $F[q_\lambda] = \sum_k F[q_\lambda^k] + \gamma\lambda\langle K_c\rangle_{q_\lamb
               + \log Z_E(\lambda) - \lambda\langle J\rangle_{q_\lambda} + I(q_\lambda)$.
 Holding $q$ frozen at its current iterate gives the *explicit* partial
 
-$$
-\left.\frac{\partial F}{\partial \lambda}\right|_{q\ \text{frozen}}
-= \gamma\,\langle K_c\rangle_{q} - \langle J\rangle_{q}
-  + \langle J\rangle_{\mathcal{E}_\lambda},
-$$
+[[EQ:frozen_energy_derivative]]
 
 while the implicit chain rule along $q_\lambda$ contributes the
 multi-information's $\lambda$-sensitivity
 
-$$
-\frac{\mathrm{d} I(q_\lambda)}{\mathrm{d} \lambda}
-= \mathrm{Cov}_{q_\lambda}\!\big(J - \gamma K_c,\; \log q_\lambda - \log \hat m(q_\lambda)\big).
-$$
+[[EQ:information_covariance]]
 
 This Fisher-style covariance has the same algebraic form as the term
 that drives standard precision learning, and the two paths agree
@@ -140,7 +129,7 @@ is a hypothesis that would need direct joint-action measurements.
 
 Habit learning under coupled $E$ is straightforward Bayesian updating on $J$ as a Dirichlet-distributed parameter [@friston-2017]:
 
-$$E_{\lambda,\mathrm{new}}(\pi) \propto \exp\!\Big(\sum_k \log E_k(\pi^k) + \lambda J_{\mathrm{new}}(\pi)\Big), \qquad J_{\mathrm{new}}(\pi) = J(\pi) + \alpha \cdot q_\lambda(\pi) \cdot \mathrm{success\_signal}.$$
+[[EQ:prior_learning_update]]
 
 Over learning, $J$ accumulates structure shaped by which joint policy regions repeatedly minimize $G_\lambda$. This is a formal analog of AIF habit learning [@friston-2017] in which the updated prior is joint rather than single-stream: the manuscript claims a coupled-prior update rule and numerical habit-accumulation sidecar, not a direct biological implementation of habit formation.
 
