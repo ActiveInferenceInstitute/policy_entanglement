@@ -18,7 +18,10 @@
    one negative test (shape mismatch, zero mass, out-of-range index).
 6. **Coverage floor: 95 %.**  Run
    `pytest tests/ --cov=src --cov-fail-under=95` before commit.
-7. **Test budget = live full-suite count from `output/reports/test_results.json`.**
+7. **Check the run behind a count.** The [regression runner](../src/gates/regression_pytest.py)
+   records the selected suite in `output/reports/test_results.json`. Report the
+   selection, skipped tests and coverage together. Verify that the report
+   belongs to the run being discussed.
    See
    [`../docs/reference/statistics_reference.md`](../docs/reference/statistics_reference.md)
    for the per-suite breakdown.  When adding a new module, slot its
