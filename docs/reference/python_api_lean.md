@@ -255,12 +255,15 @@ def count_mathlib_imports(lean_dir: Path, *, exclude_subtree: Path) -> int
 
 ### `mathlib_proofs_gate.py`
 
-MathlibProofs build + `#print axioms` audit consumed by
-`scripts/build_mathlib_proofs.py`.
+The MathlibProofs build in `scripts/build_mathlib_proofs.py` audits
+the root declarations in `KEYSTONE_THEOREMS` and the imported results
+in `ATTAINMENT_THEOREMS`. Each name must resolve through the package
+and pass Lean’s `#print axioms` check against `ALLOWED_AXIOMS`.
 
 ```python
 ALLOWED_AXIOMS: set[str]
 KEYSTONE_THEOREMS: tuple[str, ...]
+ATTAINMENT_THEOREMS: tuple[str, ...]
 FORBIDDEN_LOCAL_TOKENS: tuple[str, ...]
 def declared_keystones(mathlib_src: Path) -> list[str]
 def axiom_audit(

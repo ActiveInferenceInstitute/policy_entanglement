@@ -28,6 +28,20 @@ KEYSTONE_THEOREMS = (
     "multiInformation_nonneg_at_joint",
 )
 
+# Root-file declarations are checked lexically as well. These imported
+# results must resolve through the package and pass Lean's dependency audit.
+ATTAINMENT_THEOREMS = (
+    "FiniteCriterion.attained_of_max_gap",
+    "FiniteCriterion.unique_iff_max_gap",
+    "FiniteCriterion.no_minimum_of_max_le",
+    "FiniteCriterion.equal_maxima_criterion",
+    "PolicyOptimumAudit.partition_identity",
+    "PolicyOptimumAudit.initially_decreasing",
+    "PolicyOptimumAudit.strict_convexity",
+    "PolicyOptimumAudit.no_finite_minimizer",
+    "PolicyOptimumAudit.limiting_value",
+)
+
 FORBIDDEN_LOCAL_TOKENS = ("sorry", "admit ", "axiom ", "unsafe ", "partial ")
 
 
@@ -54,6 +68,7 @@ def axiom_audit(
             "A rename/delete silently removes them from the #print-axioms "
             "audit — update KEYSTONE_THEOREMS deliberately if intended."
         ]
+    names.extend(ATTAINMENT_THEOREMS)
     body = "import MathlibProofs\nopen MathlibProofs\n" + "".join(f"#print axioms {n}\n" for n in names)
     violations: list[str] = []
     lock_root = project_root or mathlib_dir.parent.parent
@@ -87,7 +102,9 @@ def axiom_audit(
 
 def local_hygiene_issues(mathlib_dir: Path, project_root: Path) -> list[str]:
     issues: list[str] = []
-    for path in mathlib_dir.glob("*.lean"):
+    # Do not scan third-party sources in .lake/packages.
+    owned = mathlib_dir / "MathlibProofs"
+    for path in (*mathlib_dir.glob("*.lean"), *owned.rglob("*.lean")):
         text = path.read_text(encoding="utf-8")
         for token in FORBIDDEN_LOCAL_TOKENS:
             if token in text:
@@ -97,7 +114,7 @@ def local_hygiene_issues(mathlib_dir: Path, project_root: Path) -> list[str]:
 
 
 def local_warning_issues(output: str) -> list[str]:
-    return [line for line in output.splitlines() if re.search(r"warning: MathlibProofs\.lean:", line)]
+    return [line for line in output.splitlines() if re.search(r"warning: MathlibProofs(?:/[^:]+)?\.lean:", line)]
 
 
 def _hydrate_mathlib_cache(mathlib_dir: Path) -> None:
@@ -195,7 +212,7 @@ def run_mathlib_proofs_gate(project_root: Path) -> int:
         )
         return 1
 
-    audited = declared_keystones(mathlib_src)
+    audited = [*declared_keystones(mathlib_src), *ATTAINMENT_THEOREMS]
     print(
         "OK  MathlibProofs builds, clean local hygiene, and "
         f"{len(audited)} keystone theorem(s) #print-axioms foundational-only "

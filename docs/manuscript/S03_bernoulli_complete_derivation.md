@@ -3,7 +3,7 @@
 Closed-form derivations of the multi-information $I(\lambda)$, the
 *alignment-inversion* coupling
 $\lambda^\star(\Delta_{\mathrm{align}}) = 2\,\operatorname{arctanh}(\Delta_{\mathrm{align}}/\Delta_{\max})$,
-and the closed-form free-energy curve.  Appendix scaling gives
+and the effect of the sign of the information term.  Appendix scaling gives
 $I(\lambda) = (\lambda/2)\tanh(\lambda/2) - \log\cosh(\lambda/2)
             = \log 2 - H_b(\sigma(\lambda))$;
 *not* $I(\lambda) = \log\cosh\lambda$ (which would be a derivation error).
@@ -120,74 +120,56 @@ utility surplus.
 * $\Delta_{\mathrm{align}} \to \pm\Delta_{\max} \Rightarrow \lambda^\star \to \pm\infty$
   (frozen archetypes).
 
-**Connection to actual VFE optimization.** The genuine VFE-optimization
-problem in this Bernoulli toy is: given a utility scalar $u$ that pays
-$u$ per unit alignment via an EFE term $-u\,\alpha(\lambda)$, minimize
-the framework free energy
-$F_{\mathrm{VFE}}(\lambda) = -u\,(2\sigma(\lambda) - 1) + I(\lambda) = -u\,\tanh(\lambda/2) + I(\lambda)$
-in $\lambda$ — note the $+I$ sign, consistent with the decomposition
-theorem [[EQREF:tc_decomp]] in which multi-information enters with a
-plus sign (sign conventions in [[SECREF:notation]]).  Using
-$\mathrm{d}I/\mathrm{d}\lambda = \tfrac14\,\lambda\,\mathrm{sech}^2(\lambda/2)$
-(differentiate the closed form $I = (\lambda/2)\tanh(\lambda/2) - \log\cosh(\lambda/2)$
-and simplify with $\mathrm{d}\tanh(\lambda/2)/\mathrm{d}\lambda = \tfrac12\,\mathrm{sech}^2(\lambda/2)$),
-the first-order condition is
-$-\tfrac{u}{2}\,\mathrm{sech}^2(\lambda/2) + \tfrac{\lambda}{4}\,\mathrm{sech}^2(\lambda/2) = 0$,
-which simplifies (since $\mathrm{sech}^2(\lambda/2) > 0$) to
+## Variational cost with a fixed utility
+
+Fix a uniform policy reference and an energy of $-u$ for agreement
+and $+u$ for disagreement, with $u\geq 0$. Vary the trial coupling
+$\lambda\geq 0$ while holding the model fixed. Both trial marginals
+are uniform, so the KL divergence to the product reference equals
+$I(\lambda)$ by [[EQREF:tc_decomp]]. Up to an additive constant the
+variational cost is $-u\tanh(\lambda/2)+I(\lambda)$.
+This fixed-reference calculation is separate from varying the
+reference itself in [[SECREF:app.proof_decomp]].
+
+Differentiating [[EQREF:bernoulli_information_hyperbolic]] gives
+$I'(\lambda)=(\lambda/4)\,\mathrm{sech}^2(\lambda/2)$.
+The cost derivative is therefore
+$(\lambda-2u)\,\mathrm{sech}^2(\lambda/2)/4$.
+Its sign gives a unique global minimum, including the boundary case
+$u=0$.
+
 [[EQ:vfe_optimal_coupling]]
-The second derivative is $\tfrac14\,\mathrm{sech}^2(\lambda/2)$ at $\lambda^\star$
-modulo a correction of order $u$ through the chain rule, and is positive
-on a neighborhood of $\lambda^\star$, confirming a strict minimum.
-Thus the VFE-optimum is *linear* in the utility scalar; the
-alignment-inversion formula $2\,\operatorname{arctanh}(u)$ agrees with it
-only at small $u$ (Taylor:
-$2\,\operatorname{arctanh}(u) = 2u + \tfrac23 u^3 + \cdots$) and
-diverges from it as $u \to 1$.  The two should not be conflated:
-$\lambda^\star_{\mathrm{VFE}}(u) = 2u$ is the answer to "what coupling
-minimizes free energy under utility $u$?", while
-$\lambda^\star(\Delta_{\mathrm{align}}) = 2\,\operatorname{arctanh}(\Delta_{\mathrm{align}})$
-is the answer to "what coupling realizes a given target alignment
-$\Delta_{\mathrm{align}}$?".
 
-**A second, Lagrangian, interpretation.** If instead one seeks the
-$\lambda$ that maximizes a *Lagrangian* of the form
-$\Delta_{\mathrm{align}}\,\alpha(\lambda) - \kappa\,I(\lambda)$
-(utility-times-alignment minus a multi-information cost with multiplier
-$\kappa > 0$), the first-order condition gives yet another formula: the
-slope of the multi-information balances the slope of the alignment.
-This is the Lagrange-balance regime studied numerically in
-[`scripts/parameter_sweep.py`](../../scripts/parameter_sweep.py).  In every
-interpretation, $\lambda^\star$ inherits saturation at $\Delta_{\max}$
-and monotonicity in $\Delta_{\mathrm{align}}$, but the three formulas
-($2\,\operatorname{arctanh}$, $2u$, Lagrange-balance) are distinct
-quantities answering distinct questions.
+The second derivative at that point is exactly
+$\mathrm{sech}^2(u)/4>0$. The sign change of the first derivative
+suffices for the minimum without assuming global convexity.
+The minimizing coupling realizes alignment $\tanh u$.
+Conversely, prescribing an alignment calls for
+[[EQREF:target_alignment_coupling]]. A multiplier $\kappa>0$ on the
+information cost changes the minimizing coupling to $2u/\kappa$.
 
-## Free-energy curve
+## Rewarding mutual information
 
-With utility scalar $u \geq 0$ giving the surplus per aligned outcome,
-the toy's *Lagrangian-style scalarisation* of free energy is the
-following — note this is a **distinct object** from the framework's
-variational free energy $F[q_\lambda]$ of
-[[SECREF:app.proof_decomp]]: here multi-information enters with a
-**minus** sign (a reward-style scalarisation), whereas the
-decomposition theorem's $F[q_\lambda]$ carries $+\,I(q_\lambda)$. The
-same glyph $F$ is reused for brevity; the two are reconciled in the
-remark immediately below.
+The two plots [[FIGREF:free_energy_curve]] and [[FIGREF:phase_landscape]]
+use the historical function `lean.bernoulli_toy.ising_free_energy_curve`.
+Here the symbol $F$ denotes a score in which both alignment and dependence
+earn a reward.
 
 [[EQ:bernoulli_energy_curve]]
 
-monotonically decreasing in $|\lambda|$ for $u \geq 0$.  See
-[`output/figures/free_energy_curve.png`](../../output/figures/free_energy_curve.png).
-This is a Lagrangian-style scalarisation rather than the framework's
-$F[q_\lambda] = \log Z_E(\lambda) - \log Z(\lambda)$ identity from
-[[SECREF:app.proof_decomp]]; the genuine VFE minimization in the same
-toy with multi-information entering with a *plus* sign gives
-$\lambda^\star_{\mathrm{VFE}}(u) = 2u$, derived in the previous
-subsection.
+Its derivative is
+$-(u/2+\lambda/4)\,\mathrm{sech}^2(\lambda/2)$.
+For every $u\geq 0$ the score is strictly decreasing on
+$[0,\infty)$, including $u=0$ when the slope vanishes at the origin.
+Its second derivative at zero is $-1/4$, so each curve starts concave.
+The lowest sampled score occurs at the largest grid point.
+On the full half-line the infimum $-u-\log 2$ is approached only as
+$\lambda\to\infty$. The signed alignment changes sign for negative
+coupling, so the decrease is a statement about the nonnegative branch.
 
 ## Numerical cross-check
 
-The Python companion verifies every identity above to floating
+The Python companion checks the mutual information identity to floating
 tolerance (`< [[VAR:bernoulli_verification_tolerance:.0e]]`) at
 [[VAR:bernoulli_verification_lambdas_count]] values of
 $\lambda \in \{[[VAR:bernoulli_verification_lambdas]]\}$:

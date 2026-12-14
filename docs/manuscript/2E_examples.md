@@ -52,9 +52,11 @@ The free energy decomposition [[EQ:tc_decomp]], applied with $K_c = 0$ and both 
 
 since $\log Z_E(\lambda) = \log\cosh(\lambda J_0)$, $\lambda\langle J\rangle_{q_\lambda} = \lambda J_0\tanh(\lambda J_0)$, and $I(q_\lambda) = \lambda J_0\tanh(\lambda J_0) - \log\cosh(\lambda J_0)$ — these three terms cancel identically.  The result $F[q_\lambda] \equiv 0$ is expected: when $G_k = K_c = 0$ the posterior equals the prior ($q_\lambda = \mathcal{E}_\lambda$) and the Gibbs variational objective is zero by construction.
 
-**Optimal $\lambda^*$:** Because $F[q_\lambda] = 0$ for all $\lambda$, the VFE landscape is *flat* — there is no free-energy gradient to set $\lambda$.  This is the *degenerate Ising limit*, and it resolves the moment $G_k \neq 0$ or $K_c \neq 0$, whereupon a well-defined finite $\lambda^\star$ appears (see [[SECREF:examples.motor_attention]]).
-
-The toy is genuinely instructive: it isolates the pure role of the habit potential $J$.  Without a preference coupling $K_c$, free energy places no penalty on entanglement — all coupling levels are equally consistent with the model.  The role of $K_c$ is to create the free-energy gradient that controls $\lambda^\star$; this is the formal version of "habits are cheap; planning to satisfy preferences is expensive."
+**Which coupling is preferred?** In this limit every coupling
+minimizes the same flat variational objective. Adding stream costs
+or a cross-stream cost can break the degeneracy. The example in
+[[SECREF:app.convexity]] shows why a finite optimizer still requires
+a separate argument.
 
 The closed-form mutual-information curve [[EQREF:ising_mi_closed_form]],
 the empirical numerical realization, and the joint posterior at a
@@ -78,25 +80,21 @@ $I(\lambda=2) = [[VAR:ising_mi_at_lam_2:.4f]]$ nats.
 
 Stream 1 = motor (reach left vs. reach right). Stream 2 = attention (look left vs. look right). Per-stream EFEs: $G_1$ depends on a hidden target location; $G_2$ depends on epistemic value of foveation. Habit coupling $J$ = strong positive on aligned (look-where-you-reach) and slightly negative on anti-aligned. $K_c$ = mild positive penalty on simultaneous-novel-action ("don't change two things at once").
 
-This recovers a familiar pattern: optimal $\lambda^*$ is finite and
-positive; the agent learns to align gaze and reach habitually, but the
-EFE cost of doubling novelty prevents over-rigidity.  Empirically (see
-[`scripts/manuscript_variables.py::_motor_attention_facts`](../../scripts/manuscript_variables.py)),
+The model illustrates alignment at prescribed couplings. To test
+whether an interior optimum exists, one also needs initial and
+large-coupling behavior as in [[THMREF:thm_4_2]]. In the
+[worked calculation](../../scripts/manuscript_variables.py),
 the joint probability of an *aligned* (look-where-you-reach) outcome
 grows from $P_{\mathrm{align}}(\lambda=0) = [[VAR:motor_attention_aligned_prob_lam_0:.4f]]$
 to $P_{\mathrm{align}}(\lambda=1) = [[VAR:motor_attention_aligned_prob_lam_1:.4f]]$
 to $P_{\mathrm{align}}(\lambda=2) = [[VAR:motor_attention_aligned_prob_lam_2:.4f]]$.
 
-The empirical suite in [[SECREF:empirical]] already sweeps $\lambda$ and
-renders the relevant observables rather than leaving them as a schematic:
-total correlation, Schmidt entropy ([[SECREF:spectral]]), free-energy
-surfaces, aligned-policy mass, and tensor-train rank profiles.  In the
-two-stream worked example, the show-not-tell pattern is visible in
-[[FIGREF:ising_mi_curve]], [[FIGREF:schmidt_entropy_surface]], and
-[[FIGREF:free_energy_curve]]: total correlation grows and saturates,
-Schmidt entropy rises away from the mean-field boundary and then bends
-toward the archetypal regime, and the free-energy surface identifies the
-coupling range where the utility surplus pays for the information cost.
+The empirical suite in [[SECREF:empirical]] reports total correlation
+and spectral structure in [[FIGREF:ising_mi_curve]] and
+[[FIGREF:schmidt_entropy_surface]]. The reward score in
+[[FIGREF:free_energy_curve]] decreases as positive coupling grows.
+It answers a different question from minimizing the log-partition
+difference.
 
 The closed-form **alignment-inversion** map
 $\lambda^\star(\Delta_{\mathrm{align}})$ for the symmetric K=2 toy — i.e.
@@ -105,12 +103,12 @@ $\Delta_{\mathrm{align}} = \alpha(\lambda) = \tanh(\lambda/2)$ — is
 
 [[EQ:optimal_lambda]]
 
-(see [[EQREF:optimal_lambda]]; this is target-alignment inversion, *not*
-the free-energy first-order condition, which is treated as a separate
-VFE-optimization problem in [[SECREF:app.bernoulli]] and reduces to
-$\lambda^\star = 2u$ in the small-utility limit).  The saturating
-monotone shape is recovered numerically by
-[`src/lean/bernoulli_toy.py::optimal_lambda`](../../src/lean/bernoulli_toy.py).
+The [numerical inverse](../../src/lean/bernoulli_toy.py)
+recovers finite positive couplings for targets strictly between zero
+and the saturation level. The inverse diverges as the target approaches
+saturation. In [[SECREF:app.bernoulli]] the separate objective with
+a positive information penalty has optimizer $\lambda^\star=2u$.
+
 Numerical anchors: $\lambda^\star(0.5) = [[VAR:lambda_star_delta_05:.4f]]$,
 $\lambda^\star(0.9) = [[VAR:lambda_star_delta_09:.4f]]$.
 

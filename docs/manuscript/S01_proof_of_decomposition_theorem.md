@@ -99,7 +99,7 @@ so the registered first- and second-derivative forms
 
 [[EQ:d2F_dlambda2]]
 
-These are the formulas that [[THMREF:thm_4_2]] (existence of
+These are the formulas that [[THMREF:thm_4_2]] (conditions for finite attainment of
 $\lambda^\star$) and [[THMREF:prop_10_1]] (sign of the second
 derivative at $\lambda = 0$) consume; [[SECREF:app.convexity]] uses
 the same identity to characterize convexity of $F$ in $\lambda$.

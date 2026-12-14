@@ -1,11 +1,8 @@
-# Convexity of Free Energy in Lambda: Conditions and Counter-Example
+# Curvature, finite attainment and an optimum at infinity
 
-The free-energy curve along the λ-deformation has a clean
-exponential-family structure that delivers convexity in $\lambda$ on
-the natural side.  We sketch the proof here; the closed-form K = 2
-case is verified numerically by
-[`scripts/generate_figures.py`](../../scripts/generate_figures.py)
-(see [`output/figures/free_energy_curve.png`](../../output/figures/free_energy_curve.png)).
+A finite set of policies makes both partition sums finite at every
+fixed coupling. The coupling itself ranges over an unbounded interval.
+We separate these two facts to determine when a finite minimizer exists.
 
 ## The closed exponential-family form
 
@@ -33,59 +30,68 @@ Differentiating the closed identity once more:
 
 [[EQ:free_energy_curvature]]
 
-Hence:
+The sign of this variance difference determines curvature. The sign
+of the first derivative determines local improvement. An inflection
+point may occur while the function is still decreasing. Conversely,
+a stationary point can occur without any change in curvature.
 
-* **Convex regime** — $F''(\lambda) \geq 0$ on an interval iff the
-  *prior* dispersion of $J$ exceeds the *posterior* dispersion of
-  $J - \gamma K_c$ throughout that interval.  This holds, e.g.,
-  whenever the posterior concentrates much faster than the prior in
-  the natural-parameter direction (large $\gamma$, sharply peaked
-  $G_k$).
-* **Concave / saddle regime** — $F''(\lambda) \leq 0$ when the
-  posterior dispersion dominates.  This is the regime in which
-  raising $\lambda$ pays for itself first-order: every example in
-  [[SECREF:examples]] starts here at $\lambda = 0$ ([[THMREF:prop_10_1]]).
-* **Inflection / mixed regime** — $F''$ may change sign exactly once
-  along $[0, \infty)$, locating an *inflection coupling*
-  $\lambda_{\mathrm{infl}}$ that separates the two regimes.  Below
-  $\lambda_{\mathrm{infl}}$ the agent benefits from *more* coupling;
-  above, marginal returns reverse — the location of the optimal
-  $\lambda^\star$ ([[SECREF:decomposition.optimal]]).
+## When convexity suffices
 
-## Sufficient condition for global convexity on $[0, \infty)$
-
-If for every $\lambda \geq 0$ the prior dispersion of the habit
-coupling dominates the posterior dispersion of the combined
-statistic,
+If for every $\lambda\geq 0$,
 
 [[EQ:variance_convexity_condition]]
 
-then $F[q_\lambda]$ is convex on $[0, \infty)$ and $\lambda^\star$ is
-unique.  This is the crisp form of [[THMREF:thm_4_3]] in the language
-of dispersion comparison; the original "log-concavity of $J - \gamma K_c$"
-sufficient condition implies this dispersion inequality on the natural
-domain via Brascamp–Lieb (we omit the standard argument).
+then $F$ is convex by [[THMREF:thm_4_3]]. For a nonnegative initial
+slope, zero is a minimizer. For a negative initial slope, apply
+[[THMREF:thm_4_2]]. A positive derivative at any finite upper endpoint
+then provides a bracket for a unique interior minimum. A weak variance
+comparison alone also permits a constant objective, for which every
+coupling is optimal.
 
-## K = 2 Symmetric Ising specialization
+## Equal support maxima and the limiting value
 
-In the symmetric K = 2 Ising example with uniform $E_{\mathrm{MF}}$,
-zero per-stream EFE, and bilinear $J = J_0(2\pi^1 - 1)(2\pi^2 - 1)$:
+Let $a=\max J$ and $b=\max(J-\gamma K_c)$ on the support of
+$E_{\mathrm{MF}}$. If $a<b$, the difference of log partitions tends
+to $-\infty$. If $a=b$, it has a finite limit $L=\log(A/B)$.
+Here $A$ is the summed prior mass on the maximizers of $J$, and $B$
+is the sum of $E_{\mathrm{MF}}\exp(-\gamma G_{\mathrm{MF}})$ on
+the maximizers of $J-\gamma K_c$.
+
+Even without convexity, a finite global minimum exists in the equal
+maxima case exactly when some finite coupling has $F(\lambda)\leq L$.
+Indeed a value below $L$ restricts the search to a compact interval
+by convergence. If equality occurs and no value is smaller, that
+point already minimizes the function. If every finite value exceeds
+$L$, the infimum is approached only in the limit.
+
+## A strictly convex example with no finite optimum
+
+Give two binary streams independent uniform priors. Set $J=1/2$ on
+agreement and $J=-1/2$ on disagreement, with $K_c=0$ and $\gamma=1$.
+Each policy yields its own outcome deterministically, with normalized
+preferences $(2/3,1/3)$ in each stream. Thus the exponential of the
+negative per-stream cost is exactly the preference mass. The aligned
+pairs receive total product weight $5/9$ and the other pairs $4/9$.
+
+Write $t=\exp(\lambda)$. Summing the two groups gives
+$Z_E=(1+t)/(2\sqrt{t})$ and $Z=(5t+4)/(36\sqrt{t})$.
+Hence $F=\log(18(1+t)/(5t+4))$. With $D=(1+t)(5t+4)$ the derivative
+is $-t/D$ and the curvature is $t(5t^2-4)/D^2$.
+For $t\geq 1$ the slope is strictly negative and the curvature strictly
+positive. The initial derivative is $-1/18$. Every finite value is
+strictly above $\log(18/5)$, as $5(1+t)>5t+4$. This example satisfies
+the initial improvement criterion and never reaches a stationary point.
+
+## Flat variational energy and a decreasing reward score
+
+With uniform priors, zero per-stream costs and $K_c=0$, the symmetric
+bilinear statistic $J=J_0(2\pi^1-1)(2\pi^2-1)$ instead gives
 
 [[EQ:symmetric_log_partitions]]
 
-(both partition functions agree because $\gamma K_c \equiv 0$ here),
-so $F[q_\lambda] \equiv 0$ — the toy is *flat* in $\lambda$ when no
-preference coupling is present.  Adding a utility-driven $G$ shifts
-$\log Z(\lambda)$ but leaves $\log Z_E$ invariant; the resulting
-$F[q_\lambda] = \log\cosh(\lambda J_0) - \log Z(\lambda)$ is convex
-in $\lambda$ on $[0, \infty)$ for any utility level (verified
-numerically across $u \in \{0, 0.5, 1, 2\}$ in
-[`output/figures/free_energy_curve.png`](../../output/figures/free_energy_curve.png)).
-
-## Numerical verification
-
-The K = 2 Ising free-energy curve at four utility values is plotted
-in [`output/figures/free_energy_curve.png`](../../output/figures/free_energy_curve.png).
-The curve is monotonically decreasing in $|\lambda|$ for any
-$u \geq 0$, consistent with convexity (and with the closed-form
-expression in [[SECREF:app.bernoulli]]).
+The partitions agree, so $F=0$ throughout the ray. By contrast,
+[[FIGREF:free_energy_curve]] uses the reward score derived in
+[[SECREF:app.bernoulli]]. Even with zero utility its value is $-I$.
+The decline of that score cannot validate the curvature of the
+partition difference. The [finite regression](../../tests/test_attainment_boundary.py)
+checks the distinction against the numerical implementation.

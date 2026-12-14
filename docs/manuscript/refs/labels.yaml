@@ -43,20 +43,17 @@ figures:
   free_energy_curve:
     path: output/figures/free_energy_curve.png
     caption: |
-      **Coupling pays off only when the utility surplus is large
-      enough to overcome the multi-information cost.**  The free-energy
-      curve $F[q_\lambda]$ collapses to a flat zero at zero utility
-      (no preference signal $\Rightarrow$ no incentive to leave the
-      mean-field manifold) and becomes monotonically decreasing as
-      the surplus $\Delta_{\mathrm{util}}$ grows.  Four utility
-      levels $\Delta_{\mathrm{util}} \in \{0, 0.5, 1, 2\}$ shown.
-      All four curves are convex in $\lambda$ on $[0, \infty)$ — the
-      numerical witness of [[THMREF:thm_4_3]] (convexity of $F$ in
-      $\lambda$).  Computed via
-      `lean.bernoulli_toy.ising_free_energy_curve` on the
+      **The score decreases even at zero utility.** In
+      [[EQREF:bernoulli_energy_curve]] both alignment and mutual
+      information lower the score. At $u=0$ it equals $-I(\lambda)$.
+      For $u \in \{0,0.5,1,2\}$ every curve is concave near zero and
+      reaches its lowest sampled value at the largest coupling.
+      Variational free energy charges a positive information cost in
+      the separate comparison in [[SECREF:app.bernoulli]].
+      Computed by `lean.bernoulli_toy.ising_free_energy_curve` on the
       [[VAR:param_sweep_grid_points]]-point sweep
       `PARAMETER_SWEEP_LAMBDAS`.
-    short: "K=2 Ising free-energy curve"
+    short: "Ising score with an information reward"
     sections: ["§6.1", "Appendix B", "§13"]
     source: scripts/generate_figures.py::figure_free_energy_curve
     uncertainty: deterministic_grid
@@ -91,16 +88,12 @@ figures:
   phase_diagram:
     path: output/figures/phase_diagram.png
     caption: |
-      **Three coupling phases — disordered (mean-field), mixed
-      (skilled), and frozen (archetypal) — are separated by two
-      illustrative thresholds $\lambda_c^{(1)}, \lambda_c^{(2)}$.**
-      The disordered band ($\lambda < \lambda_c^{(1)}$) is the
-      mean-field regime: streams sample independently.  The mixed
-      band ($\lambda_c^{(1)} \le \lambda \le \lambda_c^{(2)}$) is the
-      skilled regime: joint structure exists but the agent retains
-      flexibility.  The frozen band ($\lambda > \lambda_c^{(2)}$) is
-      the archetypal regime: the joint collapses onto a small number
-      of dominant modes.  Phases assigned by
+      **The bands mark chosen coupling intervals.** Below
+      $\lambda_c^{(1)}$ the classifier reports disordered, between
+      the thresholds including both endpoints it reports mixed,
+      and above $\lambda_c^{(2)}$ it reports frozen. In the symmetric
+      toy exact independence occurs only at zero coupling.
+      The thresholds are illustrative inputs to
       `lean.bernoulli_toy.coupling_phase_at` on a
       [[VAR:phase_diagram_grid_points]]-point sweep
       (`simulation.hyperparameters.PHASE_DIAGRAM_LAMBDAS`); thresholds
@@ -117,15 +110,13 @@ figures:
       $\Delta_{\mathrm{align}}$ in the K=2 Bernoulli toy is
       $\lambda^\star(\Delta_{\mathrm{align}})
       = 2\,\operatorname{arctanh}(\Delta_{\mathrm{align}}/\Delta_{\max})$.**
-      This is the *alignment-inversion* formula — the inverse of the
-      alignment–coupling correspondence $\alpha(\lambda) = \tanh(\lambda/2)$
-      — *not* a VFE optimum.  The actual VFE-optimal coupling under a
-      utility scalar $u$ in the same toy is $\lambda^\star = 2u$ at small
-      $u$ and only coincides with $2\,\operatorname{arctanh}(u)$ in that
-      limit (see [[SECREF:app.bernoulli]]).  Numerical witnesses for the
-      existence ([[THMREF:thm_4_2]]) and uniqueness via convexity
-      ([[THMREF:thm_4_3]]) of the *VFE-optimal* $\lambda^\star$ are
-      separate from this alignment-inversion curve.  Closed form from
+      This curve inverts $\alpha(\lambda)=\tanh(\lambda/2)$ at
+      $\Delta_{\max}=1$. For the separate variational objective with
+      signed alignment utility $u \geq 0$ and a positive information
+      cost, the minimizer is exactly $2u$ ([[SECREF:app.bernoulli]]).
+      Questions of attainment and convexity for a general objective
+      require the hypotheses of [[THMREF:thm_4_2]] and
+      [[THMREF:thm_4_3]]. The plotted values come from
       `lean.bernoulli_toy.optimal_lambda` evaluated on the
       [[VAR:optimal_lambda_grid_points]]-point sweep
       $\Delta_{\mathrm{align}}/\Delta_{\max} \in
@@ -161,13 +152,12 @@ figures:
   phase_landscape:
     path: output/figures/phase_landscape.png
     caption: |
-      **The free-energy landscape over (coupling, utility) shows
-      $\lambda^\star$ tracking utility surplus.**  At low utility the
-      landscape is nearly flat in $\lambda$ (no incentive to couple);
-      at high utility a clear minimum-locus emerges and shifts
-      monotonically to the right.  The color minimum at each utility
-      row is the optimal coupling $\lambda^\star$ of [[THMREF:thm_4_2]].
-      Sampled on a
+      **The minimum stays at the right edge of every utility row.**
+      In [[EQREF:bernoulli_energy_curve]], the negative information
+      term lowers the score even when $u=0$. Increasing $u$ further
+      lowers the score at every positive coupling. The right edge is
+      a sampling limit. The separate variational optimum is derived
+      in [[SECREF:app.bernoulli]]. The plot uses a
       $[[VAR:phase_landscape_lambda_points]] \times
       [[VAR:phase_landscape_utility_points]]$ grid over
       $\lambda \in [[[VAR:phase_landscape_lambda_min:g]],
@@ -178,7 +168,7 @@ figures:
       (`simulation.hyperparameters.PHASE_LANDSCAPE_LAMBDAS`,
       `PHASE_LANDSCAPE_UTILITIES`) using
       `lean.bernoulli_toy.ising_free_energy_curve`.
-    short: "F(λ, utility) phase landscape"
+    short: "Ising score over coupling and utility"
     sections: ["§13"]
     source: scripts/generate_figures.py::figure_phase_landscape
     uncertainty: deterministic_grid
@@ -186,13 +176,11 @@ figures:
   schmidt_entropy_surface:
     path: output/figures/schmidt_entropy_surface.png
     caption: |
-      **Entanglement entropy $S_E$ is zero on the mean-field manifold
-      ($\lambda = 0$), grows with $\lambda$, then saturates as the
-      posterior collapses onto a single archetypal mode.**  The
-      saturation ceiling is utility-dependent: higher utility shifts
-      mass toward fewer archetypes, lowering peak $S_E$.  The dark
-      band at the left edge is the visual marker of the mean-field
-      submanifold.  Computed on a
+      **The product distribution at zero coupling has zero Schmidt
+      entropy.** Here utility shifts the cost of the second choice
+      in each stream. At zero utility, strong coupling favors both
+      diagonal outcomes equally. Positive utility breaks this symmetry
+      and gives the first diagonal outcome more weight. Computed on a
       $[[VAR:phase_landscape_lambda_points]] \times
       [[VAR:phase_landscape_utility_points]]$ grid via
       `lean.coupling.entangled_posterior` and
@@ -992,7 +980,7 @@ figures:
   lambda_star_locus:
     path: output/figures/lambda_star_locus.png
     caption: |
-      Optimal coupling $\lambda^\star$ across
+      Coupling for a prescribed alignment across
       $(\mathrm{utility}, \gamma)$ for the K=2 Ising toy on a
       $[[VAR:lambda_star_utility_points]] \times
       [[VAR:lambda_star_gamma_points]]$ linspace grid over
@@ -1002,11 +990,12 @@ figures:
       [[VAR:lambda_star_gamma_max:g]]]$
       (`simulation.hyperparameters.LAMBDA_STAR_UTILITIES`,
       `LAMBDA_STAR_GAMMAS`).  Each cell calls
-      `lean.bernoulli_toy.optimal_lambda(np.tanh(γ·u))` so the
-      effective surplus is modulated by the precision $\gamma$.
-      $\lambda^\star$ grows sigmoidally in utility surplus and is
-      amplified by larger EFE precision $\gamma$, locating the
-      comparative-statics surface of [[SECREF:comparative]].
+      `lean.bernoulli_toy.optimal_lambda(np.tanh(γ·u))`.
+      Applying the inverse alignment map to $\tanh(\gamma u)$
+      gives exactly $2\gamma u$ in real arithmetic. The plotted
+      coupling is linear in either argument with the other fixed.
+      This construction prescribes the target alignment
+      ([[SECREF:comparative]]).
     short: "λ⋆(utility, γ) locus"
     sections: ["§11"]
     source: scripts/generate_figures.py::figure_lambda_star_locus
@@ -1034,7 +1023,7 @@ sections:
   decomposition.statement: {number: "5.1", title: "Statement",                                  parent: decomposition}
   decomposition.proof:     {number: "5.2", title: "Proof sketch",                               parent: decomposition}
   decomposition.reading:   {number: "5.3", title: "What the decomposition says",                parent: decomposition}
-  decomposition.optimal:   {number: "5.4", title: "Optimal coupling: existence of λ*",          parent: decomposition}
+  decomposition.optimal:   {number: "5.4", title: "When does free energy attain a finite coupling minimum?",          parent: decomposition}
   examples:             {number: "6",  title: "Examples and Worked Cases: K=2 Bernoulli Closed Form, Motor + Attention, and Multi-Timescale Coupling", file: "2E_examples.md"}
   examples.bernoulli:        {number: "6.1", title: "K=2 Bernoulli toy: full closed form", parent: examples}
   examples.motor_attention:  {number: "6.2", title: "Motor + attention with realistic EFE", parent: examples}
@@ -1122,8 +1111,8 @@ theorems:
   cor_4_2:    {kind: "Corollary",   number: "5.2",  name: "Coupling-pays-for-itself",          section: decomposition.reading,   lean_module: Decomposition,  lean_name: couplingVerdict_correct,                          status: proved, faithfulness: substantive}
   cor_4_3:    {kind: "Corollary",   number: "5.3",  name: "Mean-field at λ = 0",                section: decomposition.reading,   lean_module: Decomposition,  lean_name: couplingLogWeight_pointwise_at_zero,              status: proved, faithfulness: substantive}
   cor_4_4:    {kind: "Corollary",   number: "5.4",  name: "Strict gain when q is non-mean-field", section: decomposition.reading, lean_module: Decomposition,  lean_name: totalCorrelation_def_unfold,                      status: boundary, faithfulness: typed-witness}
-  thm_4_2:    {kind: "Theorem",     number: "5.5",  name: "Existence of optimal coupling",     section: decomposition.optimal,   lean_module: Decomposition,  lean_name: freeEnergy_closedForm_witness,                    status: boundary, faithfulness: typed-witness}
-  thm_4_3:    {kind: "Theorem",     number: "5.6",  name: "Convexity of F in λ",                section: decomposition.optimal,   lean_module: Convexity,      lean_name: freeEnergy_convex_in_lam_witness,                 status: witness, faithfulness: typed-witness}
+  thm_4_2:    {kind: "Theorem",     number: "5.5",  name: "Finite attainment of the coupling minimum",     section: decomposition.optimal,   lean_module: Decomposition,  lean_name: freeEnergy_closedForm_witness,                    status: boundary, faithfulness: typed-witness}
+  thm_4_3:    {kind: "Theorem",     number: "5.6",  name: "Conditional convexity in the coupling",                section: decomposition.optimal,   lean_module: Convexity,      lean_name: freeEnergy_convex_in_lam_witness,                 status: witness, faithfulness: typed-witness}
   prop_6_1:   {kind: "Proposition", number: "7.1",  name: "MF submanifold is e-flat",          section: geometry.dual_coords,    lean_module: Geometry,       lean_name: mfImage_isMeanField,                              status: proved, faithfulness: statement-restricted}
   prop_6_2:   {kind: "Proposition", number: "7.2",  name: "m-projection / marginalization",    section: geometry.dual_coords,    lean_module: Geometry,       lean_name: mProjection_kl_eq_self_when_meanfield,            status: proved, faithfulness: statement-restricted}
   prop_6_3:   {kind: "Proposition", number: "7.3",  name: "Total correlation as Bregman divergence", section: geometry.dual_coords, lean_module: FreeEnergy,  lean_name: totalCorrelation_eq_kl_to_mprojection,            status: witness, faithfulness: typed-witness}

@@ -36,10 +36,10 @@ current MathlibProofs theorems prove the headline real-valued
 decomposition and validate the separate-package route for future
 row-specific witness payloads.
 
-The optional scaffold can be checked with:
+From the repository root, check the complete real-valued package with
 
 ```bash
-uv run python scripts/build_mathlib_proofs.py
+uv run --locked --group sim python scripts/build_mathlib_proofs.py
 ```
 
 That command is separate from `scripts/build_lean.py`; it must not become a
@@ -83,12 +83,32 @@ The built slice is intentionally scoped:
 | `MathlibProofs.klReal_self_eq_zero` | real division/log simplification | KL self-distance is zero under strict positivity | no boundary theorem row is promoted |
 | `MathlibProofs.klReal_minimises_of_pythagorean` | `klReal_nonneg` plus a supplied Pythagorean identity | m-projection minimality follows from the Pythagorean decomposition and KL non-negativity | the Pythagorean identity itself remains a supplied hypothesis |
 
+## Finite attainment
+
+Let $F(x)$ be the log of a positive finite exponential sum with scores $f$
+minus the log of another with scores $g$. Weights must be strictly positive
+on each nonempty support. In the policy model take $f=J$ and
+$g=J-\gamma K_c$ on their respective supports. Write $d=\max f-\max g$.
+
+| Module | What the proof supplies |
+| --- | --- |
+| [SupportMaxima](MathlibProofs/SupportMaxima.lean) | The derivative tends to $d$, including when scores tie. |
+| [TailCriterion](MathlibProofs/TailCriterion.lean) | Initial descent and $d>0$ imply a positive global minimizer, even without convexity. Analyticity prevents a convex descending function from flattening on an interval. |
+| [Stationarity](MathlibProofs/Stationarity.lean) | For a continuous nondecreasing derivative with initial descent and no interval of zeros, a positive limiting slope is necessary and sufficient for a unique positive minimum. |
+| [TopMass](MathlibProofs/TopMass.lean) | When $d=0$ the limit is the log ratio of the total weights of all maximizers on each side. |
+| [FiniteCriterion](MathlibProofs/FiniteCriterion.lean) | Assembles the results for finite positive sums and proves analyticity. Convexity on the nonnegative ray and initial descent imply uniqueness and attainment exactly when $d>0$. For equal maxima, attainment is equivalent to some finite value at or below the limit, even without convexity. |
+| [PolicyOptimumAudit](MathlibProofs/PolicyOptimumAudit.lean) | A strictly convex binary example starts with slope $-1/18$ and approaches $\log(18/5)$ from above. No finite minimizer exists. |
+
+The gate checks nine imported results alongside the original nine declarations.
+The package proves statements over real numbers. Instantiating each policy
+model still requires establishing its supports, weights, initial slope and
+any convexity hypothesis. These proofs do not verify floating-point arithmetic.
+
 ## Next Integration Slice
 
-The next coherent slice is real log-partition and convexity:
-`thm_4_2`, `thm_4_3`, `prop_10_1`, `thm_8_1`, and `cor_8_2`. Matrix
-rank rows and recursive/limit rows should follow once those foundations
-exist.
+Connect these finite log-partition results to the policy-specific boundary
+witnesses. Keep each row at its recorded status until its hypotheses and
+translation to the boundary representation have been checked.
 
 The generated readiness table in
 [`../../docs/reference/_theorem_map.md`](../../docs/reference/_theorem_map.md#mathlib4-discharge-readiness)

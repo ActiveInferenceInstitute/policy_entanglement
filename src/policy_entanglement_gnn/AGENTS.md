@@ -11,7 +11,7 @@ Parent: [`../AGENTS.md`](../AGENTS.md) · API: [`../../docs/reference/python_api
 
 - DOI: https://doi.org/10.5281/zenodo.20418904
 - Source: https://github.com/ActiveInferenceInstitute/policy_entanglement
-- Claim ledger: [`../../docs/_audit/pymdp_lean_manuscript_matrix_2026-05-21.csv`](../../docs/_audit/pymdp_lean_manuscript_matrix_2026-05-21.csv)
+- Claim ledger: [`../../docs/reference/pymdp_lean_manuscript_matrix.csv`](../../docs/reference/pymdp_lean_manuscript_matrix.csv)
 
 ## Module map
 

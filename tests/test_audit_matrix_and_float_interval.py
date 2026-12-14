@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -112,6 +113,21 @@ def test_render_and_write_audit_matrix_csv(tmp_path: Path) -> None:
     assert csv_text.startswith("claim_area,")
     out = write_audit_matrix(project, tmp_path / "matrix.csv")
     assert out.read_text(encoding="utf-8") == csv_text
+
+
+def test_default_matrix_writer_preserves_dated_audits(tmp_path: Path) -> None:
+    project = Path(__file__).resolve().parent.parent
+    refs = Path("docs/manuscript/refs")
+    (tmp_path / refs).mkdir(parents=True)
+    for name in ("labels.yaml", "audit_tracks.yaml"):
+        shutil.copyfile(project / refs / name, tmp_path / refs / name)
+    archive = tmp_path / "docs" / "_audit" / "pymdp_lean_manuscript_matrix_2026-05-21.csv"
+    archive.parent.mkdir()
+    archive.write_bytes(b"preserved snapshot\n")
+    output = write_audit_matrix(tmp_path)
+    assert archive.read_bytes() == b"preserved snapshot\n"
+    assert output == tmp_path / "docs" / "reference" / "pymdp_lean_manuscript_matrix.csv"
+    assert output.read_bytes() == render_audit_matrix_csv(project).encode()
 
 
 def test_generate_audit_matrix_script_check() -> None:
