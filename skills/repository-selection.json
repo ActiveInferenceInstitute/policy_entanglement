@@ -1,14 +1,16 @@
 {
-  "host_baseline": "d8aad14dc50ef353dde94b7ce0b3cb14af137719",
+  "host_baseline": "96904131b5360daffc724cdb8d657bf3403ccb80",
   "host_repository": "ActiveInferenceInstitute/policy_entanglement",
   "schema": "aii-host-skill-bundle/v1",
   "selected_ids": [
+    "aii-audit-policy-ensemble",
     "aii-compare-inference",
     "aii-trace-research-claim",
     "aii-validate-gnn"
   ],
   "selection": {
     "direct_skills": [
+      "aii-audit-policy-ensemble",
       "aii-compare-inference",
       "aii-trace-research-claim"
     ],
@@ -18,6 +20,17 @@
     "repository": "ActiveInferenceInstitute/policy_entanglement",
     "revision": "8a1147edb9c6481dc4e02cbc54bb0a46ada9b1ee",
     "routes": [
+      {
+        "qualification": "reference",
+        "revision": "8a1147edb9c6481dc4e02cbc54bb0a46ada9b1ee",
+        "route_id": "audit-policy-ensemble-worked-procedure",
+        "run_ids": [],
+        "runtime": "local",
+        "skills": [
+          "aii-audit-policy-ensemble"
+        ],
+        "url": "https://github.com/ActiveInferenceInstitute/policy_entanglement/blob/8a1147edb9c6481dc4e02cbc54bb0a46ada9b1ee/docs/CONCEPTS.md"
+      },
       {
         "qualification": "reference",
         "revision": "8a1147edb9c6481dc4e02cbc54bb0a46ada9b1ee",
@@ -34,7 +47,7 @@
     "url": "https://github.com/ActiveInferenceInstitute/policy_entanglement/blob/8a1147edb9c6481dc4e02cbc54bb0a46ada9b1ee/docs/CONCEPTS.md"
   },
   "skills_source": {
-    "commit": "5e8317002b02f17a1f5b97f458027e85953b4a7d",
+    "commit": "472c77a40b751349e09583bae328e5879249ee55",
     "repository": "ActiveInferenceInstitute/aii-active-inference-skills"
   }
 }
