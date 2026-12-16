@@ -7,6 +7,9 @@ The total-correlation identity ``I(q) = Σ_k H(q^k) - H(q)`` is the
 multi-information cost in the decomposition theorem (Theorem 5.1);
 ``total_correlation_via_kl`` exposes the equivalent
 ``D_KL(q ‖ ∏_k q^k)`` form (proved equivalent in Proposition 7.3).
+The product in this KL divergence uses the marginals of ``q``, not
+those of a fixed reference.  Along an exponential tilt the expected
+score can increase while total correlation decreases.
 
 Example::
 
