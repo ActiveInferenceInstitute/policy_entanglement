@@ -5,8 +5,16 @@ takes a per-stream mean-field prior, per-stream EFE, two coupling
 potentials (habit ``J`` and preference ``K_c``), the EFE precision
 ``gamma``, and the coupling strength ``lam``, and returns the joint
 policy posterior.  At ``lam = 0`` the result is the outer product of
-the marginals (mean-field manifold); for large ``lam`` it concentrates
-on the maximizers of ``J - gamma * K_c`` (archetypal joints).
+its marginals (mean-field manifold); for large ``lam`` it concentrates
+on the supported maximizers of ``J - gamma * K_c`` (archetypal joints).
+
+With the reference, potentials, and precision held fixed, varying
+``lam`` exponentially tilts the zero-coupling posterior by the fixed
+score ``S = J - gamma * K_c``.  The derivative of the expected score
+with respect to ``lam`` is its variance under the tilted posterior.
+The expected score is therefore nondecreasing (strictly increasing
+if the score varies on the reference support).  This does not imply
+that total correlation is monotone.
 
 Example::
 

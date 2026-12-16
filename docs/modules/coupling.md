@@ -76,6 +76,41 @@ The mean-field reduction at `λ = 0`.  Combined with
 this certifies that `λ = 0` recovers the bare mean-field log-weight
 `logE π − γ · G π`.
 
+## Expected score can rise while dependence falls
+
+With the reference, potentials, and precision fixed, the normalized
+posterior is an exponential tilt of $q_0$ by $S = J - \gamma K_c$.
+Differentiating the normalized finite sum gives
+$\frac{d}{d\lambda}\mathbb{E}_{q_\lambda}[S]
+= \operatorname{Var}_{q_\lambda}(S)$. This makes the expected score
+nondecreasing, and strictly increasing if $S$ varies on the reference
+support. This analytic result concerns the expected tilt score, not
+total correlation, and is separate from the Lean log-weight identities above.
+
+For a separate two-stream example, start with a uniform product
+reference and let $S$ be 1 at $(0,0)$ and 0 elsewhere (zero per-stream
+EFE and preference coupling). Writing $w=e^\lambda$, the joint has
+weights $(w,1,1,1)$ in row-major order, divided by $w+3$:
+
+| $\lambda$ | Mass at $(0,0)$ (also the expected score) | Mass at each other cell |
+|---|---|---|
+| $0$ | $1/4$ | $1/4$ |
+| $\log 3$ | $1/2$ | $1/6$ |
+| $\log 999$ | $999/1002$ | $1/1002$ |
+
+Each tilted marginal is $((w+1)/(w+3),\,2/(w+3))$. Total correlation
+uses the product of these tilted marginals, not the original uniform
+reference. Substituting the masses into the KL divergence gives
+$0=I(q_0)<I(q_{\log 999})<I(q_{\log 3})$, even though the expected score
+increases at both steps. In the limit the joint concentrates on a
+single cell, which factorizes. The
+[symmetric Ising control](bernoulli_toy.md) instead leaves both
+marginals uniform, and its mutual information increases with
+nonnegative coupling strength.
+
+The [two-stream tests](../../tests/test_bernoulli_toy.py) check the
+rational cell masses and the two trends independently.
+
 ## Where to look
 
 * Lean: [`Coupling.lean`](../../lean/ActinfPolicyEntanglement/Coupling.lean) (87 lines).
