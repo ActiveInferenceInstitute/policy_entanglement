@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "repository": "ActiveInferenceInstitute/policy_entanglement",
+  "tag": "v2026.12.16",
+  "mode": "snapshot",
+  "anchors": [
+    "README.md",
+    "pyproject.toml",
+    "uv.lock",
+    "CITATION.cff",
+    "scripts/gate.py"
+  ],
+  "rationale": "The cited 1.0 manuscript edition and the Python and Lean implementation identities are independently versioned."
+}
