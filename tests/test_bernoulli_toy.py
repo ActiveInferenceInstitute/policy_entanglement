@@ -1,6 +1,8 @@
-"""Tests for src/lean/bernoulli_toy.py — closed-form K=2 Ising worked example."""
+"""Two-stream examples: symmetric Ising and an asymmetric first-cell tilt."""
 
 from __future__ import annotations
+
+from math import log
 
 import numpy as np
 import pytest
@@ -17,7 +19,56 @@ from lean.bernoulli_toy import (
     optimal_lambda,
     symmetric_mean_field_prior,
 )
+from lean.coupling import ArrayF, entangled_posterior, expected_value
+from lean.free_energy import total_correlation, total_correlation_via_kl
 from simulation import hyperparameters as H
+
+
+@pytest.fixture
+def first_cell_tilts() -> tuple[ArrayF, list[ArrayF]]:
+    uniform = np.full(2, 0.5)
+    zero_cost = np.zeros(2)
+    score = np.array([[1.0, 0.0], [0.0, 0.0]])
+    zero_preference = np.zeros_like(score)
+    joints = [
+        entangled_posterior((uniform, uniform), (zero_cost, zero_cost), score, zero_preference, gamma=1.0, lam=lam)
+        for lam in (0.0, log(3), log(999))
+    ]
+    return score, joints
+
+
+def test_first_cell_tilt_matches_rational_cell_masses(first_cell_tilts):
+    _, joints = first_cell_tilts
+    # The unnormalized weights are respectively (1, 1, 1, 1), (3, 1, 1, 1), and (999, 1, 1, 1).
+    exact_joints = (
+        np.full((2, 2), 1 / 4),
+        np.array([[3, 1], [1, 1]]) / 6,
+        np.array([[999, 1], [1, 1]]) / 1002,
+    )
+    for q, exact in zip(joints, exact_joints, strict=True):
+        np.testing.assert_allclose(q, exact, rtol=0, atol=1e-12)
+
+
+def test_first_cell_tilt_increases_expected_score(first_cell_tilts):
+    score, joints = first_cell_tilts
+    expectations = [expected_value(q, score) for q in joints]
+    assert expectations == pytest.approx([1 / 4, 1 / 2, 999 / 1002], abs=1e-12)
+    assert expectations[0] < expectations[1] < expectations[2]
+
+
+def test_first_cell_tilt_total_correlation_rises_then_falls(first_cell_tilts):
+    _, joints = first_cell_tilts
+    actual = [total_correlation(q) for q in joints]
+    # For weight w and normalizer z, each tilted marginal is ((w + 1) / z, 2 / z).
+    # The three distinct joint-to-product ratios give this independent scalar KL.
+    exact = []
+    for w in (1, 3, 999):
+        z = w + 3
+        exact.append((w * log(w * z / (w + 1) ** 2) + 2 * log(z / (2 * (w + 1))) + log(z / 4)) / z)
+    assert actual == pytest.approx(exact, abs=1e-9)
+    assert [total_correlation_via_kl(q) for q in joints] == pytest.approx(exact, abs=1e-9)
+    at_zero, at_middle, at_high = actual
+    assert at_zero < at_high < at_middle
 
 
 @pytest.mark.parametrize("lam", [0.0, np.log(2.0), 2.0])
