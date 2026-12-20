@@ -61,8 +61,10 @@ if [ "$1" = "env" ] && [ "$2" = "lean" ]; then
 """
         + "\n".join(
             f"  echo \"'MathlibProofs.{name}' depends on axioms: [propext, Classical.choice, Quot.sound]\""
-            for name in (*mpg.KEYSTONE_THEOREMS, *mpg.ATTAINMENT_THEOREMS)
+            for name in (*mpg.KEYSTONE_THEOREMS, *mpg.ATTAINMENT_THEOREMS, *mpg.ANALYTIC_THEOREMS)
         )
+        + "\n"
+        + "\n".join(f"  echo \"'{name}' does not depend on any axioms\"" for name in mpg._sweep_certificate()[1])
         + """
   exit 0
 fi

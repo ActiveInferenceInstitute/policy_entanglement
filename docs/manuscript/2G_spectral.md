@@ -2,32 +2,46 @@
 
 ## Bipartite Schmidt decomposition
 
-For $K = 2$, view $q_\lambda$ as a matrix $M \in \mathbb{R}^{|\Pi^1| \times |\Pi^2|}$ with $M_{ij} = q_\lambda(\pi^1 = i, \pi^2 = j)$. Singular value decomposition:
+For $K = 2$, view $q_\lambda$ as a matrix $M \in \mathbb{R}^{|\Pi^1| \times |\Pi^2|}$ with $M_{ij} = q_\lambda(\pi^1 = i, \pi^2 = j)$. Its singular value decomposition is
 
 [[EQ:bipartite_singular_expansion]]
 
-where $s_\alpha \geq 0$, $u_\alpha, v_\alpha$ orthonormal. Define:
+where $s_\alpha \geq 0$ and the left and right singular vectors form
+orthonormal families. We use two summaries of this spectrum.
 
-- **Schmidt rank** $r(q_\lambda) = \#\{s_\alpha > 0\}$.
-- **Policy entanglement entropy** $S_E(q_\lambda) = -\sum_\alpha p_\alpha \log p_\alpha$ where $p_\alpha = s_\alpha^2 / \sum_\beta s_\beta^2$.
+- **Schmidt rank** $r(q_\lambda) = \#\{\alpha : s_\alpha > 0\}$ counts multiplicities.
+- **Policy entanglement entropy** $S_E(q_\lambda) = -\sum_{\alpha:p_\alpha>0} p_\alpha \log p_\alpha$ where $p_\alpha = s_\alpha^2 / \sum_\beta s_\beta^2$.
 
 **[[THMREF:prop_7_1]].** $r(q_\lambda) = 1 \iff q_\lambda \in \mathcal{M}_{\mathrm{MF}}$ (the joint distribution is a product). Equivalently, $S_E = 0 \iff$ mean-field.
 
-The Lean companion is a live boundary statement for the rank-one /
-mean-field interface:
+A rank-one table has the form $M_{ij}=u_i v_j$. Its mass is
+$(\sum_i u_i)(\sum_j v_j)=1$, so multiplying the row and column
+marginals recovers $M_{ij}$. Conversely a product law is a nonzero
+outer product. Its spectrum has just one positive singular value,
+precisely the condition for the spectral entropy to vanish.
+
+[MathlibProofs.Spectral](../../lean/MathlibProofs/MathlibProofs/Spectral.lean)
+proves both equivalences for unit-mass tables, including zero cells,
+in `rank_one_iff_product_marginals` and
+`schmidtEntropy_eq_zero_iff_product_marginals`.
+The [Float declaration](../../lean/ActinfPolicyEntanglement/Spectral.lean)
+below extracts a factorization from the mean-field predicate.
 
 [[LEAN:prop_7_1]]
 
 **[[THMREF:prop_7_2]].** The exact Schmidt rank is lower semicontinuous
-in the coupling. At any finite $\lambda_0$, let $r$ be the rank of the
-posterior matrix. Some minor of order $r$ has nonzero determinant.
-Every entry is a continuous function of $\lambda$, so that determinant
-stays nonzero in a neighborhood of $\lambda_0$. Hence the rank nearby
-is at least $r$. The same argument applies to each tensor unfolding.
+in the coupling. At any finite $\lambda_0$, choose $r$ independent
+columns spanning the posterior matrix's column space. Each entry
+varies continuously with $\lambda$, so the columns remain independent
+near $\lambda_0$ and the rank there is at least $r$. This argument
+applies to every tensor unfolding.
 
-The Lean declaration takes a local rank floor on floating-point inputs
-as a hypothesis. The argument over the reals above still awaits a
-formal proof.
+`schmidtRank_lowerSemicontinuous` proves this for entrywise continuous
+real matrix families. For a normalized exponential tilt of a product
+law, `tiltedCutPosterior_rank` derives entrywise continuity to prove
+lower semicontinuity of rank and rank one at zero coupling. The separate
+[Float witness](../../lean/ActinfPolicyEntanglement/SpectralWitnesses.lean)
+requires a local rank bound and the zero-coupling rank as inputs.
 
 [[LEAN:prop_7_2]]
 
@@ -45,8 +59,9 @@ additive form.
 
 [[FIG:schmidt_rank]]
 
-The smooth analog, the *entanglement entropy* $S_E(q_\lambda)$, takes
-the boundary values $S_E(0) = [[VAR:ising_S_E_at_lam_0:.4f]]$,
+The *entanglement entropy* $S_E(q_\lambda)$ varies continuously
+even when the rank changes. In the Ising example it takes the values
+$S_E(0) = [[VAR:ising_S_E_at_lam_0:.4f]]$,
 $S_E(1) = [[VAR:ising_S_E_at_lam_1:.4f]]$,
 $S_E(3) = [[VAR:ising_S_E_at_lam_3:.4f]]$ and is shown across
 $(\lambda, \mathrm{utility})$ as a heatmap below.
@@ -64,7 +79,13 @@ policies and generally cannot be read as marginal distributions.
 At a repeated singular value the choice of basis within the corresponding
 subspace is arbitrary.
 
-This is structurally **analogous** to bipartite quantum entanglement entropy [@eisert-2010] and to the spectral theory of probabilistic graphical models [@han-2018]. In the quantum case the Schmidt coefficients $\{c_\alpha\}$ are amplitudes of a normalized state vector with $\sum_\alpha |c_\alpha|^2 = 1$; in the classical-probability case here the Schmidt coefficients are singular values $\{s_\alpha\}$ of the K=2 reshape of $q_\lambda$, *normalized by their sum-of-squares* to define the spectral distribution $p_\alpha = s_\alpha^2/\sum_\beta s_\beta^2$. The analogy is mapped in tensor-network tutorials and reviews [@eisert-2010; @orus-2014] and does not promote the policy joint to a quantum state — there is no superposition, no phase, no Hilbert space; the structural similarity is at the level of the SVD-derived entropy of a bipartite array.
+The spectral construction also appears in bipartite quantum
+entanglement [@eisert-2010] and in probabilistic graphical models
+[@han-2018]. In the quantum case the squared Schmidt coefficients of
+a normalized state already sum to one. Here the matrix entries are
+classical joint probabilities. We normalize the squared singular
+values by the squared Frobenius norm to obtain a spectral distribution
+[@eisert-2010; @orus-2014].
 
 [[FIG:archetype_dendrogram]]
 
@@ -78,21 +99,33 @@ For $K > 2$, $q_\lambda$ is a $K$-tensor of size $\prod_k |\Pi^k|$. Use:
 
 Tensor-train storage is $O(K \cdot |\Pi_{\max}| \cdot r^2)$ compared with $\prod_k |\Pi^k|$ for the full joint, with rich expressive power for sparse/sequential coupling structure [@orus-2014; @glasser-2019; @han-2018].
 
-**Definition (Multi-stream entanglement entropy).** For tensor-train representation with bond dimensions $\{r_k\}$, the *maximum bond entropy* across each cut $\{1,\ldots,k\} \mid \{k+1,\ldots,K\}$ is $S_k^{\max} = \log r_k$. The *actual* bond entropy is $S_k(q_\lambda) = -\sum_\alpha p_\alpha^{(k)}\,\log p_\alpha^{(k)}$ where $\{p_\alpha^{(k)} = s_\alpha^{(k),2}/\sum_\beta s_\beta^{(k),2}\}$ is the spectral distribution of the bipartite reshape of $q_\lambda$ across the $k$-th cut; by Jensen, $S_k(q_\lambda) \leq \log r_k$ with equality iff the bond singular values are uniform. The full *entanglement spectrum* is the tuple $(r_1, \ldots, r_{K-1})$ together with the per-cut singular-value distributions.
+**Definition (Multi-stream entanglement entropy).** Let $r_k$ be the
+exact rank of the unfolding across the cut
+$\{1,\ldots,k\}\mid\{k+1,\ldots,K\}$. The *bond entropy*
+$S_k(q_\lambda)$ is the entropy of that unfolding's normalized squared
+singular values. It is at most $\log r_k$, with equality exactly when
+all $r_k$ positive singular values are equal. A tensor train can use a
+larger bond dimension than this exact rank. The *entanglement spectrum*
+records the ranks and spectral distributions across all cuts.
 
 **[[THMREF:thm_7_3]] (Sparsity-rank tradeoff).** Write the effective
 score as a sum of local terms $J-\gamma K_c=\sum_e S_e$. Across a fixed
 cut, the posterior rank is at most the product of the unfolding ranks
 of the factors $\exp(\lambda S_e)$ crossing the cut, capped by the
-smaller dimension of the posterior unfolding. An empty product gives
-rank one.
+smaller dimension of the posterior unfolding. With no crossing factors
+the rank is one because the normalized posterior is nonzero.
 
 To see this, expand each crossing factor into a sum of rank-one terms.
 Multiplying factors entrywise multiplies the numbers of terms in the
 expansion. Each product of rank-one terms is still separable. Factors
 on one side, stream weights and the normalizer only rescale rows or
-columns. [[SECREF:app.tt_inference]] gives a uniform bound using just
-the factor scopes. The Lean witness consumes a supplied uniform bound.
+columns. The real-matrix theorem `sparsityRank_tradeoff` proves this
+bound for each cut. Restricting a policy to a factor's scope can
+repeat rows and columns without increasing rank. Thus
+`sparsityRank_scope_bound` gives a bound uniform in $\lambda$ using
+the smaller local dimension of each crossing factor
+([[SECREF:app.tt_inference]]). The Float witness below takes the
+uniform bound as an input.
 
 [[LEAN:thm_7_3]]
 

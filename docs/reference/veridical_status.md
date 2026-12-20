@@ -319,55 +319,21 @@ The Lean fragment contributes:
 * **Hygiene certificates** (`0 sorry / 0 axiom / 0 Mathlib`) that the
   build CI re-validates on every commit.
 
-**Theorem 5.1's analytic content is now machine-checked in ℝ
-(2026-05-18, verified on disk).** The prior status of this paragraph —
-"not currently machine-checked, ~8–10 weeks of Mathlib work" — is
-**superseded and was retained here only as the honest pre-discharge
-record**.  *(2026-05-19: superseded further — the FULL S01 boxed
-identity is now machine-checked in ℝ by
-`MathlibProofs.free_energy_decomposition_full`, foundational-only,
-enforced by `scripts/build_mathlib_proofs.py`; its first delivery was a
-`sorryAx` fake caught by the axiom-gate + coherence audit and reverted,
-the genuine third state independently negative-controlled. Sole
-residual: Float↔ℝ. See `methods_and_assumptions.md` + CHANGELOG.)*
-`MathlibProofs.entanglement_decomposition_generalK` (the kernel the
-full identity composes) proves,
-for **general `K`** and a **general entangled joint `q`** (only strict
-positivity + normalization assumed; `q` is *never* assumed to
-factorize), all three pieces of Theorem 5.1's analytic content against
-the product reference `p` and the m-projection
-`m := ∏ₛ streamMarginal q s`:
-(1) the multi-information is non-negative, `0 ≤ D(q‖m)` (Gibbs);
-(2) the KL chain-rule decomposition `D(q‖p) = D(q‖m) + Σᵢ qᵢ·log(mᵢ/pᵢ)`;
-(3) m-projection minimality `D(q‖m) ≤ D(q‖p)`.
-`lake build` green (8249 jobs); `#print axioms` →
-`[propext, Classical.choice, Quot.sound]` only (the three standard
-foundational axioms — **no `sorryAx`, no project axiom, no
-`native_decide`**); `0 sorry/admit/axiom/native_decide` in the file.
-The previously-deferred core — the product-marginalization identity
-`streamMarginal (∏ₜ factorₜ) s = factorₛ` (deferred ~5× as
-"research-grade") — is discharged unconditionally as
-`MathlibProofs.streamMarginal_productDist` and is **non-vacuous**:
-an independent negative control (forcing the `hmarg` step to
-reflexivity, i.e. the degenerate `m := q` shortcut) makes the build
-**fail** with a type mismatch, proving `m ≠ q` and that the
-marginalization lemma is genuinely load-bearing — this is *not* the
-relocated-into-an-antecedent pattern that earlier rounds were
-correctly criticized for.
+**Theorem 5.1 is machine-checked in ℝ.** The general result
+`MathlibProofs.free_energy_decomposition_at` handles normalized positive
+trial laws. The tilted-prior specialization is
+`MathlibProofs.free_energy_decomposition_full`. For the cost-dependent
+Gibbs posterior use `MathlibProofs.PolicyEnergy.posterior_decomposition`.
+The projection step relies on
+`MathlibProofs.entanglement_decomposition_generalK`. The projection
+equals the joint precisely for product laws.
 
-**The one honest residual** is the Float↔ℝ bridge: the `ℝ`-valued
-`MathlibProofs` layer certifies the *exact-arithmetic* mathematics; the
-`Float`-valued boundary fragment (`Decomposition.entanglement_decomposition`,
-still a typed `hWitness ↦ hWitness` contract) is its computational
-shadow, corroborated *numerically* (dashboard invariant
-`decomposition_lhs_eq_rhs_max_residual`, worst-case `5.55e-16`). A
-*verified* error-bounded `Float → ℝ` bridge is genuine, sound, standard
-numerical-analysis work that is **not built here** — it is the single
-scoped residual, not a defect, and not an impossibility. (Virtually all
-formalized analysis lives in `ℝ`/`ℚ`; the `ℝ` proof is the faithful
-model of the intended exact arithmetic, audited not to be a weakening —
-the strict-positivity hypothesis *is* the project's S06 ambient
-strictly-positive simplex `M`.)
+The [theorem map](_theorem_map.md) identifies the other finite real
+proofs. The [release gate](../../scripts/build_mathlib_proofs.py)
+checks transitive axiom dependencies and the binary64 measurements of
+the zero-cost Ising sweep as exact fractions. See
+[methods and assumptions](methods_and_assumptions.md) for the scope
+of that certificate and the remaining general Float↔ℝ problem.
 
 ### Round-5 honesty + infrastructure upgrades (2026-05-12 followup)
 

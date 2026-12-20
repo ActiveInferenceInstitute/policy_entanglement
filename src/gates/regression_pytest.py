@@ -6,7 +6,6 @@ import hashlib
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -212,19 +211,19 @@ def critical_module_coverage_issues(
 def clear_bytecode_cache(project_root: Path) -> int:
     skip_parts = {".venv", ".lake", "node_modules", ".git"}
     removed = 0
-    for cache_dir in project_root.rglob("__pycache__"):
-        if skip_parts & set(cache_dir.parts):
-            continue
-        shutil.rmtree(cache_dir, ignore_errors=True)
-        removed += 1
-    for pyc in project_root.rglob("*.pyc"):
-        if skip_parts & set(pyc.parts):
-            continue
-        try:
-            pyc.unlink()
-            removed += 1
-        except OSError:
-            pass
+    for folder, dirs, files in project_root.walk():
+        dirs[:] = [name for name in dirs if name not in skip_parts]
+        for name in files:
+            if not name.endswith(".pyc"):
+                continue
+            pyc = folder / name
+            if pyc.is_symlink():
+                continue
+            try:
+                pyc.unlink()
+                removed += 1
+            except OSError:
+                pass
     return removed
 
 

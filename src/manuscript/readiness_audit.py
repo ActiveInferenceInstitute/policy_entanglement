@@ -10,7 +10,9 @@ from typing import Any
 
 import yaml
 
-FORBIDDEN_MATHLIB_LOCAL_TOKENS = ("sorry", "admit ", "axiom ", "unsafe ", "partial ")
+from lean.mathlib_proofs_gate import FORBIDDEN_LOCAL_TOKENS as FORBIDDEN_MATHLIB_LOCAL_TOKENS
+from lean.mathlib_proofs_gate import proof_sources
+
 MANIFEST_STAGE_RE = re.compile(
     r"^\|\s*`(?P<script>[^`]+)`\s*\|\s*(?P<duration>[0-9.]+)\s*\|\s*(?P<status>OK|FAIL)\s*\|$"
 )
@@ -171,7 +173,7 @@ def mathlib_proofs_status(
         "forbidden_token_counts": {token.strip(): 0 for token in FORBIDDEN_MATHLIB_LOCAL_TOKENS},
     }
     if source.exists():
-        text = source.read_text(encoding="utf-8")
+        text = "\n".join(path.read_text(encoding="utf-8") for path in proof_sources(root))
         version_match = re.search(r"\bdef\s+proofSliceVersion\s*:\s*Nat\s*:=\s*(\d+)", text)
         theorem_count = len(re.findall(r"^\s*theorem\s+\w+", text, flags=re.MULTILINE))
         token_counts = {token.strip(): text.count(token) for token in FORBIDDEN_MATHLIB_LOCAL_TOKENS}

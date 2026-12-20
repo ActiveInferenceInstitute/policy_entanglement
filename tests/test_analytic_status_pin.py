@@ -61,11 +61,10 @@ def test_thm_4_1_mathlib_proof_reference_pinned() -> None:
     assert "MathlibProofs." in proof, (
         f"thm_4_1.mathlib_analytic_proof must name a MathlibProofs.* declaration; got {proof!r}."
     )
-    assert "entanglement_decomposition_generalK" in proof or "free_energy_decomposition_full" in proof, (
-        f"thm_4_1.mathlib_analytic_proof must reference either the "
-        f"general-K kernel (`entanglement_decomposition_generalK`) or the "
-        f"full capstone (`free_energy_decomposition_full`); got {proof!r}."
-    )
+    assert proof == "MathlibProofs.PolicyEnergy.posterior_decomposition"
+    from lean.mathlib_proofs_gate import audit_targets
+
+    assert proof in audit_targets(PROJECT / "lean" / "MathlibProofs")
 
 
 def test_thm_4_1_analytic_status_signal_tokens_pinned() -> None:

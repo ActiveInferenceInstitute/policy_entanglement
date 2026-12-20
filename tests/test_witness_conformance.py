@@ -188,10 +188,10 @@ def test_thm_7_3_tt_ranks_vs_analytic_ground_truth() -> None:
     assert tensor_train_ranks(prod) != ranks
 
 
-# --- prop_10_1: Ising MI, closed form vs entropy-route TC -----------------
+# --- Ising MI, closed form vs entropy-route TC -----------------------------
 
 
-def test_prop_10_1_ising_mi_closed_form_vs_entropy_route() -> None:
+def test_ising_mi_closed_form_vs_entropy_route() -> None:
     """Closed form `log2 − H_b(σ(λ))` (bernoulli_toy.py:89) vs the
     entropy-route `total_correlation(ising_joint_posterior(λ))` — two
     algebraically independent closed forms. Non-vacuity: I(0)=0,
@@ -205,7 +205,60 @@ def test_prop_10_1_ising_mi_closed_form_vs_entropy_route() -> None:
     assert ising_mutual_information(8.0) < np.log(2.0)
 
 
-# --- thm_4_3 / thm_4_1: S01 decomposition, LHS vs summed RHS terms --------
+# --- thm_4_3 / prop_10_1: independent tilted variances vs direct VFE --------
+
+
+def _binary_energy(lam: float, scale: float) -> float:
+    """Two uniform streams with posterior score scale * J and nonzero stream costs."""
+    priors = [np.full(2, 0.5)] * 2
+    gamma = 2.0
+    costs = [np.array([0.0, np.log(2.0) / gamma])] * 2
+    J = np.array([[1.0, -1.0], [-1.0, 1.0]])
+    Kc = (1 - scale) * J / gamma
+    args = (priors, costs, J, Kc, gamma, lam)
+    q = entangled_posterior(*args)
+    return free_energy_against_entangled_prior(q, *args)
+
+
+@pytest.mark.parametrize("scale", [0.5, 1.5])
+def test_thm_4_3_curvature_matches_variance_gap(scale: float) -> None:
+    """Compare a five-point second difference with two exact binary variances."""
+    h = 0.003  # Balance fourth-order truncation and roundoff after division by h².
+    for lam in (0.0, 0.1, 0.3):
+        # The two stream cost factors are 1 and 1/2, so the aligned base
+        # mass is 5/16 and the off-diagonal mass is 4/16. The prior has 1/2 each.
+        aligned = 5 * np.exp(lam * scale)
+        other = 4 * np.exp(-lam * scale)
+        posterior_var = 4 * scale**2 * aligned * other / (aligned + other) ** 2
+        gap = 1 / np.cosh(lam) ** 2 - posterior_var
+        a, b, c, d, e = (_binary_energy(lam + i * h, scale) for i in range(-2, 3))
+        curvature = (-a + 16 * b - 30 * c + 16 * d - e) / (12 * h**2)
+        assert curvature == pytest.approx(gap, abs=1e-9)
+        assert gap * (1 - scale) > 0  # Both signs occur, away from zero.
+
+
+def test_prop_10_1_zero_coupling_taylor_bound() -> None:
+    """A strict posterior variance excess yields a negative quadratic term."""
+    # At scale 3/2, F(0) = log(16/9), F'(0) = -1/6 and F''(0) = 1 - 20/9.
+    # Each third derivative is a third central moment bounded in magnitude
+    # by the score range cubed. The two ranges are 2 and 3.
+    envelope = (2**3 + 3**3) / 6
+    for lam in (0.001, 0.005, 0.01, 0.05):
+        value = _binary_energy(lam, 1.5)
+        quadratic = np.log(16 / 9) - lam / 6 - 11 * lam**2 / 18
+        assert abs(value - quadratic) <= envelope * lam**3
+
+
+def test_prop_10_1_chord_reverses_with_variance_gap() -> None:
+    """Compare an interior point with the chord, independently of Taylor's bound."""
+    for scale in (0.5, 1.5):
+        start, end = _binary_energy(0.0, scale), _binary_energy(0.1, scale)
+        for t in (0.25, 0.5, 0.75):
+            chord = (1 - t) * start + t * end
+            assert (1 - scale) * (chord - _binary_energy(0.1 * t, scale)) > 1e-6
+
+
+# --- thm_4_1: S01 decomposition, LHS vs summed RHS terms --------------------
 
 
 def _decomp_scenario() -> tuple:
@@ -220,7 +273,7 @@ def _decomp_scenario() -> tuple:
     )
 
 
-def test_thm_4_3_decomposition_lhs_equals_summed_rhs_terms() -> None:
+def test_thm_4_1_decomposition_numeric_corroborates_verified_r_proof() -> None:
     """LHS `F[q_λ]` via the direct Gibbs free energy (decomposition.py:215)
     vs the SUM of four independently-computed RHS bookkeeping terms
     (decomposition.py:174). Non-vacuity: λ>0 with coupling + I terms
@@ -238,23 +291,6 @@ def test_thm_4_3_decomposition_lhs_equals_summed_rhs_terms() -> None:
     # Non-vacuity: the coupling and multi-information terms are live.
     assert abs(terms.coupling_cost_term) > 1e-9
     assert terms.total_correlation_gain > 1e-6
-
-
-def test_thm_4_1_decomposition_numeric_corroborates_verified_r_proof() -> None:
-    """thm_4_1's analytic content is machine-checked in ℝ separately
-    (`test_mathlib_*`, green). This is an INDEPENDENT numeric
-    corroboration on Float — the same LHS=ΣRHS identity, distinct
-    substrate — explicitly framed as corroboration, not the proof."""
-    q, scen = _decomp_scenario()
-    lhs = free_energy_against_entangled_prior(q, **scen)
-    terms = entanglement_decomposition_rhs(q, **scen)
-    rhs = (
-        terms.sum_marginal_free_energies
-        + terms.coupling_cost_term
-        + terms.coupling_prior_term
-        + terms.total_correlation_gain
-    )
-    assert lhs == pytest.approx(rhs, abs=1e-9)
 
 
 # --- thm_4_2: independent finite-difference check of both limiting slopes ---

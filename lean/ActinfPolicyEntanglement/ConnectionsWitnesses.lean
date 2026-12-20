@@ -4,11 +4,8 @@
    limit) and Proposition 17.2 (sophisticated-inference embedding).
 
    Mathlib-free, `sorry`-free, `axiom`-free.  Both results are stated
-   as *witness-consuming* boundary forms: the caller (a separate
-   MathlibProofs layer importing `Mathlib.MeasureTheory.Measure.Tight` for the
-   λ → ∞ tightness argument and the recursive Bellman-style update for
-   sophisticated inference) supplies the analytic / recursive
-   structure, and the boundary fragment certifies the existence claim
+   as *witness-consuming* boundary forms. The caller supplies the analytic or
+   recursive structure and the boundary fragment certifies the claim
    by extracting the witness fields.  Each witness threads through the
    boundary-fragment primitives `kl` and `variationalFreeEnergy` so the
    statements are non-vacuous.
@@ -44,7 +41,7 @@ concentration witness for the λ-entangled family.
 * `concentrate` — the universally-quantified concentration inequality
   in `(ε, λ₀)` form.
 
-The analytic proof remains open in MathlibProofs. -/
+The separate MathlibProofs.Concentration module proves the real finite limit. -/
 structure HierarchicalConcentrationWitness {K : Nat} {Pol : PolicyFactor K}
     (qFamily : Float → JointDist K Pol)
     (q_infty : JointDist K Pol)
@@ -98,10 +95,9 @@ fixed-point update) embeds into the λ-deformation framework as an
 embedding `embed : source → JointDist K Pol` that preserves the
 variational free energy.  Boundary form: the caller supplies an
 opaque `source` type (a Bellman state space), the embedding map, and
-the preservation identity.  The separate additive MathlibProofs layer
-is the discharge site for the recursive Bellman update plus the
-KL-control identity that relates the sophisticated-inference value
-function to the entangled free energy. -/
+the preservation identity.  For finite observation-conditioned paths with
+shared observation laws, MathlibProofs.Lookahead.value_eq_path_vfe
+proves the corresponding real identity for every horizon. -/
 
 /-- **Boundary witness for Proposition 17.2**: a sophisticated-inference
 embedding into the entanglement framework.
@@ -118,12 +114,8 @@ The witness carries:
   equals the variational free energy of the embedded distribution
   `variationalFreeEnergy (embed x) logE G gamma support`.
 
-This identity is what makes the witness genuine boundary content: a
-caller cannot satisfy the witness by `rfl` alone (as in the prior
-`F = F` form); the caller must commit to a *specific* mapping
-between the sophisticated-inference value function and the boundary-
-fragment VFE primitive.  Supplied by the analytic MathlibProofs layer
-(or by the numerical Python companion). -/
+The caller must identify the intended source model. The Float fields
+alone impose no recursion or optimality conditions. -/
 structure SophisticatedInferenceEmbedding {K : Nat} {Pol : PolicyFactor K}
     (logE G : PolicySpace K Pol → Float) (gamma : Float)
     (support : List (PolicySpace K Pol)) where

@@ -118,11 +118,17 @@ def test_cache_purge_preserves_dependency_bytecode(tmp_path: Path) -> None:
     local = tmp_path / "src/__pycache__/mod.pyc"
     local.parent.mkdir(parents=True)
     local.touch()
+    note = local.with_name("notes.txt")
+    note.write_text("retained")
+    link = local.with_name("link.pyc")
+    link.symlink_to(dependency)
     loose = tmp_path / "src/legacy.pyc"
     loose.touch()
     assert rg._clear_bytecode_cache(tmp_path) == 2
     assert not local.exists() and not loose.exists()
     assert dependency.read_bytes() == b"retained"
+    assert note.read_text() == "retained"
+    assert link.is_symlink()
 
 
 @pytest.fixture

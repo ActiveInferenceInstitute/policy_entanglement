@@ -23,39 +23,20 @@ source:
 
 [[LEAN:thm_4_1]]
 
-> **Honesty note.** The *Float* boundary companion above carries
-> `status: boundary` in
-> [`docs/manuscript/refs/labels.yaml`](refs/labels.yaml), **not** `status:
-> proved`: it type-checks under stock Lean [[VAR:lean_toolchain_version]] and locks the four-
-> term algebraic skeleton, but its analytic content is supplied as a
-> hypothesis. **The analytic content itself is now machine-checked in
-> $\mathbb{R}$:** `MathlibProofs.entanglement_decomposition_generalK`
-> proves, for general $K$ and a general entangled $q$ (positivity +
-> normalization only; never assumed to factorize), the
-> multi-information non-negativity, the KL chain-rule decomposition,
-> and $m$-projection minimality — depending only on the three standard
-> foundational axioms, with the previously-deferred
-> product-marginalization core discharged from the standing
-> positivity + normalization hypotheses without further structural
-> assumptions, and negative-control-verified as non-vacuous. **The
-> full S01 boxed identity itself**
-> (`F=Σ F[qᵏ]+γλ⟨K_c⟩+log Z_E−λ⟨J⟩+I(q)`) is then machine-checked in
-> $\mathbb{R}$ by `MathlibProofs.free_energy_decomposition_full` for
-> the genuine entangled posterior (`log Z_E` the definitional
-> normalizer, foundational-only axioms, two independent negative
-> controls). The Float companion is the numerically-corroborated
-> computational image of the $\mathbb{R}$ proof; closing the
-> Float$\leftrightarrow\mathbb{R}$ formal bridge is the one
-> *verification-stack interface* residual (the open residual discussed
-> at [[SECREF:discussion]]; interval brackets on the K=2 sweep grid in
-> `output/reports/float_real_residual.json` corroborate Float
-> decomposition residuals but do not discharge the bridge); the remaining typed-API rows are the
-> analytic-discharge follow-on tracked at [[SECREF:open_questions]], not
-> a separate verification gap).
-> See the *honest substantive / typed-API split* in
-> [`docs/reference/veridical_status.md`](../reference/veridical_status.md#round-4-round-trip-honesty-upgrades)
-> for the round-by-round audit of which Lean theorems are *substantive
-> machine-checked proofs* versus *typed-API contracts*.
+> **Formal scope.** The stock Lean [[VAR:lean_toolchain_version]]
+> companion has `status: boundary` in the
+> [registry](refs/labels.yaml). It takes a witness for the analytic
+> content. In the separate $\mathbb{R}$ package,
+> `MathlibProofs.entanglement_decomposition_generalK` proves
+> non-negativity, the KL chain rule and product-projection optimality
+> for strictly positive normalized finite laws. The full S01 identity
+> follows from `free_energy_decomposition_at` for a general trial law.
+> `PolicyEnergy.posterior_decomposition` applies it to the Gibbs
+> posterior with both cost terms. `free_energy_decomposition_full`
+> specializes to tilted prior weights. The measured zero-cost grid
+> has its own residual check. A general Float error bound remains open
+> ([[SECREF:discussion]], [[SECREF:open_questions]]).
+> See the [proof ledger](../reference/veridical_status.md#round-4-round-trip-honesty-upgrades).
 
 ## Proof sketch
 
@@ -169,8 +150,10 @@ test.
 
 **Formal scope.** The [Lean companion](../../lean/ActinfPolicyEntanglement/Decomposition.lean)
 `Decomposition.freeEnergy_closedForm_witness` records the algebraic
-identity conditionally. The attainment argument above is an analytic
-proof in the text. The [numerical companion](../../src/lean/decomposition.py)
+identity conditionally. The [finite criterion](../../lean/MathlibProofs/MathlibProofs/FiniteCriterion.lean)
+proves sufficiency in `attained_of_max_gap` and the convex equivalence
+in `unique_iff_max_gap`, both assuming a strictly negative initial
+derivative. The [numerical companion](../../src/lean/decomposition.py)
 `free_energy_slopes` evaluates the initial and limiting slopes on the
 original prior support.
 
@@ -187,28 +170,41 @@ A derivation along the e-geodesic from the closed identity
 $q_0 = q_{\mathrm{MF}} = \hat m(q_0)$ pointwise (here $\hat m(q) = \prod_k q^k$
 is the *m-projection* of $q$ onto the mean-field submanifold
 $\mathcal{M}_{\mathrm{MF}}$, defined in [[SECREF:geometry.dual_coords]]), so
-$\log q_0 - \log \hat m(q_0) \equiv 0$ on $\Pi$ and the covariance vanishes.
-The *Fisher* contribution to $F$ therefore lives at second order
-([[EQREF:d2F_dlambda2]] and [[THMREF:prop_10_1]]; see also
-[[SECREF:app.convexity]]).  Under the symmetric standing prior
+$\log q_0 - \log \hat m(q_0) \equiv 0$ on the positive support
+and the covariance vanishes. The information cost therefore has no
+linear term. The curvature of the full objective also depends on the
+other terms in the decomposition ([[EQREF:d2F_dlambda2]] and
+[[THMREF:prop_10_1]]). Under the symmetric standing prior
 $E_{\mathrm{MF}} = \mathrm{Unif}$ with $\langle J\rangle_{E_{\mathrm{MF}}} = 0$,
 the first-order condition collapses to the simpler form
 $\langle J\rangle_{q_0} > \gamma\langle K_c\rangle_{q_0}$ used
 throughout [[SECREF:examples]] and [[SECREF:comparative]].
 
-**[[THMREF:thm_4_3]] (Conditional convexity).** On a nondegenerate interval,
-$F$ is convex exactly when the prior variance of $J$ is at least the
-posterior variance of $J-\gamma K_c$ at every point. Twice
-differentiating the log partitions gives [[EQREF:d2F_dlambda2]],
-so the comparison is equivalent to nonnegative curvature.
-Strict inequality throughout the interior suffices for strict convexity.
-A constant function also passes the weak comparison.
+**[[THMREF:thm_4_3]] (Conditional convexity).** Fix a nondegenerate
+interval of couplings. The curve $F$ is convex there exactly when, at
+every $\lambda$ in the interval, the variance of $J$ under the tilted
+prior $\mathcal E_\lambda$ is at least the variance of $J-\gamma K_c$
+under the posterior $q_\lambda$. The latter law includes the stream
+costs even at zero coupling.
 
-The [Lean companion](../../lean/ActinfPolicyEntanglement/Convexity.lean)
-`Convexity.freeEnergy_convex_in_lam_witness` consumes a convexity
-witness. The variance comparison must be established for the model
-under study. A region of negative curvature alone establishes neither
-multiple minima nor a change of phase.
+To see this, differentiate the two finite log partitions twice on
+their positive supports. Each second derivative is the variance of its
+own tilt statistic. Their difference gives [[EQREF:d2F_dlambda2]].
+Nonnegative curvature is equivalent to convexity, with the comparison
+at included endpoints following by continuity. Strict inequality
+throughout the interior suffices for strict convexity. A constant
+curve also passes the weak comparison. A region of negative curvature
+alone establishes neither multiple minima nor a change of phase.
+
+The [real policy calculation](../../lean/MathlibProofs/MathlibProofs/PolicyEnergy.lean)
+proves the second derivative and this equivalence for strictly positive,
+normalized stream priors. The general
+[finite-sum proof](../../lean/MathlibProofs/MathlibProofs/Curvature.lean)
+allows separate finite positive supports for the two tilts. The
+[stock Lean companion](../../lean/ActinfPolicyEntanglement/Convexity.lean)
+`Convexity.freeEnergy_convex_in_lam_witness` separately requires
+the caller to supply the floating-point chord inequality for all
+endpoints in a chosen finite window and every $t\in[0,1]$.
 
 ## Takeaways
 
