@@ -141,7 +141,23 @@ rounded absolute log likelihoods can erase this change.
 - Each row uses zero-based integer indices in the original stream order.
   A prior-zero policy gives log likelihood $-\infty$ at every coupling,
   so fitting rejects that sample. Missing observations need a different
-  likelihood.
+  likelihood. A mask on any entry, even in a list of rows or a nested
+  factor table, is rejected. Fully observed masked arrays are valid.
+- Centering supported scores before scaling keeps a common offset out
+  of likelihood contrasts. The fitter retains product corrections for
+  cancellation in `J - gamma * Kc`. It rejects integer model values
+  that cannot be represented exactly in float64. Precision already
+  lost in an input float cannot be recovered.
+- If both the endpoint gradient and information vanish numerically for
+  a varying score, the optimizer checks whether every observed score
+  actually attains the corresponding supported extremum. An unresolved
+  sign raises `ValueError`. Rescale the score and bracket together before
+  fitting again.
+- `endpoint_accepted` records direct cutoff comparisons at the two
+  search limits. The interval solver divides its absolute tolerance
+  by the larger of one and the supported score range. This resolves
+  crossings near zero for steep likelihoods. A crossing that cannot
+  be separated from a rejected limit can raise `RuntimeError`.
 - The fitter counts occupied cells in each elimination table once. Later
   evaluations use those counts and log conditional probabilities. Large
   cliques can still be exponential in the graph width. The

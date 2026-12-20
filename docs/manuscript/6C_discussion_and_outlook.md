@@ -59,11 +59,16 @@ This also fixes the identifiability target for future empirical work.
 Estimating $\lambda$ from data would require a model-comparison design
 that pits the coupled posterior against a mean-field policy posterior,
 alternative structured priors, and ordinary changes in $E$, $C$, $G$,
-or policy precision.  A large fitted $\lambda$ would not by itself
+or policy precision. Under a fixed base and a known score that varies
+on its positive support, the fitted $\lambda$ estimates the strength of
+that score. For example, if $S(\pi)=\sum_k f_k(\pi^k)$, exponential
+tilting simply reweights each stream of a product base. The joint law
+remains a product for every $\lambda$, even when the marginals change.
+Evidence for cross-stream dependence requires interaction contrasts
+that survive this additive adjustment. A large fit alone cannot
 identify neural precision, desire, conscious integration, or a clinical
-mechanism; it would identify, under the chosen model, residual
-cross-stream dependence in policy space.  Conversely, a misspecified
-$J$ can make coupling harmful or uninterpretable, so the present
+mechanism. A misspecified $J$ can make coupling harmful or
+uninterpretable, so the present
 finite binary and pymdp sidecars should be read as controlled
 existence-and-stress evidence rather than broad behavioral validation.
 
@@ -74,8 +79,7 @@ salience, action, and psychosis motivate the vocabulary but do not
 identify this manuscript's $\lambda$ with a neural gain parameter
 [@parr-friston-2017-working-memory; @haarsma-2021; @limanowski-2024].
 The coupling
-strength $\lambda$ introduced here weights cross-stream policy
-dependence.  Precision in active inference itself has multiple roles
+strength $\lambda$ introduced here weights the effective policy score.  Precision in active inference itself has multiple roles
 across discrete policy selection, continuous sensorimotor control,
 attention, and action; $\lambda$ is only a coupling-precision analog
 inside the present finite policy posterior.  These roles can interact,

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import re
 import subprocess
@@ -111,6 +112,14 @@ def coverage_fail_under(project_root: Path) -> float:
     return float(report.get("fail_under", 95.0))
 
 
+def _pytest_summary(output: str) -> str:
+    for line in reversed(output.splitlines()):
+        plain = re.sub(r"\x1b\[[0-9;]*m", "", line)
+        if " in " in plain and any(f" {kind}" in plain for kind in _PYTEST_KINDS):
+            return plain
+    return ""
+
+
 def parse_pytest_counts(output: str) -> dict[str, int]:
     counts = {
         "passed": 0,
@@ -120,14 +129,7 @@ def parse_pytest_counts(output: str) -> dict[str, int]:
         "xfailed": 0,
         "xpassed": 0,
     }
-    summary_line = ""
-    for line in reversed(output.splitlines()):
-        plain = re.sub(r"\x1b\[[0-9;]*m", "", line)
-        if " in " not in plain:
-            continue
-        if any(f" {kind}" in plain for kind in _PYTEST_KINDS):
-            summary_line = plain
-            break
+    summary_line = _pytest_summary(output)
     for match in re.finditer(
         r"(\d+)\s+(passed|failed|skipped|errors?|xfailed|xpassed)",
         summary_line,
@@ -228,16 +230,96 @@ def clear_bytecode_cache(project_root: Path) -> int:
 
 
 def _pytest_arguments(project_root: Path) -> list[str]:
-    """Canonical pytest selection, excluding the interpreter and temporary report path."""
+    """Pin both tools to the project's config instead of relying on file discovery."""
     return [
         "-m",
         "pytest",
+        "-p",
+        "gates.regression_selection",
+        "-c",
+        "pyproject.toml",
         "tests/",
         "--cov=src",
+        "--cov-config=pyproject.toml",
+        "--cov-branch",
         "--cov-report=term",
         f"--cov-fail-under={coverage_fail_under(project_root):g}",
         "-q",
     ]
+
+
+def _selection_from_log(log: str) -> dict[str, Any] | None:
+    rows = re.findall(r"(?m)^pytest selection: (.+)$", log)
+    value = json.loads(rows[0]) if len(rows) == 1 else None
+    return value if isinstance(value, dict) else None
+
+
+def _validate_selection(selection: object, total: int, *, marker: str | None = None, log: str | None = None) -> None:
+    """Reconcile collection with the outcome total and, for releases, the intended selection."""
+    fields = ("collected", "deselected", "selected", "slow_collected", "slow_selected")
+    if not isinstance(selection, dict) or any(type(selection.get(k)) is not int or selection[k] < 0 for k in fields):
+        raise ValueError("missing or invalid pytest selection counts")
+    collected, removed, selected, slow, kept_slow = (selection[k] for k in fields)
+    if (
+        selection.get("config") != "pyproject.toml"
+        or collected != selected + removed
+        or selected != total
+        or not 0 <= slow - kept_slow <= removed
+        or kept_slow > selected
+    ):
+        raise ValueError("pytest selection disagrees with configuration or outcomes")
+    expected_removed = slow if marker else 0
+    if marker is not None and (
+        selection.get("markexpr") != marker
+        or selection.get("keyword") != ""
+        or removed != expected_removed
+        or (marker and kept_slow)
+    ):
+        raise ValueError("effective pytest selection differs from the release selection")
+    if log is not None:
+        deselected = re.findall(r"\b(\d+) deselected\b", _pytest_summary(log))
+        if _selection_from_log(log) != selection or deselected != ([str(removed)] if removed else []):
+            raise ValueError("pytest log disagrees with selection metadata")
+
+
+def _validate_coverage_scope(project_root: Path, path: Path) -> None:
+    """Require branch measurements for every source module subject to the gate."""
+    data = json.loads(path.read_text(encoding="utf-8"))
+    meta = data.get("meta")
+    if not isinstance(meta, dict) or meta.get("branch_coverage") is not True:
+        raise ValueError("expected branch coverage in coverage.json")
+    expected = {
+        p.relative_to(project_root).as_posix()
+        for p in (project_root / "src").rglob("*.py")
+        if p.is_file() and p.name != "__init__.py"
+    }
+    files = data.get("files")
+    if not isinstance(files, dict) or not expected or set(files) != expected:
+        raise ValueError("coverage.json measured source set differs from src/")
+    fields = ("covered_lines", "num_statements", "covered_branches", "num_branches")
+
+    def counts(summary: object, label: str) -> list[int]:
+        if not isinstance(summary, dict) or any(type(summary.get(k)) is not int or summary[k] < 0 for k in fields):
+            raise ValueError(f"invalid coverage counts for {label}")
+        values = [summary[k] for k in fields]
+        lines, statements, branches, possible = values
+        denominator = statements + possible
+        percent = 100 * (lines + branches) / denominator if denominator else 100.0
+        if (
+            lines > statements
+            or branches > possible
+            or not _valid_percent(summary.get("percent_covered"))
+            or not math.isclose(summary["percent_covered"], percent, abs_tol=1e-9)
+        ):
+            raise ValueError(f"inconsistent branch coverage for {label}")
+        return values
+
+    totals = [0] * len(fields)
+    for name, detail in files.items():
+        measured = counts(detail.get("summary") if isinstance(detail, dict) else None, name)
+        totals = [a + b for a, b in zip(totals, measured, strict=True)]
+    if totals != counts(data.get("totals"), "totals"):
+        raise ValueError("coverage.json totals disagree with measured modules")
 
 
 def write_fresh_test_results(
@@ -254,6 +336,10 @@ def write_fresh_test_results(
     cmd = [sys.executable, *_pytest_arguments(project_root)]
     env = {
         **os.environ,
+        # -p loads before pytest configures its pythonpath. Use the gate's own plugin.
+        "PYTHONPATH": os.pathsep.join(
+            filter(None, (str(Path(__file__).resolve().parents[1]), os.environ.get("PYTHONPATH")))
+        ),
         "PY_COLORS": "0",
         "MPLBACKEND": "Agg",
         "PYTHONDONTWRITEBYTECODE": "1",
@@ -298,6 +384,7 @@ def write_fresh_test_results(
         "generated_at": datetime.now(UTC).isoformat(),
         "generated_by": "scripts/regression_gate.py",
         "pytest_command": cmd,
+        "selection": _selection_from_log(combined_output),
         "pytest_addopts": env.get("PYTEST_ADDOPTS", ""),
         "pytest_log_sha256": _file_digest(pytest_log_path),
         "pytest_returncode": proc.returncode,

@@ -303,9 +303,27 @@ exit indicates missing or inconsistent evidence. Checks cover the following.
 - The verifier checks the regression command and selection, revision,
   Python inputs, pytest log and coverage digests, outcome breakdown,
   aggregate and critical coverage floors, and dashboard invariants.
-  It compares the viewer data with each embedded JSON bundle, checks
-  the saved Mathlib dependency lists against the required declarations,
-  and reconciles readiness with recorded timings and test outcomes.
+  Both pytest and coverage use the tracked `pyproject.toml` explicitly.
+  The gate requires branch measurement, reconciles covered source paths
+  and totals, and checks the slow-marker split. The log and report
+  distinguish collected, deselected, selected, passed and skipped tests.
+  These counts start at pytest collection. They cannot detect an
+  undiscovered test file or authenticate third-party plugins.
+- PDF assembly and release verification compare the rendered manuscript
+  bodies with the current sources. Full releases require all body sources
+  to be tracked. A retired file stops the run and
+  stays on disk for inspection.
+- The full run retains a SHA-256 inventory across regression. Only
+  regression reports, process capture logs and final readiness reports
+  named in [the manifest writer](../../src/orchestration/manifest.py)
+  may change after the provisional snapshot. An added, removed or
+  modified file elsewhere prevents sealing.
+- The verifier regenerates the Ising certificate and renders both full
+  viewers from the saved JSON. It requires matching bytes, all default
+  release cases, input digests, grid sizes, checkpoint endpoint decisions,
+  complete axiom lists and consistent readiness results.
+  Rechecking saved bytes is a consistency check. Independent validation
+  of the models and build environment remains a separate task.
 
 ### What this evidence covers
 
@@ -319,9 +337,11 @@ inputs, including untracked Python files in its source directories.
 
 During generation, a newly present file or a change in file identity,
 size or modification time is evidence of a write. This cannot establish
-which process wrote the file. The verifier checks a saved snapshot and
-does not repeat scientific computations, run the proof checker, rebuild
-the PDF or authenticate the person who generated the records. Checksums
+which process wrote the file. The verifier repeats the small
+Ising sweep, so the recorded dyadic values must be reproducible on the
+verifying machine. Differences in numerical libraries may affect the
+last bits. Verification skips simulation, Lean execution and PDF
+compilation. It cannot authenticate the person who generated the records. Checksums
 can detect accidental changes. Anyone able to replace all evidence can
 also recompute them.
 

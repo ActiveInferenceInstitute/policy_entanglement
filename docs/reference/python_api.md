@@ -248,6 +248,15 @@ def load_test_results(test_results_path: Path) -> dict[str, Any] | None
 def refresh_baseline(baseline: dict[str, Any], *, baseline_path: Path, project_root: Path, ...) -> None
 ```
 
+### `gates/regression_selection.py`
+
+The regression gate explicitly loads this pytest plugin. Its
+`pytest_collection_modifyitems` wrapper compares the collected items
+before and after filtering, including the slow-marker split.
+`pytest_terminal_summary` emits the effective configuration, marker,
+keyword and counts as a single JSON record in the pytest log.
+The runner copies that record to `test_results.json` under `selection`.
+
 ### `gates/regression_pytest.py`
 
 Fresh pytest+coverage snapshot, invariant parsing, Lean budget parse.

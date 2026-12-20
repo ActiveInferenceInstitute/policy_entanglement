@@ -20,7 +20,7 @@ from scipy.optimize import brentq
 from scipy.special import logsumexp, softmax
 
 from lean.coupling import _centered_score, coupling_log_weight
-from lean.joint_dist import _log_product
+from lean.joint_dist import _log_product, mean_field_to_joint
 from lean.observed_inference import likelihood_interval, mixture_log_threshold
 
 from . import hyperparameters as H  # noqa: N812
@@ -34,6 +34,7 @@ _DEFAULT_ALPHA = 0.05
 class _History:
     # One row per decision, one column per joint policy. Centering on the
     # observed action makes its log probability the negative log partition.
+    base_probabilities: ArrayF
     log_ratios: ArrayF
     contrasts: ArrayF
     observed: ArrayF
@@ -46,23 +47,39 @@ class _History:
         return float(self.log_probs(lam).sum())
 
     def derivatives(self, lam: float) -> tuple[ArrayF, ArrayF]:
-        probabilities = softmax(self.log_ratios + lam * self.contrasts, axis=1)
+        # At zero use the original PMFs. A log/exp round trip can change
+        # an exact score tie into an apparent interior maximum.
+        probabilities = self.base_probabilities if lam == 0 else softmax(self.log_ratios + lam * self.contrasts, axis=1)
         score = -np.sum(probabilities * self.contrasts, axis=1)
         # Variance of S, computed around its conditional mean.
         information = np.sum(probabilities * (self.contrasts + score[:, None]) ** 2, axis=1)
         return score, information
 
-    def gradient(self, lam: float) -> float:
-        return math.fsum(self.derivatives(lam)[0])
+    def total_score(self, lam: float, scores: ArrayF) -> float:
+        if lam == 0.0:
+            # Sum the unrounded products across decisions. sumprod's extended
+            # precision path needs Python floats rather than NumPy scalars.
+            return -math.sumprod(map(float, self.base_probabilities.flat), map(float, self.contrasts.flat))
+        return math.fsum(scores)
+
+    def gradient(self, lam: float, *, extremum: bool = False) -> float:
+        scores, information = self.derivatives(lam)
+        value = self.total_score(lam, scores)
+        if value == 0.0 and not extremum and not np.any(information):
+            raise ValueError("conditional likelihood gradient collapsed at float64 precision")
+        return value
 
     def maximize(self, upper: float) -> tuple[float, str]:
         if not np.any(self.contrasts):
             return 0.0, "flat"
-        left, right = self.gradient(0.0), self.gradient(upper)
-        if left < right or left == right == 0.0:
-            raise ValueError("conditional likelihood gradient collapsed at float64 precision")
+        # The observed actions can certify a boundary even when softmax
+        # saturates there. Competing directions require a resolved sign.
+        left = self.gradient(0.0, extremum=bool(np.all(self.contrasts >= 0)))
         if left <= 0.0:
             return 0.0, "lower"
+        right = self.gradient(upper, extremum=bool(np.all(self.contrasts <= 0)))
+        if left < right:
+            raise ValueError("conditional likelihood gradient collapsed at float64 precision")
         if right >= 0.0:
             return upper, "upper"
         # A very steep score can put an interior solution arbitrarily close
@@ -81,6 +98,8 @@ def _array(values: ArrayLike, name: str) -> ArrayF:
         isinstance(x, (bool, np.bool_)) or not isinstance(x, (int, float, np.integer, np.floating)) for x in raw.flat
     ):
         raise ValueError(f"{name} must contain real numbers")
+    if any(isinstance(x, (int, np.integer)) and int(x) != float(x) for x in raw.flat):
+        raise ValueError(f"{name} integers must be exactly representable as float64")
     array = raw.astype(np.float64)
     if not np.isfinite(array).all():
         raise ValueError(f"{name} must be finite")
@@ -99,11 +118,13 @@ def _history(
     kc = _array(coupling_kc, "coupling_kc")
     if not j.ndim or not j.size or j.shape != kc.shape:
         raise ValueError("coupling tensors must have the same nonempty shape")
-    if _number(gamma, "gamma") < 0:
+    gamma = _number(gamma, "gamma")
+    if gamma < 0:
         raise ValueError("gamma must be nonnegative")
     if len(marginals) != len(actions) or not len(actions):
         raise ValueError("provide matching, nonempty marginal and action histories")
     rows, indices, observed = [], [], []
+    probabilities = np.empty((len(actions), j.size), dtype=np.float64)
     for t, (distributions, action) in enumerate(zip(marginals, actions, strict=True)):
         if len(distributions) != j.ndim or len(action) != j.ndim:
             raise ValueError(f"step {t} must contain one marginal and action per stream")
@@ -117,6 +138,8 @@ def _history(
             if q[a] == 0:
                 raise ValueError(f"step {t} action {k} has zero base probability")
             vectors.append(q)
+        probabilities[t] = mean_field_to_joint(vectors).ravel()
+        probabilities[t] /= probabilities[t].sum()
         rows.append(_log_product(vectors).ravel())
         indices.append(np.ravel_multi_index(tuple(action), j.shape))
         observed.append([int(a) for a in action])
@@ -131,11 +154,12 @@ def _history(
     per_row = centered[inverse.ravel()]
     contrasts = np.subtract(per_row, per_row[chosen][:, None], where=support, out=np.zeros_like(base))
     scores = coupling_log_weight(j.ravel()[indices], kc.ravel()[indices], gamma, 1.0)
-    return _History(base - base[chosen][:, None], contrasts, scores, observed)
+    return _History(probabilities, base - base[chosen][:, None], contrasts, scores, observed)
 
 
 def _fit(history: _History, upper: float, points: int, alpha: float) -> dict[str, Any]:
-    if _number(upper, "max_lambda") <= 0:
+    upper = _number(upper, "max_lambda")
+    if upper <= 0:
         raise ValueError("max_lambda must be positive")
     if type(points) is not int or not 2 <= points <= 1001:
         raise ValueError("profile_points must be an integer in [2, 1001]")
@@ -164,7 +188,7 @@ def _fit(history: _History, upper: float, points: int, alpha: float) -> dict[str
                 "lam": float(lam),
                 "log_likelihood": float(log_probs.sum()),
                 "log_gain": float(increments.sum()),
-                "score": math.fsum(gradient),
+                "score": history.total_score(float(lam), gradient),
                 "information": float(info.sum()),
             }
         )
@@ -206,7 +230,7 @@ def _fit(history: _History, upper: float, points: int, alpha: float) -> dict[str
         "alpha": alpha,
         "fitted_lambda": mle,
         "status": status,
-        "score": math.fsum(score),
+        "score": history.total_score(mle, score),
         "information": float(information.sum()),
         "null_log_likelihood": float(null_probs.sum()),
         "fitted_log_likelihood": float(fitted_probs.sum()),
@@ -266,7 +290,8 @@ def fit_sampled_trace(
     """
     if type(verify_agent) is not bool:
         raise ValueError("verify_agent must be a boolean")
-    spec = _validate_trace(trace, verify_agent=verify_agent)
+    replay = _validate_trace(trace, verify_agent=verify_agent)
+    spec = replay.spec
     rollout = trace["rollout"]
     rows = rollout["steps"]
     report = fit_conditional_actions(
@@ -279,10 +304,11 @@ def fit_sampled_trace(
         profile_points=profile_points,
         alpha=alpha,
     )
-    # Reuse the verified generating probabilities only as an external benchmark.
+    # Replay tolerates small rounding differences in recorded joint cells.
+    # Score the recomputed law so those differences cannot change the benchmark.
     running = 0.0
-    for row, step in zip(rows, report["steps"], strict=True):
-        prob = float(np.asarray(row["coupled_joint"])[tuple(step["actions"])])
+    for draw, step in zip(replay.steps, report["steps"], strict=True):
+        prob = float(draw.coupled_joint[draw.sampled_actions])
         step["true_log_prob"] = math.log(prob)
         step["true_log_gain"] = step["true_log_prob"] - step["null_log_prob"]
         running += step["true_log_gain"]

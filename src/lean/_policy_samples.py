@@ -12,6 +12,7 @@ import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
 from .factor_inference import ArrayF, _bucket_score, _eliminate, _Model, _Sum
+from .joint_dist import _check_unmasked
 
 _Indices = NDArray[np.int64]
 _MAX_ROWS = 1_000_000
@@ -72,11 +73,10 @@ def _draw(
 
 def _compact_rows(model: _Model, observations: ArrayLike) -> _Indices | None:
     """Validate complete original policy indices. None denotes impossible data."""
-    if np.ma.is_masked(observations):
-        raise ValueError("observations must be complete, with no masked values")
     if isinstance(observations, Sequence) and len(observations):
         # Reject oversized Python row lists before allocating an object matrix.
         _check_size(len(observations), len(model.plan))
+    _check_unmasked(observations)
     # Avoid silently casting mixed boolean/integer Python rows to integers.
     rows = np.asarray(observations, dtype=None if isinstance(observations, np.ndarray) else object)
     if rows.ndim != 2 or rows.shape[1] != len(model.plan):
@@ -146,13 +146,42 @@ def _summarize(model: _Model, gamma: float, rows: _Indices) -> _Observations:
     n = len(rows)
     score = _Sum(np.zeros(n), np.zeros(n))
     histograms = []
+    offsets: list[float] = []
     for bucket in model.plan:
         cells = np.ravel_multi_index(tuple(rows[:, k] for k in bucket.scope), bucket.shape)
         counts = np.bincount(cells, minlength=prod(bucket.shape))
         occupied = np.flatnonzero(counts)
         histograms.append(_Histogram(occupied, counts[occupied]))
-        local = _bucket_score(model, bucket, gamma)
+        local = _bucket_score(model, bucket, gamma, offsets)
         score.add(local.value.ravel()[cells])
         score.add(local.correction.ravel()[cells])
-    mean = fsum((fsum(score.value / n), fsum(score.correction / n)))
+    mean = fsum((*offsets, fsum(score.value / n), fsum(score.correction / n)))
     return _Observations(n, mean, histograms)
+
+
+def _score_extreme(model: _Model, gamma: float, data: _Observations, *, maximum: bool) -> tuple[list[float], bool]:
+    """Optimize S on the support and check whether every row attains it.
+
+    Given a separator, an optimal row must attain the optimum in each
+    eliminated subtree. This can be checked on the same occupied clique
+    cells used for fitting, including ties. No Gibbs masses are needed.
+    """
+    extreme = np.max if maximum else np.min
+    terms: list[float] = []
+    messages: dict[int, _Sum] = {}
+    attained = True
+    for i, bucket in enumerate(model.plan):
+        score = _bucket_score(model, bucket, gamma)
+        for child in bucket.children:
+            score.merge(messages.pop(child), model.plan[child].scope[1:], bucket.scope)
+        reference = extreme(score.value, axis=0)
+        shifted = (score.value - reference) + score.correction
+        best = extreme(shifted, axis=0)
+        attained = attained and bool(np.all((shifted == best).ravel()[data.histograms[i].cells]))
+        if bucket.parent is None:
+            terms.extend((float(reference), float(best)))
+        else:
+            message = _Sum(reference, best)
+            message.center(terms)
+            messages[i] = message
+    return terms, attained

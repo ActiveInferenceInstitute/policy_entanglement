@@ -45,6 +45,50 @@ class _Artifact(NamedTuple):
     digest: str
 
 
+# Regression and readiness are the only writers after the provisional inventory.
+# Keep individual names here so adding a file under a report directory fails closed.
+_LATE_OUTPUTS = frozenset(
+    {
+        "output/reports/coverage.json",
+        "output/reports/test_results.json",
+        "output/reports/pytest_regression_gate.log",
+        "output/reports/release_readiness.md",
+        "output/reports/release_readiness.json",
+        "output/reports/release_index.md",
+        "output/reports/release_note.md",
+        *(
+            f"output/{directory}/{stream}.txt"
+            for directory in (
+                "reports/pytest_regression_gate_capture",
+                "logs/boundary_lake",
+                "logs/regression_gate_lean",
+            )
+            for stream in ("stdout", "stderr")
+        ),
+    }
+)
+
+
+class ReleaseInventory:
+    """Keep validated stage bytes in memory across regression and final sealing."""
+
+    def __init__(self) -> None:
+        self._baseline: dict[str, _Artifact] | None = None
+
+    def checkpoint(self, inventory: dict[str, _Artifact], *, provisional: bool) -> None:
+        frozen = {name: item for name, item in inventory.items() if name not in _LATE_OUTPUTS}
+        if provisional and self._baseline is None:
+            self._baseline = frozen
+            return
+        if self._baseline is None or provisional:
+            raise ValueError("release requires exactly one pre-regression inventory")
+        changed = sorted(
+            name for name in frozen.keys() | self._baseline.keys() if frozen.get(name) != self._baseline.get(name)
+        )
+        if changed:
+            raise ValueError(f"release artifacts changed after validation: {changed}")
+
+
 def _walk_error(exc: OSError) -> None:
     raise exc
 
@@ -185,6 +229,7 @@ def write_manifest(
     hash_all: bool = False,
     provisional: bool = False,
     release_source: tuple[str, str] | None = None,
+    release_inventory: ReleaseInventory | None = None,
 ) -> Path:
     """Inventory artifacts after the selected stages, retaining the original table layout."""
     output = project_root / "output"
@@ -195,6 +240,10 @@ def write_manifest(
     stages = cast(list[StageSummary], run_summary["stages"])
     total = float(cast(float, run_summary["total_wall_s"]))
     inventory = _inventory(project_root, hash_all=hash_all)
+    if release_inventory is not None:
+        if not hash_all:
+            raise ValueError("release inventory requires full hashes")
+        release_inventory.checkpoint(inventory, provisional=provisional)
     if all(stage["returncode"] == 0 for stage in stages):
         check_stage_outputs(project_root, (stage["script"] for stage in stages))
     lines = [

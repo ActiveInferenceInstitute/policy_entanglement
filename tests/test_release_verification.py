@@ -22,7 +22,7 @@ from lean.mathlib_proofs_gate import ALLOWED_AXIOMS, _sweep_certificate, audit_t
 from manuscript.readiness import write_release_readiness
 from manuscript.readiness_audit import current_run_budget
 from orchestration import run_all
-from orchestration.manifest import StageSummary, write_manifest
+from orchestration.manifest import ReleaseInventory, StageSummary, write_manifest
 from orchestration.release import _PDF, _ReleaseRun, _required_outputs, _source_identity
 
 PROJECT = Path(__file__).resolve().parents[1]
@@ -60,16 +60,47 @@ def _publish(root: Path, source: tuple[str, str] | None, stages: list[StageSumma
     )
 
 
+def _coverage(percent: float = 97.5) -> dict:
+    def summary(n: int) -> dict:
+        return {
+            "covered_lines": 30 * n,
+            "num_statements": 30 * n,
+            "covered_branches": round((percent * 0.4 - 30) * n),
+            "num_branches": 10 * n,
+            "percent_covered": percent,
+        }
+
+    return {
+        "meta": {"branch_coverage": True},
+        "totals": summary(len(CRITICAL_COVERAGE_MODULES)),
+        "files": {name: {"summary": summary(1)} for name in CRITICAL_COVERAGE_MODULES},
+    }
+
+
 def _reports(root: Path) -> None:
     reports = root / "output/reports"
     revision = _git(root, "rev-parse", "--short", "HEAD")
     _write(reports / "dashboard_invariants.txt", f"git rev: {revision}\n[PASS] normalized\nsummary: 1 / 1 passed\n")
     _write(root / "output/data/dashboard_payload.json", {"git_rev": revision, "invariants": [{"passed": True}]})
-    for name, schema in (("policy_lab", "policy-lab/v1"), ("inference_studio", "inference-studio/v1")):
-        payload = {"schema": schema, "cases": {"pair": {"scores": [1.0, -1.0]}}}
-        data = json.dumps(payload, separators=(",", ":"))
-        _write(root / f"output/data/{name}.json", data)
-        _write(root / f"output/web/{name}.html", f'<script type="application/json" id="data">{data}</script>')
+    from dataclasses import asdict
+
+    from dashboard_types.experiment import lab_presets, run_experiment
+    from dashboard_types.lab import render_lab
+    from dashboard_types.observations import StudioGrid, independent_case, trajectory_case
+    from dashboard_types.studio import render_studio
+
+    specs = lab_presets()
+    grid = StudioGrid(profile_points=3)
+    lab = {key: run_experiment(spec, steps=3) for key, spec in specs.items()}
+    studio = {key: independent_case(spec, grid) for key, spec in specs.items() if key != "chain"}
+    trace = json.loads((PROJECT / "tests/fixtures/sampled_rollout_v1.json").read_bytes())
+    studio["path"] = trajectory_case(trace, grid)
+    for name, payload, render in (
+        ("policy_lab", {"schema": "policy-lab/v1", "cases": lab}, render_lab),
+        ("inference_studio", {"schema": "inference-studio/v1", "grid": asdict(grid), "cases": studio}, render_studio),
+    ):
+        _write(root / f"output/data/{name}.json", payload)
+        _write(root / f"output/web/{name}.html", render(payload))
     sweep, samples = _sweep_certificate()
     _write(
         reports / "mathlib_axioms.json",
@@ -81,19 +112,24 @@ def _reports(root: Path) -> None:
     )
     _write(reports / "IsingSweep.lean", "import MathlibProofs\n" + sweep)
     log = reports / "pytest_regression_gate.log"
-    _write(log, "=== 2 passed, 1 skipped in 0.3s ===\n")
+    selection = {
+        "config": "pyproject.toml",
+        "markexpr": "not slow",
+        "keyword": "",
+        "collected": 4,
+        "deselected": 1,
+        "selected": 3,
+        "slow_collected": 1,
+        "slow_selected": 0,
+    }
+    _write(log, f"pytest selection: {json.dumps(selection)}\n=== 2 passed, 1 skipped, 1 deselected in 0.3s ===\n")
     coverage = reports / "coverage.json"
-    _write(
-        coverage,
-        {
-            "totals": {"percent_covered": 97.5},
-            "files": {name: {"summary": {"percent_covered": 97.5}} for name in CRITICAL_COVERAGE_MODULES},
-        },
-    )
+    _write(coverage, _coverage())
     _write(
         reports / "test_results.json",
         {
             "generated_by": "scripts/regression_gate.py",
+            "selection": selection,
             "git_rev": revision,
             "python_inputs_sha256": _source_digest(root),
             "coverage_sha256": _file_digest(coverage),
@@ -121,6 +157,7 @@ def _reports(root: Path) -> None:
 def recorded(tmp_path_factory: pytest.TempPathFactory) -> Path:
     root = tmp_path_factory.mktemp("recorded")
     for name in (
+        "pyproject.toml",
         "scripts/_bootstrap.py",
         "scripts/gate.py",
         "scripts/run_all.py",
@@ -135,6 +172,8 @@ def recorded(tmp_path_factory: pytest.TempPathFactory) -> Path:
     _write(root / "docs/manuscript/refs/labels.yaml", {"figures": {"example": {"path": "output/figures/one.png"}}})
     _write(root / "scripts/regression_baseline.json", {"test_count_min": 5, "invariant_count_min": 1})
     _write(root / "docs/manuscript/INDEX.md", "Initial index")
+    for name in CRITICAL_COVERAGE_MODULES:
+        _write(root / name, "value = 1\n")
     _write(root / "src/viewer/app.js", "const count = 1;\n")
     _git(root, "init", "--quiet")
     _git(root, "add", ".")
@@ -266,6 +305,75 @@ def test_rehashed_but_inconsistent_reports_fail_independent_checks(
         run_all.verify_release(release)
 
 
+@pytest.mark.parametrize("change", ["missing", "line_only", "omission", "extra", "counts", "total", "percent"])
+def test_regression_rejects_incomplete_coverage_even_with_a_matching_digest(release: Path, change: str) -> None:
+    reports = release / "output/reports"
+    coverage = reports / "coverage.json"
+    data = _coverage()
+    module = data["files"]["src/manuscript/status.py"]
+    if change == "missing":
+        del data["meta"]
+    elif change == "line_only":
+        data["meta"]["branch_coverage"] = False
+    elif change == "omission":
+        del data["files"]["src/manuscript/status.py"]
+    elif change == "extra":
+        data["files"]["src/retired.py"] = module
+    elif change == "counts":
+        del module["summary"]["num_branches"]
+    elif change == "total":
+        data["totals"].update(covered_lines=149, covered_branches=46)
+    else:
+        module["summary"]["percent_covered"] = 100.0
+    _write(coverage, data)
+    tests = reports / "test_results.json"
+    _write(tests, {**json.loads(tests.read_text()), "coverage_sha256": _file_digest(coverage)})
+    _publish(release, _source_identity(release))
+    with pytest.raises(ValueError, match="coverage"):
+        run_all.verify_release(release)
+
+
+@pytest.mark.parametrize(
+    "updates",
+    [
+        {"keyword": "subset"},
+        {"markexpr": "not requires_pymdp"},
+        {"config": "pytest.ini"},
+        {"collected": 5},
+        {"selected": True},
+        {"slow_collected": 0},
+        {"slow_collected": 2, "slow_selected": 1},
+    ],
+)
+def test_release_requires_effective_selection_even_if_recorded_argv_is_canonical(release: Path, updates: dict) -> None:
+    reports = release / "output/reports"
+    tests = reports / "test_results.json"
+    report = json.loads(tests.read_text())
+    report["selection"].update(updates)
+    log = reports / "pytest_regression_gate.log"
+    _write(
+        log,
+        "pytest selection: "
+        + json.dumps(report["selection"])
+        + "\n=== 2 passed, 1 skipped, 1 deselected in 0.3s ===\n",
+    )
+    report["pytest_log_sha256"] = _file_digest(log)
+    _write(tests, report)
+    _publish(release, _source_identity(release))
+    with pytest.raises(ValueError, match="selection"):
+        run_all.verify_release(release)
+
+
+def test_readiness_separates_collected_from_selected_tests(release: Path) -> None:
+    payload = json.loads((release / "output/reports/release_readiness.json").read_text())
+    assert payload["tests"]["summary"] == "4 collected, 1 deselected, 3 selected, 2 passed + 1 skipped"
+    payload["tests"]["summary"] = "3 collected, 2 passed + 1 skipped"
+    _write(release / "output/reports/release_readiness.json", payload)
+    _publish(release, _source_identity(release))
+    with pytest.raises(ValueError, match="readiness summary"):
+        run_all.verify_release(release)
+
+
 def test_strict_verification_requires_a_checkout_and_fresh_artifacts(
     release: Path, tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -336,7 +444,36 @@ def test_studio_and_lab_producers_bind_their_actual_bundles(release: Path) -> No
     lab_main(["--preset", "pair", "--steps", "3"], output_dir=release / "output")
     studio_main(["--preset", "pair", "--profile-points", "3"], output_dir=release / "output")
     _publish(release, _source_identity(release))
-    assert run_all.verify_release(release)["release_verified"] is True
+    with pytest.raises(ValueError, match="release cases"):
+        run_all.verify_release(release)
+
+
+def test_release_rejects_a_retired_body(release: Path) -> None:
+    _write(release / "output/manuscript/6D_retired.md", "Old section")
+    _publish(release, _source_identity(release))
+    with pytest.raises(ValueError, match="6D_retired"):
+        run_all.verify_release(release)
+
+
+def test_rehashed_same_name_sweep_is_insufficient(release: Path) -> None:
+    path = release / "output/reports/IsingSweep.lean"
+    lines = path.read_text().splitlines(keepends=True)
+    index = next(i for i, line in enumerate(lines) if line.startswith("theorem point0 :"))
+    lines[index] = "theorem point0 : True := trivial\n"
+    _write(path, "".join(lines))
+    _publish(release, _source_identity(release))
+    with pytest.raises(ValueError, match="Ising sweep"):
+        run_all.verify_release(release)
+
+
+@pytest.mark.parametrize("name", ["policy_lab", "inference_studio"])
+def test_rehashed_script_only_viewer_is_insufficient(release: Path, name: str) -> None:
+    bundle = json.loads((release / f"output/data/{name}.json").read_bytes())
+    data = json.dumps(bundle, separators=(",", ":"))
+    _write(release / f"output/web/{name}.html", f'<script type="application/json" id="data">{data}</script>')
+    _publish(release, _source_identity(release))
+    with pytest.raises(ValueError, match="does not embed"):
+        run_all.verify_release(release)
 
 
 @pytest.mark.parametrize("content", ["1 passed in 1s", "3 passed in 1s"])
@@ -354,7 +491,11 @@ def test_corresponding_log_digest_cannot_mask_changed_outcomes(release: Path, co
 def test_release_enforces_critical_coverage_independently_of_the_total(release: Path) -> None:
     reports = release / "output/reports"
     coverage = reports / "coverage.json"
-    _write(coverage, {"totals": {"percent_covered": 97.5}, "files": {}})
+    data = _coverage()
+    data["files"]["src/manuscript/status.py"]["summary"].update(covered_branches=7, percent_covered=92.5)
+    for name in ("src/manuscript/pdf_validation.py", "src/visualizations/metadata.py"):
+        data["files"][name]["summary"].update(covered_branches=10, percent_covered=100.0)
+    _write(coverage, data)
     tests = reports / "test_results.json"
     _write(tests, {**json.loads(tests.read_text()), "coverage_sha256": _file_digest(coverage)})
     _publish(release, _source_identity(release))
@@ -406,12 +547,83 @@ def test_noncanonical_source_root_cannot_bind_parent_git_evidence(release: Path)
 def test_rehashed_aggregate_coverage_below_floor_still_fails(release: Path) -> None:
     reports = release / "output/reports"
     coverage = reports / "coverage.json"
-    _write(coverage, {"totals": {"percent_covered": 94.0}})
+    _write(coverage, _coverage(92.5))
     tests = reports / "test_results.json"
     report = json.loads(tests.read_text())
     report["coverage_sha256"] = _file_digest(coverage)
-    report["project"]["coverage_percent"] = report["summary"]["project_coverage"] = 94.0
+    report["project"]["coverage_percent"] = report["summary"]["project_coverage"] = 92.5
     _write(tests, report)
     _publish(release, _source_identity(release))
     with pytest.raises(ValueError, match="regression thresholds"):
+        run_all.verify_release(release)
+
+
+@pytest.mark.parametrize("change", ["overwrite", "add", "remove", "late"])
+def test_release_carries_forward_validated_bytes(tmp_path: Path, change: str) -> None:
+    guard = ReleaseInventory()
+    product = tmp_path / "output/reports/validated.txt"
+    _write(product, "good")
+
+    def checkpoint(provisional: bool) -> Path:
+        return write_manifest(
+            project_root=tmp_path,
+            hash_all=True,
+            provisional=provisional,
+            release_inventory=guard,
+            run_summary={"stages": [_stages()[0]], "total_wall_s": 1.0},
+        )
+
+    with pytest.raises(ValueError, match="pre-regression inventory"):
+        checkpoint(False)
+    manifest = checkpoint(True)
+    snapshot = manifest.read_bytes()
+    _write(tmp_path / "output/reports/coverage.json", {"result": "new"})
+    _write(tmp_path / "output/reports/release_readiness.md", "ready")
+    if change == "late":
+        assert checkpoint(False).read_bytes() != snapshot
+        return
+    if change == "overwrite":
+        _write(product, "evil")
+    elif change == "add":
+        _write(product.with_name("extra.txt"), "extra")
+    else:
+        product.unlink()
+    with pytest.raises(ValueError, match="changed after validation"):
+        checkpoint(False)
+    assert manifest.read_bytes() == snapshot
+
+
+def test_untracked_manuscript_body_is_not_release_input(release: Path) -> None:
+    _write(release / "docs/manuscript/6D_extra.md", "# Extra")
+    with pytest.raises(ValueError, match="untracked manuscript bodies"):
+        _source_identity(release)
+
+
+@pytest.mark.parametrize("field", ["input", "rows", "csv", "checkpoints", "profile", "endpoint"])
+def test_rerendered_viewer_needs_consistent_data(release: Path, field: str) -> None:
+    from dashboard_types.lab import render_lab
+    from dashboard_types.studio import render_studio
+
+    lab = field in {"input", "rows"}
+    name = "policy_lab" if lab else "inference_studio"
+    path = release / f"output/data/{name}.json"
+    payload = json.loads(path.read_bytes())
+    pair = payload["cases"]["pair"]
+    if field == "input":
+        pair["input_json"] += " "
+    elif field == "rows":
+        pair["rows"].pop()
+    elif field == "csv":
+        pair["csv"] += "1,1\n"
+    elif field == "checkpoints":
+        pair["checkpoints"].clear()
+    elif field == "profile":
+        pair["checkpoints"][-1]["profile"].pop()
+    else:
+        flags = pair["checkpoints"][-1]["endpoint_accepted"]
+        flags[0] = not flags[0]
+    _write(path, payload)
+    _write(release / f"output/web/{name}.html", (render_lab if lab else render_studio)(payload))
+    _publish(release, _source_identity(release))
+    with pytest.raises(ValueError, match="mismatch|inconsistent|incomplete"):
         run_all.verify_release(release)

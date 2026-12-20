@@ -18,8 +18,9 @@ items by category are:
   [[THMREF:thm_4_2]] decides whether a finite minimum exists. The
   remaining challenge is to verify the premises from structural
   restrictions on the policy model.
-- **Q5 (identifiability).** A known, nonconstant effective score
-  identifies its scalar strength. Which environments distinguish
+- **Q5 (identifiability).** For a fixed base, a known effective score
+  that varies on the positive support identifies its scalar strength.
+  Which environments distinguish
   the interaction potential from the coupling cost when both are
   unknown?
 - **Q14 (verified numerical error).** Extend the finite Ising checks

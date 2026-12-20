@@ -168,3 +168,22 @@ def test_ambiguous_model_is_rejected(tmp_path: Path, source: str) -> None:
     file.write_text(source)
     with pytest.raises(ValueError):
         load_model(file)
+
+
+def test_studio_resolves_rejected_zero_below_absolute_tolerance(tmp_path: Path) -> None:
+    spec = lab_presets()["pair"]
+    spec["factors"][0]["j"] = [[1e12, 0.0], [0.0, 1e12]]
+    source = tmp_path / "pairs.csv"
+    source.write_text("S1,S2\n" + "0,0\n" * 20)
+    study = independent_case(spec, StudioGrid(), observations=source)
+    for fit in study["checkpoints"]:
+        cutoff = fit["relative_log_threshold"]
+        expected = -math.log(math.expm1(-cutoff / fit["horizon"])) / 1e12
+        low, high = fit["confidence_interval"]
+        assert low == pytest.approx(max(0, expected), rel=1e-8, abs=0)
+        assert high == StudioGrid().max_lambda
+        assert fit["profile"][-1]["relative"] >= cutoff
+        assert fit["endpoint_accepted"] == (expected <= 0, True)
+        assert (fit["profile"][0]["relative"] >= cutoff) == (expected <= 0)
+    assert study["checkpoints"][0]["endpoint_accepted"] == (True, True)
+    assert study["checkpoints"][-1]["endpoint_accepted"] == (False, True)

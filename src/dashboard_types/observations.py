@@ -106,6 +106,7 @@ def independent_case(spec: _Record, grid: StudioGrid, *, observations: Path | No
                 "relative_log_threshold": fit.relative_log_threshold,
                 "mixture_log_gain": fit.relative_log_mixture - fit.relative_profile[0],
                 "confidence_interval": fit.confidence_interval,
+                "endpoint_accepted": fit.endpoint_accepted,
                 "information": fit.fisher_information,
                 "score": fit.gradient,
                 "profile": [
@@ -168,6 +169,10 @@ def trajectory_case(trace: _Record, grid: StudioGrid, *, verify_agent: bool = Fa
     evidence = full.pop("steps")
     checkpoints.append(full)
     for checkpoint in checkpoints:
+        profile = checkpoint["profile"]
+        checkpoint["endpoint_accepted"] = tuple(
+            profile[i]["log_likelihood"] >= checkpoint["log_threshold"] for i in (0, -1)
+        )
         peak = checkpoint["fitted_log_likelihood"]
         checkpoint["relative_log_threshold"] = checkpoint["log_threshold"] - peak
         for point in checkpoint["profile"]:

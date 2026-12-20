@@ -5,6 +5,8 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import json
+import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -12,6 +14,7 @@ from pathlib import Path
 import pytest
 
 from gates import regression_gate as rg
+from gates.regression_pytest import _validate_coverage_scope, _validate_selection
 
 PROJECT = Path(__file__).resolve().parent.parent
 SCRIPT = PROJECT / "scripts" / "regression_gate.py"
@@ -467,6 +470,7 @@ def test_fresh_snapshot_cannot_reuse_old_coverage(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, expected: int, addopts: str, rc: int
 ) -> None:
     """Exercise a real pytest-cov subprocess on an independent miniature project."""
+    (tmp_path / "pyproject.toml").write_text('[tool.coverage.run]\nomit = ["*/__init__.py"]\n')
     (tmp_path / "src").mkdir()
     (tmp_path / "src/__init__.py").touch()
     (tmp_path / "src/example.py").write_text("def square(x):\n    return x * x\n")
@@ -496,6 +500,8 @@ def test_fresh_snapshot_cannot_reuse_old_coverage(
         with pytest.raises(ValueError, match="did not produce fresh coverage"):
             rg._test_metrics(report, project_root=tmp_path, coverage_path=coverage)
     else:
+        _validate_selection(report["selection"], 1, marker="", log=(reports / "pytest.log").read_text())
+        _validate_coverage_scope(tmp_path, coverage)
         assert report["project"]["coverage_percent"] == 100.0
         assert report["coverage_sha256"] == hashlib.sha256(coverage.read_bytes()).hexdigest()
 
@@ -533,3 +539,58 @@ def test_fingerprint_refuses_linked_inputs(tmp_path: Path, linked_path: str) -> 
     (root / linked_path).symlink_to(tmp_path / "elsewhere")
     with pytest.raises(ValueError, match="cannot verify linked"):
         rg._source_digest(root)
+
+
+def test_real_cli_pins_selection_and_branch_coverage_despite_local_configs(tmp_path: Path) -> None:
+    """Run the actual script without PYTHONPATH. The failing test must still execute."""
+    for relative in (
+        "scripts/regression_gate.py",
+        "scripts/_bootstrap.py",
+        "scripts/regression_baseline.json",
+        "pyproject.toml",
+    ):
+        (tmp_path / relative).parent.mkdir(exist_ok=True)
+        shutil.copyfile(PROJECT / relative, tmp_path / relative)
+    shutil.copytree(PROJECT / "src/gates", tmp_path / "src/gates", ignore=shutil.ignore_patterns("__pycache__"))
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests/test_local.py").write_text(
+        "import pytest\n"
+        "def test_keep(): pass\n"
+        "def test_failure(): assert False\n"
+        "@pytest.mark.slow\ndef test_slow(): pass\n"
+    )
+    (tmp_path / "pytest.ini").write_text("[pytest]\naddopts = -k keep\n")
+    (tmp_path / ".coveragerc").write_text("[run]\nbranch = False\nomit = */regression_gate.py\n")
+    env = {k: v for k, v in os.environ.items() if k not in {"PYTHONPATH", "REGRESSION_GATE_USE_EXISTING_TEST_REPORT"}}
+    env.update(
+        PYTEST_ADDOPTS="-m 'not slow'",
+        COVERAGE_FILE=str(tmp_path / ".coverage"),
+        COVERAGE_RCFILE=str(tmp_path / ".coveragerc"),
+    )
+    result = subprocess.run(
+        [sys.executable, "-B", "scripts/regression_gate.py"],
+        cwd=tmp_path,
+        capture_output=True,
+        env=env,
+        text=True,
+        timeout=45,
+    )
+    reports = tmp_path / "output/reports"
+    assert result.returncode == 1 and (reports / "test_results.json").exists(), (result.stdout, result.stderr)
+    report = json.loads((reports / "test_results.json").read_text())
+    log = (reports / "pytest_regression_gate.log").read_text()
+    assert report["project"]["failed"] == 1 and report["project"]["passed"] == 1, log
+    assert report["selection"] == {
+        "config": "pyproject.toml",
+        "keyword": "",
+        "markexpr": "not slow",
+        "collected": 3,
+        "selected": 2,
+        "deselected": 1,
+        "slow_collected": 1,
+        "slow_selected": 0,
+    }
+    _validate_selection(report["selection"], 2, marker="not slow", log=log)
+    _validate_coverage_scope(tmp_path, reports / "coverage.json")
+    with pytest.raises(ValueError, match="log disagrees"):
+        _validate_selection(report["selection"], 2, marker="not slow", log=log.replace("1 deselected", "2 deselected"))
