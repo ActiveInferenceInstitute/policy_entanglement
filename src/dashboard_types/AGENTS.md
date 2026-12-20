@@ -27,6 +27,16 @@ and [`scripts/build_dashboard.py`](../../scripts/build_dashboard.py).
 - **Invariants:** `evaluate_invariants()` returns pass/fail rows written to
   `output/reports/dashboard_invariants.txt` for the regression gate.
 
+## Offline experiments
+
+`experiment.py` defines JSON models and the bounded sweep over
+`lean.factor_inference`. `lab.py` loads the bundled `lab_assets/` and
+embeds safe JSON into one HTML file. `charts.js` handles drawing and
+`app.js` handles state, navigation and export. Exercise the numerical and
+file contracts with `tests/test_policy_lab.py` and the optional browser
+test in `tests/browser/policy_lab.cjs`. See the
+[lab guide](../../docs/guides/policy_lab.md).
+
 ## Tests
 
 [`tests/test_dashboard_types.py`](../../tests/test_dashboard_types.py),

@@ -14,6 +14,16 @@ Shared dashboard datatypes and the dashboard builder, imported as
 | `plotly_traces.py` | Shared Plotly trace/layout helpers. |
 | `dashboard.py` | Re-export facade over the modules above. |
 
+## Offline experiments
+
+`experiment.py` defines JSON models and the bounded sweep over
+`lean.factor_inference`. `lab.py` loads the bundled `lab_assets/` and
+embeds safe JSON into one HTML file. `charts.js` handles drawing and
+`app.js` handles state, navigation and export. Exercise the numerical and
+file contracts with `tests/test_policy_lab.py` and the optional browser
+test in `tests/browser/policy_lab.cjs`. See the
+[lab guide](../../docs/guides/policy_lab.md).
+
 Consumed by `reporting.interactive_dashboard` and
 `scripts/build_dashboard.py`. Tests:
 `tests/test_dashboard_types.py` and

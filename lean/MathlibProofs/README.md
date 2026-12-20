@@ -7,6 +7,18 @@ uses [Mathlib v4.35.0](lakefile.lean). The
 manuscript registry. The [refinement roadmap](../ActinfPolicyEntanglement/MathlibRefinementRoadmap.md)
 maps those entries to the results here and records the remaining limits.
 
+## Calibration and the biased pair
+
+[Calibration](MathlibProofs/Calibration.lean) shows that a nonconstant
+score on the positive support identifies the coupling from its mean.
+The derivative of KL to the zero-coupling law is the coupling times
+the tilted variance. [SymmetryBreaking](MathlibProofs/SymmetryBreaking.lean)
+proves continuity of total correlation at the boundary, its limit when
+one policy uniquely maximizes the score, and a binary example with
+strictly increasing mean and baseline KL but eventually less dependence.
+The [Policy Lab guide](../../docs/guides/policy_lab.md) gives the precise
+hypotheses and connects this example to the floating-point sweep.
+
 ## Build and audit
 
 Run the following from the repository root.
