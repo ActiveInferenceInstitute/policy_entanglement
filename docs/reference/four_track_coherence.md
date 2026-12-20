@@ -96,20 +96,21 @@ stage produces inputs for the next.
 12. manuscript_variables.py   → output/data/manuscript_variables.json (every [[VAR:...]] value)
 13. build_dashboard.py        → output/web/dashboard.html + output/data/dashboard_payload.json
                                   + output/reports/dashboard_invariants.txt
-14. generate_index.py         → docs/manuscript/INDEX.md (auto-generated from registry)
-15. generate_theorem_map.py   → docs/reference/_theorem_map.md (per-theorem four-track wiring)
-16. inject_manuscript_variables.py
+14. explore.py                → output/web/policy_lab.html + output/data/policy_lab.json
+15. generate_index.py         → docs/manuscript/INDEX.md (auto-generated from registry)
+16. generate_theorem_map.py   → docs/reference/_theorem_map.md (per-theorem four-track wiring)
+17. inject_manuscript_variables.py
                               → output/manuscript/*.md   (every token resolved into rendered prose)
-17. validate_outputs.py       → CI gate: every artifact present and well-formed
-18. validate_manuscript.py    → CI gate: every token resolves, no hardcoded numbers,
+18. validate_outputs.py       → CI gate: every artifact present and well-formed
+19. validate_manuscript.py    → CI gate: every token resolves, no hardcoded numbers,
                                  no British spellings, **four-track wiring is coherent**
-19. regression_gate.py        → CI gate: test/coverage/invariant/Lean-budget drift
+20. regression_gate.py        → CI gate: test/coverage/invariant/Lean-budget drift
 ```
 
 The project-local dispatcher is `scripts/run_all.py`. Parent template
 tooling may delegate into this project, but the source of truth for this
 project's stage list, manifest, and optional PDF / MathlibProofs gates
-is the `SCRIPTS` table in `scripts/run_all.py`.
+is the `SCRIPTS` table in `src/orchestration/run_all.py`.
 
 For the more detailed dependency narrative, including why
 `manuscript_variables.py` runs after the empirical sidecar producers,
