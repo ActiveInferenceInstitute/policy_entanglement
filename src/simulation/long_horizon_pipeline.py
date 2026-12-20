@@ -8,6 +8,7 @@ import json
 import time
 from pathlib import Path
 
+from lean._numeric_json import _finite_json_float
 from simulation import hyperparameters as H  # noqa: N812 - H = hyperparameters (manuscript convention).
 from simulation.agents import PYMDP_INSTALL_HINT, pymdp_available
 from simulation.long_horizon import long_horizon_rollout, long_horizon_summary
@@ -142,14 +143,18 @@ def run_long_horizon_cli(project_root: Path, argv: list[str]) -> int:
     )
     sampled.add_argument("--seed", type=int, default=H.LONG_HORIZON_SEED, help="Root RNG seed.")
     sampled.add_argument("--horizon", type=int, default=H.LONG_HORIZON_STEPS, help="Number of decisions.")
-    sampled.add_argument("--lam", type=float, default=H.LONG_HORIZON_LAMBDA, help="Coupling strength.")
+    sampled.add_argument("--lam", type=_finite_json_float, default=H.LONG_HORIZON_LAMBDA, help="Coupling strength.")
     sampled.add_argument(
         "--tail-window",
         type=int,
         help="Tail width, defaulting to the smaller of half the horizon and the configured width.",
     )
-    sampled.add_argument("--transition-noise", type=float, default=0.0, help="Uniform mixture weight in B, in [0, 1].")
-    sampled.add_argument("--emission-noise", type=float, default=0.0, help="Uniform mixture weight in A, in [0, 1].")
+    sampled.add_argument(
+        "--transition-noise", type=_finite_json_float, default=0.0, help="Uniform mixture weight in B, in [0, 1]."
+    )
+    sampled.add_argument(
+        "--emission-noise", type=_finite_json_float, default=0.0, help="Uniform mixture weight in A, in [0, 1]."
+    )
     sampled.add_argument(
         "--output-dir",
         type=Path,
@@ -162,14 +167,18 @@ def run_long_horizon_cli(project_root: Path, argv: list[str]) -> int:
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
     )
     fit.add_argument("trace", type=Path, help="JSON file emitted by the sampled command.")
-    fit.add_argument("--max-lambda", type=float, default=H.PARAMETER_SWEEP_LAMBDAS.stop, help="Upper bound for λ.")
+    fit.add_argument(
+        "--max-lambda", type=_finite_json_float, default=H.PARAMETER_SWEEP_LAMBDAS.stop, help="Upper bound for λ."
+    )
     fit.add_argument(
         "--profile-points",
         type=int,
         default=H.PARAMETER_SWEEP_LAMBDAS.num,
         help="Fixed uniform mixture grid size including 0 and the upper bound.",
     )
-    fit.add_argument("--alpha", type=float, default=_DEFAULT_ALPHA, help="Confidence sequence error level.")
+    fit.add_argument(
+        "--alpha", type=_finite_json_float, default=_DEFAULT_ALPHA, help="Confidence sequence error level."
+    )
     fit.add_argument("--verify-agent", action="store_true", help="Also rerun pymdp using matching package versions.")
     fit.add_argument(
         "--output-dir",

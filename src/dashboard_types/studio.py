@@ -10,7 +10,7 @@ from typing import Any
 
 from dashboard_types.experiment import lab_presets
 from dashboard_types.observations import StudioGrid, independent_case, trajectory_case
-from dashboard_types.portable import _read_bounded, export_viewer, load_model, render_viewer
+from dashboard_types.portable import _model_argument, _read_bounded, export_viewer, load_model, render_viewer
 from simulation.agents import pymdp_available
 from simulation.sampled_trace import decode_sampled_trace, sampled_report
 
@@ -33,9 +33,9 @@ def studio_main(argv: list[str] | None = None, *, output_dir: Path = Path("outpu
         "--observations", type=Path, help="complete draws in CSV with header S1,S2,… and policy IDs from zero"
     )
     cli.add_argument("--seed", type=int, help="seed for generated data (default 17)")
-    cli.add_argument("--max-lambda", type=float, default=4.0, help="upper search endpoint (default 4)")
+    cli.add_argument("--max-lambda", type=_model_argument, default=4.0, help="upper search endpoint (default 4)")
     cli.add_argument("--profile-points", type=int, default=81, help="fixed grid size (2–201, default 81)")
-    cli.add_argument("--alpha", type=float, default=0.05, help="error probability in (0,1), default 0.05")
+    cli.add_argument("--alpha", type=_model_argument, default=0.05, help="error probability in (0,1), default 0.05")
     cli.add_argument("--output-dir", type=Path, default=output_dir, help="root for web/ and data/")
     args = cli.parse_args(argv)
     if args.observations and not (args.spec or args.preset):

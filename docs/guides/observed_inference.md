@@ -142,17 +142,20 @@ rounded absolute log likelihoods can erase this change.
   A prior-zero policy gives log likelihood $-\infty$ at every coupling,
   so fitting rejects that sample. Missing observations need a different
   likelihood. A mask on any entry, even in a list of rows or a nested
-  factor table, is rejected. Fully observed masked arrays are valid.
-- Centering supported scores before scaling keeps a common offset out
-  of likelihood contrasts. The fitter retains product corrections for
-  cancellation in `J - gamma * Kc`. It rejects integer model values
-  that cannot be represented exactly in float64. Precision already
-  lost in an input float cannot be recovered.
-- If both the endpoint gradient and information vanish numerically for
-  a varying score, the optimizer checks whether every observed score
-  actually attains the corresponding supported extremum. An unresolved
-  sign raises `ValueError`. Rescale the score and bracket together before
-  fitting again.
+  factor table, is rejected. This includes sequence wrappers and object
+  arrays. Fully observed masked arrays are valid. The same checks apply
+  to the grid passed to `mixture_log_threshold`.
+- A large common offset can hide a small difference between policies
+  even when the inputs are representable. The fitter keeps corrections
+  when subtracting costs and forming `J - gamma * Kc`. It accumulates
+  observed score contributions across occupied cells before rounding.
+  Precision already lost in an input float cannot be recovered.
+- A computed zero or subnormal derivative need not imply stationarity.
+  If the local score information is also too small to resolve the sign,
+  the solver needs independent evidence for a boundary optimum, such
+  as all observations attaining the supported extremum. An unresolved
+  search raises `ValueError`. Check the units and rescale the scores and
+  search limits together. A flat model has constant supported scores.
 - `endpoint_accepted` records direct cutoff comparisons at the two
   search limits. The interval solver divides its absolute tolerance
   by the larger of one and the supported score range. This resolves

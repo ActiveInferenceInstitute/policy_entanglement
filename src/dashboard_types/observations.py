@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import csv
 import hashlib
-import json
 import math
 from dataclasses import dataclass
 from pathlib import Path
@@ -17,8 +16,10 @@ from typing import Any
 import numpy as np
 
 from dashboard_types.experiment import model_inputs
+from lean._numeric_json import _canonical_input
+from lean.coupling import _scalar
 from lean.observed_inference import PreparedFactorModel
-from simulation.trajectory_inference import fit_conditional_actions, fit_sampled_trace
+from simulation.trajectory_inference import _fit_sampled_trace, fit_conditional_actions
 
 _Record = dict[str, Any]
 _MAX_ROWS = 4096
@@ -35,6 +36,8 @@ class StudioGrid:
     def __post_init__(self) -> None:
         if type(self.profile_points) is not int or not 2 <= self.profile_points <= 201:
             raise ValueError("choose 2 to 201 profile points")
+        _scalar(self.max_lambda, "max_lambda")
+        _scalar(self.alpha, "alpha")
         if not 0 < self.alpha < 1 or not math.isfinite(self.max_lambda) or self.max_lambda <= 0:
             raise ValueError("alpha must be in (0,1) and max-lambda finite and positive")
         if len(set(np.linspace(0, self.max_lambda, self.profile_points))) != self.profile_points:
@@ -61,10 +64,6 @@ def _read_rows(source: Path, streams: int) -> list[list[int]]:
                 raise ValueError(f"CSV exceeds {_MAX_ROWS} observations")
             rows.append([int(x) for x in row])
         return rows
-
-
-def _canonical(data: Any) -> str:
-    return json.dumps(data, separators=(",", ":"), sort_keys=True, allow_nan=False)
 
 
 def _digest(text: str) -> str:
@@ -122,13 +121,14 @@ def independent_case(spec: _Record, grid: StudioGrid, *, observations: Path | No
                 "pairs": [p.tolist() for p in fit.result.factor_marginals],
             }
         )
+    source = _canonical_input(spec)
     csv_text = ",".join(f"S{i + 1}" for i in range(streams)) + "\n"
     csv_text += "".join(",".join(map(str, row)) + "\n" for row in sample.tolist())
     return {
         "kind": "independent",
         "title": spec["title"],
-        "input_json": _canonical(spec),
-        "sha256": _digest(_canonical(spec)),
+        "input_json": source,
+        "sha256": _digest(source),
         "csv": csv_text,
         "csv_sha256": _digest(csv_text),
         "seed": seed if observations is None else None,
@@ -144,22 +144,23 @@ def trajectory_case(trace: _Record, grid: StudioGrid, *, verify_agent: bool = Fa
         raise ValueError("expected a sampled-rollout/v1 path")
     steps = path["steps"]
     looks = _looks(len(steps))
-    full = fit_sampled_trace(
+    # Replay permits small rounding differences in stored model values.
+    # Use the reconstructed score for both prefixes and full path evidence.
+    full, spec = _fit_sampled_trace(
         trace,
         max_lambda=grid.max_lambda,
         profile_points=grid.profile_points,
         alpha=grid.alpha,
         verify_agent=verify_agent,
     )
-    spec = path["spec"]
     checkpoints = []
     for n in looks[:-1]:
         prefix = fit_conditional_actions(
             [step["mean_field_marginals"] for step in steps[:n]],
             [step["sampled_actions"] for step in steps[:n]],
-            coupling_j=spec["coupling_j"],
-            coupling_kc=spec["coupling_kc"],
-            gamma=spec["gamma"],
+            coupling_j=spec.coupling_j,
+            coupling_kc=spec.coupling_kc,
+            gamma=spec.gamma,
             max_lambda=grid.max_lambda,
             profile_points=grid.profile_points,
             alpha=grid.alpha,
@@ -170,17 +171,16 @@ def trajectory_case(trace: _Record, grid: StudioGrid, *, verify_agent: bool = Fa
     checkpoints.append(full)
     for checkpoint in checkpoints:
         profile = checkpoint["profile"]
-        checkpoint["endpoint_accepted"] = tuple(
-            profile[i]["log_likelihood"] >= checkpoint["log_threshold"] for i in (0, -1)
-        )
-        peak = checkpoint["fitted_log_likelihood"]
-        checkpoint["relative_log_threshold"] = checkpoint["log_threshold"] - peak
-        for point in checkpoint["profile"]:
-            point["relative"] = point["log_likelihood"] - peak
+        cutoff = checkpoint["mixture_log_gain"] + math.log(checkpoint["alpha"])
+        checkpoint["endpoint_accepted"] = tuple(profile[i]["log_gain"] >= cutoff for i in (0, -1))
+        peak = checkpoint["fitted_log_gain"]
+        checkpoint["relative_log_threshold"] = cutoff - peak
+        for point in profile:
+            point["relative"] = point["log_gain"] - peak
     return {
         "kind": "trajectory",
         "title": "Noisy trajectory",
-        "input_json": _canonical(trace),
+        "input_json": _canonical_input(trace),
         "sha256": full["trace_sha256"],
         "seed": full["seed"],
         "true_lambda": full["true_lambda"],

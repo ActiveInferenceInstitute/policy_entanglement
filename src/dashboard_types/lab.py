@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from dashboard_types.experiment import lab_presets, run_experiment
-from dashboard_types.portable import export_viewer, load_model, render_viewer
+from dashboard_types.portable import _model_argument, export_viewer, load_model, render_viewer
 
 
 def render_lab(bundle: dict[str, Any]) -> str:
@@ -24,8 +24,8 @@ def lab_main(argv: list[str] | None = None, *, output_dir: Path = Path("output")
     source.add_argument("--preset", choices=specs, help="only run this example (default: all)")
     source.add_argument("--spec", type=Path, help="pairwise model JSON exported from the lab")
     cli.add_argument("--steps", type=int, default=81, help="grid points including endpoints (2–401)")
-    cli.add_argument("--stop", type=float, default=4.0, help="upper end of λ sweep from zero")
-    cli.add_argument("--target-score", type=float, help="solve for λ at this mean score in a single model")
+    cli.add_argument("--stop", type=_model_argument, default=4.0, help="upper end of λ sweep from zero")
+    cli.add_argument("--target-score", type=_model_argument, help="solve for λ at this mean score in a single model")
     cli.add_argument("--output-dir", type=Path, default=output_dir, help="root for web/ and data/")
     args = cli.parse_args(argv)
     try:

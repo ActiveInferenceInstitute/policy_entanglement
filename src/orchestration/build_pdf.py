@@ -95,10 +95,15 @@ def _normalise_render_paths(text: str) -> str:
     return re.sub(r"\]\((?:\.\./){1,2}output/figures/", "](../figures/", text)
 
 
+def _combined_markdown(source_files: Sequence[Path]) -> bytes:
+    """Reproduce the exact Pandoc input from the rendered manuscript bodies."""
+    blocks = [_normalise_render_paths(path.read_text(encoding="utf-8")).rstrip() for path in source_files]
+    return ("\n\n---\n\n".join(blocks) + "\n").encode("utf-8")
+
+
 def _write_combined_markdown(source_files: Sequence[Path], *, combined_md: Path) -> None:
     combined_md.parent.mkdir(parents=True, exist_ok=True)
-    blocks = [_normalise_render_paths(path.read_text(encoding="utf-8")).rstrip() for path in source_files]
-    combined_md.write_text("\n\n---\n\n".join(blocks) + "\n", encoding="utf-8")
+    combined_md.write_bytes(_combined_markdown(source_files))
 
 
 def _clean_combined_artifacts(*, pdf_dir: Path, pdf_path: Path, preamble_tex: Path, xelatex_stdout: Path) -> None:

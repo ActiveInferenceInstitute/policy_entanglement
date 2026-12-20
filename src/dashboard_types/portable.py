@@ -5,7 +5,24 @@ from __future__ import annotations
 import json
 from importlib.resources import files
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any
+
+from lean._numeric_json import _finite_json_float
+from lean.coupling import _scalar
+
+
+def _model_integer(token: str) -> int:
+    value = int(token)
+    _scalar(value, "model integer")
+    return value
+
+
+def _model_argument(token: str) -> float:
+    """Parse numeric CLI arguments under the same rules as model files."""
+    if token.strip().lstrip("+-").isdecimal():
+        return float(_model_integer(token))
+    return _finite_json_float(token)
 
 
 def _read_bounded(path: Path) -> bytes:
@@ -26,7 +43,13 @@ def load_model(path: Path) -> dict[str, Any]:
         return spec
 
     try:
-        model = json.loads(_read_bounded(path), object_pairs_hook=unique)
+        model = json.loads(
+            _read_bounded(path),
+            object_pairs_hook=unique,
+            parse_int=_model_integer,
+            parse_float=_finite_json_float,
+            parse_constant=_finite_json_float,
+        )
     except RecursionError as exc:
         raise ValueError("model is nested too deeply") from exc
     if not isinstance(model, dict):
@@ -50,6 +73,22 @@ def render_viewer(bundle: dict[str, Any], *, assets: str, modules: tuple[str, ..
     return page.replace("<!--BUNDLE-->", data)
 
 
+def _replace_pair(data: Path, web: Path, staged_data: Path, staged_web: Path) -> None:
+    """Publish completed files, rolling back the sidecar if the page cannot be replaced."""
+    saved = staged_data.with_name("previous")
+    if data.exists():
+        saved.hardlink_to(data)
+    staged_data.replace(data)
+    try:
+        staged_web.replace(web)
+    except OSError:
+        if saved.exists():
+            saved.replace(data)
+        else:
+            data.unlink()
+        raise
+
+
 def export_viewer(
     output_dir: Path, name: str, bundle: dict[str, Any], html: str, *, inputs: tuple[Path | None, ...]
 ) -> None:
@@ -59,7 +98,20 @@ def export_viewer(
     for source in inputs:
         if source and any(source.resolve() == p.resolve() or (p.exists() and source.samefile(p)) for p in (data, web)):
             raise ValueError("model input cannot also be an output path")
-    for path, content in ((data, json.dumps(bundle, separators=(",", ":"), allow_nan=False) + "\n"), (web, html)):
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(content, encoding="utf-8")
-        print(path)
+    for path in (data, web):
+        if path.parent.is_symlink() or path.is_symlink() or (path.exists() and not path.is_file()):
+            raise ValueError(f"expected a regular viewer destination: {path}")
+    if data.exists() and web.exists() and data.samefile(web):
+        raise ValueError("viewer destinations must be distinct files")
+
+    # Stage beside each destination to keep both renames on their own filesystem.
+    data.parent.mkdir(parents=True, exist_ok=True)
+    web.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=data.parent) as d, TemporaryDirectory(dir=web.parent) as w:
+        staged_data = Path(d) / data.name
+        staged_web = Path(w) / web.name
+        staged_data.write_text(json.dumps(bundle, separators=(",", ":"), allow_nan=False) + "\n", encoding="utf-8")
+        staged_web.write_text(html, encoding="utf-8")
+        _replace_pair(data, web, staged_data, staged_web)
+    print(data)
+    print(web)

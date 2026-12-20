@@ -8,7 +8,6 @@ Only the joint action tilt depends explicitly on the candidate lambda.
 from __future__ import annotations
 
 import hashlib
-import json
 import math
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -19,15 +18,18 @@ from numpy.typing import ArrayLike, NDArray
 from scipy.optimize import brentq
 from scipy.special import logsumexp, softmax
 
+from lean._numeric_json import _canonical_input
 from lean.coupling import _centered_score, coupling_log_weight
-from lean.joint_dist import _log_product, mean_field_to_joint
-from lean.observed_inference import likelihood_interval, mixture_log_threshold
+from lean.joint_dist import _as_float64, _check_unmasked, _log_product, mean_field_to_joint
+from lean.observed_inference import likelihood_interval
 
 from . import hyperparameters as H  # noqa: N812
 from .sampled_trace import _number, _validate_trace
+from .specs import CoupledEnsembleSpec
 
 ArrayF = NDArray[np.float64]
 _DEFAULT_ALPHA = 0.05
+_MIN_NORMAL = np.finfo(np.float64).tiny
 
 
 @dataclass(frozen=True)
@@ -43,29 +45,41 @@ class _History:
     def log_probs(self, lam: float) -> ArrayF:
         return np.asarray(-logsumexp(self.log_ratios + lam * self.contrasts, axis=1))
 
-    def likelihood(self, lam: float) -> float:
-        return float(self.log_probs(lam).sum())
-
-    def derivatives(self, lam: float) -> tuple[ArrayF, ArrayF]:
+    def derivatives(self, lam: float) -> tuple[ArrayF, ArrayF, float]:
+        """Return the per-decision score and information and the total score."""
         # At zero use the original PMFs. A log/exp round trip can change
         # an exact score tie into an apparent interior maximum.
-        probabilities = self.base_probabilities if lam == 0 else softmax(self.log_ratios + lam * self.contrasts, axis=1)
-        score = -np.sum(probabilities * self.contrasts, axis=1)
-        # Variance of S, computed around its conditional mean.
-        information = np.sum(probabilities * (self.contrasts + score[:, None]) ** 2, axis=1)
-        return score, information
-
-    def total_score(self, lam: float, scores: ArrayF) -> float:
-        if lam == 0.0:
+        logits = self.log_ratios + lam * self.contrasts
+        probabilities = self.base_probabilities if lam == 0 else softmax(logits, axis=1)
+        # A joint probability can underflow before multiplying by a large
+        # contrast. Apply the weight to each moment in log space in that tail.
+        tails = (probabilities < _MIN_NORMAL) & (self.contrasts != 0)
+        weighted = probabilities * self.contrasts
+        if np.any(tails):
+            log_p = (logits - logsumexp(logits, axis=1, keepdims=True))[tails]
+            delta = self.contrasts[tails]
+            weighted[tails] = np.copysign(np.exp(log_p + np.log(np.abs(delta))), delta)
+        score = -np.sum(weighted, axis=1)
+        # Weight before squaring. A rare contrast may have a finite
+        # contribution to the variance even when its square overflows.
+        centered = self.contrasts + score[:, None]
+        variance = (probabilities * centered) * centered
+        if np.any(tails):
+            with np.errstate(divide="ignore"):
+                variance[tails] = np.exp(log_p + 2 * np.log(np.abs(centered[tails])))
+            total = -math.fsum(weighted.flat)
+        elif lam == 0.0:
             # Sum the unrounded products across decisions. sumprod's extended
             # precision path needs Python floats rather than NumPy scalars.
-            return -math.sumprod(map(float, self.base_probabilities.flat), map(float, self.contrasts.flat))
-        return math.fsum(scores)
+            total = -math.sumprod(map(float, probabilities.flat), map(float, self.contrasts.flat))
+        else:
+            total = math.fsum(score)
+        return score, variance.sum(axis=1), total
 
     def gradient(self, lam: float, *, extremum: bool = False) -> float:
-        scores, information = self.derivatives(lam)
-        value = self.total_score(lam, scores)
-        if value == 0.0 and not extremum and not np.any(information):
+        _, information, value = self.derivatives(lam)
+        # Opposing subnormal terms can spuriously tie or change sign.
+        if not extremum and abs(value) < _MIN_NORMAL and not np.any(information >= _MIN_NORMAL):
             raise ValueError("conditional likelihood gradient collapsed at float64 precision")
         return value
 
@@ -89,18 +103,14 @@ class _History:
 
 
 def _array(values: ArrayLike, name: str) -> ArrayF:
-    # Preserve masks even when a coupling table is a list of masked rows.
-    masked = np.ma.asarray(values, dtype=object)
-    if np.ma.is_masked(masked):
-        raise ValueError(f"{name} must contain no masked values")
-    raw = masked.data
+    # Even np.ma.asarray can drop masks on deeply nested score tables.
+    _check_unmasked(values)
+    raw = np.asarray(values, dtype=object)
     if any(
         isinstance(x, (bool, np.bool_)) or not isinstance(x, (int, float, np.integer, np.floating)) for x in raw.flat
     ):
         raise ValueError(f"{name} must contain real numbers")
-    if any(isinstance(x, (int, np.integer)) and int(x) != float(x) for x in raw.flat):
-        raise ValueError(f"{name} integers must be exactly representable as float64")
-    array = raw.astype(np.float64)
+    array = _as_float64(raw)
     if not np.isfinite(array).all():
         raise ValueError(f"{name} must be finite")
     return array
@@ -123,6 +133,7 @@ def _history(
         raise ValueError("gamma must be nonnegative")
     if len(marginals) != len(actions) or not len(actions):
         raise ValueError("provide matching, nonempty marginal and action histories")
+    _check_unmasked(actions)
     rows, indices, observed = [], [], []
     probabilities = np.empty((len(actions), j.size), dtype=np.float64)
     for t, (distributions, action) in enumerate(zip(marginals, actions, strict=True)):
@@ -147,12 +158,14 @@ def _history(
     base = np.stack(rows)
     chosen = (np.arange(len(rows)), np.array(indices))
     support = np.isfinite(base)
-    # Center on each distinct support. A high-scoring action available
-    # only tomorrow must not destroy today's contrasts through rounding.
-    masks, inverse = np.unique(support, axis=0, return_inverse=True)
-    centered = np.stack([_centered_score(j, kc, mask.reshape(j.shape), gamma, 1.0).ravel() for mask in masks])
-    per_row = centered[inverse.ravel()]
-    contrasts = np.subtract(per_row, per_row[chosen][:, None], where=support, out=np.zeros_like(base))
+    # Center directly on the observed policy. Subtracting a different
+    # extreme first can erase small differences between likely policies.
+    contrasts = np.zeros_like(base)
+    for index in np.unique(chosen[1]):
+        group = chosen[1] == index
+        active = support[group].any(axis=0).reshape(j.shape)
+        delta = _centered_score(j, kc, active, gamma, 1.0, reference=int(index))
+        contrasts[group] = np.where(support[group], delta.ravel(), 0.0)
     scores = coupling_log_weight(j.ravel()[indices], kc.ravel()[indices], gamma, 1.0)
     return _History(probabilities, base - base[chosen][:, None], contrasts, scores, observed)
 
@@ -173,35 +186,46 @@ def _fit(history: _History, upper: float, points: int, alpha: float) -> dict[str
     fitted_probs = history.log_probs(mle)
     gain = fitted_probs - null_probs
     cumulative = np.cumsum(gain)
-    score, information = history.derivatives(mle)
+    score, information, total_score = history.derivatives(mle)
 
     # A fixed uniform prior over hypotheses is updated with the entire
-    # observed prefix. Streaming over grid points uses O(T) working space.
-    mixture = np.full(len(null_probs), -np.inf)
+    # observed prefix. Accumulate the scaled mass relative to its running
+    # maximum. Identical alternatives then have exactly unit mean weight.
+    peak = np.zeros_like(null_probs)
+    mass = np.zeros_like(null_probs)
     profile = []
     for lam in grid:
         log_probs = history.log_probs(float(lam))
-        increments = log_probs - null_probs
-        gradient, info = history.derivatives(float(lam))
+        prefix = np.cumsum(log_probs - null_probs)
+        _, info, gradient = history.derivatives(float(lam))
         profile.append(
             {
                 "lam": float(lam),
                 "log_likelihood": float(log_probs.sum()),
-                "log_gain": float(increments.sum()),
-                "score": history.total_score(float(lam), gradient),
+                "log_gain": float(prefix[-1]),
+                "score": gradient,
                 "information": float(info.sum()),
             }
         )
-        mixture = np.logaddexp(mixture, np.cumsum(increments))
-    mixture -= math.log(points)
+        high = np.maximum(peak, prefix)
+        mass = mass * np.exp(peak - high) + np.exp(prefix - high)
+        peak = high
+    mixture = peak + np.log(mass / points)
     # The mixture's t-th increment uses only the earlier posterior weights.
     predictive = np.diff(mixture, prepend=0.0)
-    log_mixture, threshold = mixture_log_threshold([row["log_likelihood"] for row in profile], alpha)
+    # Invert on the same gain scale as the sequential evidence. Adding a
+    # large common null likelihood first can hide a cutoff just above zero.
+    cutoff = float(mixture[-1]) + math.log(alpha)
+    null_likelihood = float(null_probs.sum())
+
+    def log_gain(lam: float) -> float:
+        return float(np.cumsum(history.log_probs(lam) - null_probs)[-1])
+
     interval = likelihood_interval(
-        history.likelihood,
+        log_gain,
         bracket=(0.0, upper),
         mle=mle,
-        log_threshold=threshold,
+        log_threshold=cutoff,
         lambda_tolerance=1e-10 / max(1.0, float(np.abs(history.contrasts).max())),
         max_iterations=1100,
     )
@@ -230,14 +254,14 @@ def _fit(history: _History, upper: float, points: int, alpha: float) -> dict[str
         "alpha": alpha,
         "fitted_lambda": mle,
         "status": status,
-        "score": history.total_score(mle, score),
+        "score": total_score,
         "information": float(information.sum()),
-        "null_log_likelihood": float(null_probs.sum()),
+        "null_log_likelihood": null_likelihood,
         "fitted_log_likelihood": float(fitted_probs.sum()),
         "fitted_log_gain": float(cumulative[-1]),
-        "log_mixture": log_mixture,
+        "log_mixture": null_likelihood + float(mixture[-1]),
         "mixture_log_gain": float(mixture[-1]),
-        "log_threshold": threshold,
+        "log_threshold": null_likelihood + cutoff,
         "confidence_interval": list(interval),
         "profile": profile,
         "steps": steps,
@@ -288,6 +312,16 @@ def fit_sampled_trace(
     the original package versions and pymdp policy inference must also match.
     The generating lambda enters only replay and the benchmark comparison.
     """
+    report, _ = _fit_sampled_trace(
+        trace, max_lambda=max_lambda, profile_points=profile_points, alpha=alpha, verify_agent=verify_agent
+    )
+    return report
+
+
+def _fit_sampled_trace(
+    trace: dict[str, Any], *, max_lambda: float, profile_points: int, alpha: float, verify_agent: bool
+) -> tuple[dict[str, Any], CoupledEnsembleSpec]:
+    """Return the fit and its reconstructed model for consistent prefix fits."""
     if type(verify_agent) is not bool:
         raise ValueError("verify_agent must be a boolean")
     replay = _validate_trace(trace, verify_agent=verify_agent)
@@ -314,8 +348,8 @@ def fit_sampled_trace(
         running += step["true_log_gain"]
         step["cumulative_true_log_gain"] = running
 
-    digest = hashlib.sha256(json.dumps(trace, sort_keys=True, separators=(",", ":"), allow_nan=False).encode())
-    return {
+    digest = hashlib.sha256(_canonical_input(trace).encode())
+    result = {
         "schema": "trajectory-fit/v1",
         "trace_sha256": digest.hexdigest(),
         "agent_verified": verify_agent,
@@ -326,3 +360,4 @@ def fit_sampled_trace(
         "true_log_gain": running,
         **report,
     }
+    return result, spec

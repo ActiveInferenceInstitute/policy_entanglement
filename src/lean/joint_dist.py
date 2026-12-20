@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 from collections.abc import Sequence
 from typing import Any
 
@@ -19,7 +20,7 @@ def _check_unmasked(value: Any) -> None:
         if value.dtype.kind == "O":
             for item in value.flat:
                 _check_unmasked(item)
-    elif isinstance(value, (tuple, list)):
+    elif isinstance(value, Sequence) and not isinstance(value, (str, bytes, bytearray, memoryview, range)):
         for item in value:
             _check_unmasked(item)
 
@@ -28,7 +29,9 @@ def _as_float64(a: Any) -> ArrayF:
     """Cast to float64 ndarray without copy when possible."""
     _check_unmasked(a)
     raw = a if isinstance(a, np.ndarray) else np.asarray(a, dtype=object)
-    if raw.dtype.kind in "iuO" and any(isinstance(x, (int, np.integer)) and int(x) != float(x) for x in raw.flat):
+    if raw.dtype.kind in "iuO" and any(
+        isinstance(x, (int, np.integer)) and (abs(int(x)) > sys.float_info.max or int(x) != float(x)) for x in raw.flat
+    ):
         raise ValueError("model integers must be exactly representable as float64")
     return np.asarray(a, dtype=np.float64)
 

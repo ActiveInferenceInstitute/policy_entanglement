@@ -12,6 +12,8 @@ from typing import Any
 import numpy as np
 from numpy.typing import NDArray
 
+from lean._numeric_json import _finite_json_float, _wire_numbers
+
 from . import hyperparameters as H  # noqa: N812
 from .agents import _require_pymdp
 from .builders import make_ising_ensemble, with_uniform_noise
@@ -39,14 +41,10 @@ def decode_sampled_trace(data: str | bytes) -> dict[str, Any]:
             raise ValueError("duplicate JSON field in sampled trace")
         return record
 
-    def finite(token: str) -> float:
-        value = _number(float(token), "JSON number")
-        if value == 0.0 and any(c in "123456789" for c in token.lower().partition("e")[0]):
-            raise ValueError("nonzero JSON number underflowed to zero")
-        return value
-
     try:
-        record = json.loads(data, object_pairs_hook=unique, parse_float=finite, parse_constant=finite)
+        record = json.loads(
+            data, object_pairs_hook=unique, parse_float=_finite_json_float, parse_constant=_finite_json_float
+        )
     except RecursionError as exc:
         raise ValueError("sampled trace is nested too deeply") from exc
     if not isinstance(record, dict):
@@ -106,7 +104,7 @@ def _report(
         },
     }
     # Public callers and file readers get identical JSON-native types.
-    native: dict[str, Any] = json.loads(json.dumps(report, default=np.ndarray.tolist, allow_nan=False))
+    native: dict[str, Any] = _wire_numbers(json.loads(json.dumps(report, default=np.ndarray.tolist, allow_nan=False)))
     return native
 
 

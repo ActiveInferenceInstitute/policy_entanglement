@@ -244,6 +244,10 @@ def test_mixture_requires_valid_grid_and_error_probability(logs, alpha):
         ({"lambda_tolerance": 0.0}, "lambda_tolerance"),
         ({"max_iterations": True}, "max_iterations"),
         ({"log_likelihood": lambda x: np.nan}, "finite"),
+        ({"log_likelihood": lambda x: 2**53 + 1}, "exactly representable"),
+        ({"log_threshold": -(2**53 + 1)}, "log_threshold"),
+        ({"mle": False}, "mle"),
+        ({"lambda_tolerance": True}, "lambda_tolerance"),
     ],
 )
 def test_invalid_interval_inputs(kwargs, message):
@@ -516,3 +520,106 @@ def test_interval_resolves_rejected_endpoint_inside_a_coarse_absolute_tolerance(
     assert 0 < lower <= 1e-13 and upper == 1.0
     with pytest.raises(RuntimeError, match="representable"):
         likelihood_interval(lambda x: x, bracket=(np.nextafter(1.0, 0.0), 1.0), mle=1.0, log_threshold=1.0)
+
+
+@pytest.mark.parametrize("preference", [False, True])
+def test_dominated_third_policy_cannot_break_invariance_under_a_cost_shift(preference):
+    fits = []
+    for shift in (0.0, 1e34):
+        costs = np.array([0.0, 0.0, 1e34]) + shift
+        g = np.zeros(3) if preference else costs
+        kc = costs if preference else np.zeros(3)
+        model = PreparedFactorModel(
+            [np.array([1.0, 1.0, 1e-80])], [g], [CouplingFactor((0,), np.array([0.0, 1.0, 0.0]), kc)], 1.1
+        )
+        fits.append(model.fit([[0]] * 10 + [[1]] * 30, bracket=(0, 4), profile_points=5))
+    base, shifted = fits
+    assert shifted.status == "interior"
+    assert_allclose(shifted.lam, log(3), rtol=0, atol=1e-12)
+    assert_allclose(shifted.fisher_information, 7.5, rtol=0, atol=1e-12)
+    assert_allclose(shifted.relative_profile, base.relative_profile, rtol=0, atol=1e-12)
+    assert_allclose(shifted.confidence_interval, base.confidence_interval, rtol=0, atol=1e-12)
+    assert shifted.endpoint_accepted == base.endpoint_accepted == (False, False)
+
+
+@pytest.mark.parametrize("points", [2, 41])
+def test_opposite_rare_scores_cancel_before_subtracting_the_expected_score(points):
+    # Both rare observations count toward the log normalizer. Their observed
+    # scores cancel, giving E[S] = 9 / 14 at the stationary point.
+    model = PreparedFactorModel(
+        [np.ones(4)], [np.array([1e17, 1e17, 0, 0])], [CouplingFactor((0,), np.array([-1e16, 1e16, 0, 1]))], 1.0
+    )
+    rows = [[0], [1]] + [[2]] * 3 + [[3]] * 9
+    fit = model.fit(rows, bracket=(0, 2), profile_points=points)
+    assert fit.status == "interior"
+    assert_allclose(fit.lam, log(9 / 5), rtol=0, atol=1e-9)
+    assert_allclose(fit.gradient, 14 * (fit.observed_mean_score - fit.expected_score), rtol=0, atol=1e-12)
+    for point in fit.profile:
+        assert_allclose(point.gradient, 9 - 14 * expit(point.lam), rtol=0, atol=1e-12)
+
+
+@pytest.mark.parametrize("cost", [744.5, 744.0])
+def test_quantized_subnormal_tails_do_not_certify_stationarity(cost):
+    # The exact maximum at (745 - cost) / 2 can be hidden by two distinct
+    # tail probabilities rounding to the same nonzero subnormal.
+    model = PreparedFactorModel(
+        [np.ones(3)], [np.array([cost, 0, 745])], [CouplingFactor((0,), np.array([-1, 0, 1]))], 1.0
+    )
+    with pytest.raises(ValueError, match="gradient collapsed"):
+        model.fit([[1]], bracket=(0, 7))
+
+
+def test_subnormal_gradient_with_wrong_sign_does_not_certify_a_boundary():
+    # Both tails round to the smallest subnormal, then the half-weighted
+    # tail rounds to zero. The true maximum is (745.09 - 744.2 - log 2) / 1.5.
+    model = PreparedFactorModel(
+        [np.ones(3)], [np.array([744.2, 0, 745.09])], [CouplingFactor((0,), np.array([-0.5, 0, 1]))], 1.0
+    )
+    with pytest.raises(ValueError, match="gradient collapsed"):
+        model.fit([[1]], bracket=(0, 2), profile_points=3)
+
+
+def test_underflowing_probability_can_still_contribute_representable_moments():
+    # exp(-783) vanishes in binary64, but its first and second score
+    # moments are both normal. Its contribution changes the gradient sign.
+    model = PreparedFactorModel(
+        [np.ones(3)], [np.array([0, 391, 783])], [CouplingFactor((0,), np.array([0.0, 1e-132, -1e40]))], 1.0
+    )
+    fit = model.fit([[0]], bracket=(0.0, 1e-39), profile_points=3, lambda_tolerance=1e-50)
+    assert fit.status == "interior"
+    assert_allclose(fit.lam * 1e40, 172 * log(10) - 392, rtol=0, atol=1e-10)
+    assert_allclose(fit.profile[0].score_variance, np.exp(-783 + 80 * log(10)), rtol=1e-12, atol=0)
+
+
+@pytest.mark.parametrize("hidden", [0, 1])
+def test_masked_rows_inside_sequence_wrappers_never_select_the_fit(hidden):
+    from collections import UserList, deque
+
+    model = PreparedFactorModel([np.ones(2)], [np.zeros(2)], [CouplingFactor((0,), np.array([0, 2]))], 1)
+    for wrapper in (UserList, deque):
+        rows = wrapper([np.ma.array([hidden], mask=True)])
+        with pytest.raises(ValueError, match="masked"):
+            model.fit(rows, bracket=(0, 2))
+        with pytest.raises(ValueError, match="masked"):
+            model.log_likelihood(1, rows)
+
+
+def test_missing_grid_likelihoods_are_not_alternatives():
+    for hidden in (-100, 100):
+        with pytest.raises(ValueError, match="masked"):
+            mixture_log_threshold(np.ma.array([0.0, hidden], mask=[False, True]), 0.05)
+    assert mixture_log_threshold(np.ma.array([0.0, 0.0], mask=False), 0.05) == (0, log(0.05))
+
+
+def test_unrepresentable_integer_parameter_is_rejected_before_rounding():
+    exact = 2**53
+    inexact = exact + 1
+    args = [np.ones(2)], [np.zeros(2)], [CouplingFactor((0,), np.array([0, exact]), np.array([0, 1]))]
+    with pytest.raises(ValueError, match="gamma"):
+        PreparedFactorModel(*args, inexact)
+    model = PreparedFactorModel(*args, exact)
+    for call in (model.infer, lambda x: model.log_likelihood(x, [[0]]), lambda x: model.sample(x, n_samples=1, seed=1)):
+        with pytest.raises(ValueError, match="lam"):
+            call(inexact)
+    with pytest.raises(ValueError, match="bracket"):
+        model.fit([[0]], bracket=(0, inexact))

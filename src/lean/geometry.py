@@ -37,6 +37,7 @@ Lean companion: ``ActinfPolicyEntanglement.Geometry``.
 from __future__ import annotations
 
 from collections.abc import Sequence
+from itertools import chain
 
 import numpy as np
 from numpy.typing import NDArray
@@ -175,6 +176,9 @@ def coupling_log_weight_affine_check(
     """Verify ``coupling_log_weight`` is affine in `lam` for every entry."""
     if len(lams) < 2:
         raise ValueError("need at least 2 lams to check affineness")
+    # Preserve this diagnostic's Boolean contract on nonfinite parameters.
+    if any(isinstance(v, (float, np.floating)) and not np.isfinite(v) for v in chain((gamma,), lams)):
+        return False
     base = coupling_log_weight(coupling_j, coupling_kc, gamma, lams[0])
     for lam in lams[1:]:
         diff = coupling_log_weight(coupling_j, coupling_kc, gamma, lam) - base

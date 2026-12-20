@@ -51,6 +51,14 @@ def _read_text_tail(path: Path, max_chars: int) -> str:
     return text[-max_chars:]
 
 
+def _captured_output(directory: Path, max_chars: int = _MAX_CAPTURED_CHARS) -> str:
+    """Recreate the exact bounded, newline-normalized log from the two raw streams."""
+    stdout = _read_text_tail(directory / "stdout.txt", max_chars)
+    stderr = _read_text_tail(directory / "stderr.txt", max_chars)
+    combined = "\n".join(part for part in (stdout, stderr) if part)
+    return combined[-max_chars:] if max_chars else ""
+
+
 def run_captured_bounded(
     cmd: list[str],
     *,
@@ -86,10 +94,7 @@ def run_captured_bounded(
                 stderr=errf,
                 timeout=timeout,
             )
-        stdout = _read_text_tail(out_path, max_chars)
-        stderr = _read_text_tail(err_path, max_chars)
-    combined = "\n".join(part for part in (stdout, stderr) if part)
-    return proc, combined[-max_chars:] if max_chars else ""
+        return proc, _captured_output(directory, max_chars)
 
 
 _PYTEST_KINDS = {
@@ -268,6 +273,11 @@ def _validate_selection(selection: object, total: int, *, marker: str | None = N
         or kept_slow > selected
     ):
         raise ValueError("pytest selection disagrees with configuration or outcomes")
+    fingerprints = (selection.get("collected_sha256"), selection.get("selected_sha256"))
+    if any(not isinstance(d, str) or not re.fullmatch(r"[0-9a-f]{64}", d) for d in fingerprints) or (
+        (fingerprints[0] == fingerprints[1]) != (removed == 0)
+    ):
+        raise ValueError("inconsistent pytest selection fingerprints")
     expected_removed = slow if marker else 0
     if marker is not None and (
         selection.get("markexpr") != marker
@@ -280,6 +290,47 @@ def _validate_selection(selection: object, total: int, *, marker: str | None = N
         deselected = re.findall(r"\b(\d+) deselected\b", _pytest_summary(log))
         if _selection_from_log(log) != selection or deselected != ([str(removed)] if removed else []):
             raise ValueError("pytest log disagrees with selection metadata")
+
+
+def _validate_coverage_details(detail: dict[str, Any], label: str) -> None:
+    """Reconcile summary counts with the line and arc sets emitted by coverage.py."""
+    summary = detail["summary"]
+
+    def lines(field: str) -> set[int]:
+        items = detail.get(field)
+        if not isinstance(items, list) or any(type(n) is not int or n <= 0 for n in items):
+            raise ValueError(f"invalid coverage {field} for {label}")
+        values = set(items)
+        if len(values) != len(items):
+            raise ValueError(f"duplicate coverage {field} for {label}")
+        return values
+
+    def arcs(field: str) -> set[tuple[int, int]]:
+        items = detail.get(field)
+        if not isinstance(items, list) or any(
+            not isinstance(pair, list) or len(pair) != 2 or any(type(n) is not int or not n for n in pair)
+            for pair in items
+        ):
+            raise ValueError(f"invalid coverage {field} for {label}")
+        edges = {(src, dst) for src, dst in items}
+        if len(edges) != len(items):
+            raise ValueError(f"duplicate coverage {field} for {label}")
+        return edges
+
+    executed, missing, excluded = (lines(k) for k in ("executed_lines", "missing_lines", "excluded_lines"))
+    taken, missed = arcs("executed_branches"), arcs("missing_branches")
+    # Excluded lines may still have been executed. Coverage omits them from its denominator.
+    if (
+        not summary["num_statements"]
+        or missing & (executed | excluded)
+        or taken & missed
+        or len(executed - excluded) != summary["covered_lines"]
+        or len(missing) != summary["missing_lines"]
+        or len(excluded) != summary["excluded_lines"]
+        or len(taken) != summary["covered_branches"]
+        or len(missed) != summary["missing_branches"]
+    ):
+        raise ValueError(f"inconsistent coverage details for {label}")
 
 
 def _validate_coverage_scope(project_root: Path, path: Path) -> None:
@@ -296,18 +347,26 @@ def _validate_coverage_scope(project_root: Path, path: Path) -> None:
     files = data.get("files")
     if not isinstance(files, dict) or not expected or set(files) != expected:
         raise ValueError("coverage.json measured source set differs from src/")
-    fields = ("covered_lines", "num_statements", "covered_branches", "num_branches")
+    fields = (
+        "covered_lines",
+        "num_statements",
+        "covered_branches",
+        "num_branches",
+        "missing_lines",
+        "missing_branches",
+        "excluded_lines",
+    )
 
     def counts(summary: object, label: str) -> list[int]:
         if not isinstance(summary, dict) or any(type(summary.get(k)) is not int or summary[k] < 0 for k in fields):
             raise ValueError(f"invalid coverage counts for {label}")
         values = [summary[k] for k in fields]
-        lines, statements, branches, possible = values
+        lines, statements, branches, possible, missing, missed, _ = values
         denominator = statements + possible
         percent = 100 * (lines + branches) / denominator if denominator else 100.0
         if (
-            lines > statements
-            or branches > possible
+            lines + missing != statements
+            or branches + missed != possible
             or not _valid_percent(summary.get("percent_covered"))
             or not math.isclose(summary["percent_covered"], percent, abs_tol=1e-9)
         ):
@@ -317,6 +376,7 @@ def _validate_coverage_scope(project_root: Path, path: Path) -> None:
     totals = [0] * len(fields)
     for name, detail in files.items():
         measured = counts(detail.get("summary") if isinstance(detail, dict) else None, name)
+        _validate_coverage_details(detail, name)
         totals = [a + b for a, b in zip(totals, measured, strict=True)]
     if totals != counts(data.get("totals"), "totals"):
         raise ValueError("coverage.json totals disagree with measured modules")
