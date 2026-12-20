@@ -61,7 +61,7 @@ def _publish(root: Path, source: tuple[str, str] | None, stages: list[StageSumma
 
 
 def _coverage_module(covered: int) -> dict:
-    arcs = [[i, i + 1] for i in range(1, 11)]
+    arcs = [[i, i + d] for i in range(2, 30, 6) for d in (1, 2)]
     return {
         "summary": {
             "covered_lines": 30,
@@ -71,6 +71,9 @@ def _coverage_module(covered: int) -> dict:
             "covered_branches": covered,
             "num_branches": 10,
             "missing_branches": 10 - covered,
+            "num_partial_branches": 10 - covered,
+            "percent_statements_covered": 100.0,
+            "percent_branches_covered": covered * 10.0,
             "percent_covered": (30 + covered) * 2.5,
         },
         "executed_lines": list(range(1, 31)),
@@ -86,7 +89,9 @@ def _coverage(percent: float = 97.5) -> dict:
     summary = _coverage_module(covered)["summary"]
     return {
         "meta": {"branch_coverage": True},
-        "totals": {k: v if k == "percent_covered" else v * len(CRITICAL_COVERAGE_MODULES) for k, v in summary.items()},
+        "totals": {
+            k: v if k.startswith("percent_") else v * len(CRITICAL_COVERAGE_MODULES) for k, v in summary.items()
+        },
         "files": {name: _coverage_module(covered) for name in CRITICAL_COVERAGE_MODULES},
     }
 
@@ -105,6 +110,8 @@ def _reports(root: Path) -> None:
             "invariants": [{"name": "normalized", "passed": True}, {"name": "finite", "passed": True}],
         },
     )
+    bundle = (root / "output/data/dashboard_payload.json").read_text()
+    _write(root / "output/web/dashboard.html", f"<script>const BUNDLE = {bundle};</script>")
     from dataclasses import asdict
 
     from dashboard_types.experiment import lab_presets, run_experiment
@@ -134,6 +141,11 @@ def _reports(root: Path) -> None:
         },
     )
     _write(reports / "IsingSweep.lean", "import MathlibProofs\n" + sweep)
+    _write(
+        reports / "mathlib_axioms.txt",
+        "".join(f"'{name}' does not depend on any axioms\n" for name in audit_targets(root / "lean/MathlibProofs"))
+        + "".join(f"'{name}' depends on axioms: [propext]\n" for name in samples),
+    )
     log = reports / "pytest_regression_gate.log"
     selection = {
         "config": "pyproject.toml",
@@ -147,7 +159,12 @@ def _reports(root: Path) -> None:
         "slow_collected": 1,
         "slow_selected": 0,
     }
-    _write(log, f"pytest selection: {json.dumps(selection)}\n=== 2 passed, 1 skipped, 1 deselected in 0.3s ===\n")
+    _write(
+        log,
+        f"collected 4 items / 1 deselected / 3 selected\npytest selection: {json.dumps(selection)}\n"
+        "Required test coverage of 95% reached. Total coverage: 97.50%\n"
+        "=== 2 passed, 1 skipped, 1 deselected in 0.3s ===\n",
+    )
     _write(reports / "pytest_regression_gate_capture/stdout.txt", log.read_text())
     _write(reports / "pytest_regression_gate_capture/stderr.txt", "")
     coverage = reports / "coverage.json"
@@ -180,6 +197,37 @@ def _reports(root: Path) -> None:
     write_release_readiness(root, runtime_budget=current_run_budget(_stages(), 20.0, manifest_present=True))
 
 
+def _manuscript(root: Path) -> None:
+    from manuscript.bibliography import write_references_bib
+    from manuscript.registry import load_registry
+    from manuscript.renderer import render_all
+    from manuscript.variables import write_float_real_residual
+    from orchestration.build_pdf import _combined_markdown, _discover_manuscript_files, _write_preamble_tex
+
+    source = root / "docs/manuscript"
+    output = root / "output/manuscript"
+    pdf = root / "output/pdf"
+    registry = load_registry(source / "refs")
+    render_all(
+        manuscript_dir=source,
+        output_dir=output,
+        registry=registry,
+        variables_path=root / "output/data/manuscript_variables.json",
+    )
+    for name in ("config.yaml", "preamble.md"):
+        shutil.copyfile(source / name, output / name)
+    write_references_bib(registry.citations, output / "references.bib")
+    shutil.copyfile(output / "references.bib", pdf / "references.bib")
+    write_float_real_residual(project_root=root)
+    (pdf / "_combined_manuscript.md").write_bytes(_combined_markdown(_discover_manuscript_files(output)))
+    _write_preamble_tex(source_manuscript=source, preamble_tex=pdf / "_preamble.tex")
+    preamble = (pdf / "_preamble.tex").read_text()
+    _write(pdf / "_combined_manuscript.tex", preamble + "\\begin{document}\nAbstract\n\\end{document}\n")
+    for name in ("_combined_manuscript.log", "_xelatex_stdout.log"):
+        _write(pdf / name, "Output written on _combined_manuscript.pdf (1 page).\n")
+    shutil.copyfile(root / _PDF, pdf / "_combined_manuscript.pdf")
+
+
 @pytest.fixture(scope="module")
 def recorded(tmp_path_factory: pytest.TempPathFactory) -> Path:
     root = tmp_path_factory.mktemp("recorded")
@@ -189,6 +237,7 @@ def recorded(tmp_path_factory: pytest.TempPathFactory) -> Path:
         "scripts/gate.py",
         "scripts/run_all.py",
         "docs/manuscript/preamble.md",
+        "docs/manuscript/config.yaml",
         "lean/MathlibProofs/MathlibProofs.lean",
         "lean/MathlibProofs/lakefile.lean",
     ):
@@ -197,10 +246,11 @@ def recorded(tmp_path_factory: pytest.TempPathFactory) -> Path:
     _write(root / "docs/manuscript/0A_abstract.md", "# Abstract\n")
     (root / "docs/manuscript/00_abstract.md").symlink_to("0A_abstract.md")
     _write(root / "docs/manuscript/refs/labels.yaml", {"figures": {"example": {"path": "output/figures/one.png"}}})
+    _write(root / "docs/manuscript/refs/citations.yaml", {})
     _write(root / "scripts/regression_baseline.json", {"test_count_min": 5, "invariant_count_min": 1})
     _write(root / "docs/manuscript/INDEX.md", "Initial index")
     for name in CRITICAL_COVERAGE_MODULES:
-        _write(root / name, "value = 1\n")
+        _write(root / name, "value = 1\nif value:\n    value += 1\nvalue += 1\nvalue += 1\nvalue += 1\n" * 5)
     _write(root / "src/viewer/app.js", "const count = 1;\n")
     _git(root, "init", "--quiet")
     _git(root, "add", ".")
@@ -216,7 +266,7 @@ def recorded(tmp_path_factory: pytest.TempPathFactory) -> Path:
     with Image.new("RGB", (16, 16), "white") as image:
         image.save(root / "output/figures/one.png")
         image.save(root / _PDF, format="PDF")
-    _write(root / "output/pdf/_combined_manuscript.log", "Output written on combined.pdf (1 page)\n")
+    _manuscript(root)
     _reports(root)
     _publish(root, run.finish())
     return root
@@ -862,4 +912,99 @@ def test_resealed_inputs_have_valid_shapes_and_corroborating_rows(release: Path,
         _write(release / "output/web/inference_studio.html", render_studio(payload))
     _publish(release, _source_identity(release))
     with pytest.raises(ValueError, match="CSV|readiness|dashboard|capture"):
+        run_all.verify_release(release)
+
+
+def test_resealed_manuscript_must_match_tracked_source_even_when_combined_matches(release: Path) -> None:
+    body = release / "output/manuscript/0A_abstract.md"
+    combined = release / "output/pdf/_combined_manuscript.md"
+    for path in (body, combined):
+        _write(path, "# Replaced after rendering\n")
+    _publish(release, _source_identity(release))
+    with pytest.raises(ValueError, match="source rendering"):
+        run_all.verify_release(release)
+
+
+@pytest.mark.parametrize("filename", ["preamble.md", "config.yaml", "references.bib"])
+def test_resealed_manuscript_auxiliary_files_are_reproduced(release: Path, filename: str) -> None:
+    _write(release / "output/manuscript" / filename, "wrong contents\n")
+    _publish(release, _source_identity(release))
+    with pytest.raises(ValueError, match="source rendering"):
+        run_all.verify_release(release)
+
+
+@pytest.mark.parametrize("change", ["empty", "xref", "xelatex", "page_count", "tex"])
+def test_resealed_pdf_requires_structure_and_consistent_tex_logs(release: Path, change: str) -> None:
+    pdf = release / _PDF
+    if change == "empty":
+        pdf.write_bytes(b"%PDF-" + b" " * (pdf.stat().st_size - 5))
+    elif change == "xref":
+        pdf.write_bytes(pdf.read_bytes().replace(b"\nxref\n", b"\nxxxx\n"))
+    elif change == "tex":
+        _write(pdf.parent / "_combined_manuscript.tex", "unrelated document")
+    else:
+        message = (
+            "Fatal error occurred, no output PDF file produced!"
+            if change == "xelatex"
+            else "Output written on _combined_manuscript.pdf (2 pages)"
+        )
+        _write(pdf.parent / "_xelatex_stdout.log", message)
+    if change in {"empty", "xref"}:
+        shutil.copyfile(pdf, pdf.parent / "_combined_manuscript.pdf")
+    _publish(release, _source_identity(release))
+    with pytest.raises(ValueError, match="PDF|TeX"):
+        run_all.verify_release(release)
+
+
+@pytest.mark.parametrize("field", ["decomposition_invariant_within_interval", "decomposition_lhs_eq_rhs_max_residual"])
+def test_resealed_residual_must_match_the_certificate(release: Path, field: str) -> None:
+    path = release / "output/reports/float_real_residual.json"
+    payload = json.loads(path.read_bytes())
+    payload[field] = False if field.endswith("interval") else 1.0
+    _write(path, payload)
+    _publish(release, _source_identity(release))
+    with pytest.raises(ValueError, match="residual"):
+        run_all.verify_release(release)
+
+
+@pytest.mark.parametrize("change", ["ledger", "transcript", "duplicate"])
+def test_resealed_ledger_must_match_the_audit_transcript(release: Path, change: str) -> None:
+    report = release / "output/reports/mathlib_axioms.json"
+    if change == "ledger":
+        payload = json.loads(report.read_bytes())
+        payload["sweep"]["Sweep.point0"] = []
+        _write(report, payload)
+    else:
+        path = report.with_suffix(".txt")
+        with path.open("a" if change == "duplicate" else "w") as stream:
+            stream.write("'Sweep.point0' does not depend on any axioms\n")
+    _publish(release, _source_identity(release))
+    with pytest.raises(ValueError, match="axiom transcript"):
+        run_all.verify_release(release)
+
+
+def test_resealed_dashboard_must_show_the_saved_invariants(release: Path) -> None:
+    payload = json.loads((release / "output/data/dashboard_payload.json").read_bytes())
+    payload["invariants"][0]["passed"] = False
+    _write(release / "output/web/dashboard.html", f"<script>const BUNDLE = {json.dumps(payload)};</script>")
+    _publish(release, _source_identity(release))
+    with pytest.raises(ValueError, match="dashboard HTML"):
+        run_all.verify_release(release)
+
+
+@pytest.mark.parametrize(
+    "name,old,new",
+    [
+        ("release_readiness.md", "Recorded build status: passed", "Recorded build status: failed"),
+        ("release_note.md", "2 passed", "2 failed"),
+        ("release_index.md", "release_readiness.json", "unrelated.json"),
+    ],
+)
+def test_resealed_readiness_markdown_must_agree_with_json(release: Path, name: str, old: str, new: str) -> None:
+    path = release / "output/reports" / name
+    text = path.read_text()
+    assert old in text
+    _write(path, text.replace(old, new))
+    _publish(release, _source_identity(release))
+    with pytest.raises(ValueError, match="readiness Markdown"):
         run_all.verify_release(release)

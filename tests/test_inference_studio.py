@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import os
 import re
 from pathlib import Path
 
@@ -321,3 +322,69 @@ def test_grid_and_cli_guard_before_rounding() -> None:
         StudioGrid(max_lambda=2**53 + 1)
     with pytest.raises(ValueError):
         _model_argument("١e-400")
+
+
+def test_off_grid_truth_is_decided_by_likelihood_not_outer_enclosure() -> None:
+    # Four matching draws. At this error rate, the crossing is just above
+    # the generating value, within the numerical enclosure's tolerance.
+    def agreement(lam: float) -> float:
+        return 1 / (1 + math.exp(-2 * lam))
+
+    boundary = agreement(0.75) ** 4 / (sum(agreement(x) ** 4 for x in (0, 2, 4)) / 3)
+    for scale in (1 + 1e-11, 1 - 1e-11):
+        case = independent_case(lab_presets()["pair"], StudioGrid(4, 3, boundary * scale))
+        assert case["truth_accepted"][0] is (scale < 1)
+
+
+def test_sampled_generator_decisions_and_exact_seed() -> None:
+    record = json.loads((Path(__file__).parent / "fixtures/sampled_rollout_v1.json").read_bytes())
+    case = trajectory_case(record, StudioGrid(4, 3))
+    assert case["seed_text"] == str(case["seed"])
+    for checkpoint, accepted in zip(case["checkpoints"], case["truth_accepted"], strict=True):
+        gain = case["evidence"][checkpoint["horizon"] - 1]["cumulative_true_log_gain"]
+        assert accepted == (gain >= checkpoint["mixture_log_gain"] + math.log(0.05))
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX permissions")
+def test_private_exports_remain_private_on_replacement(tmp_path: Path) -> None:
+    import stat
+
+    from dashboard_types.portable import export_viewer
+
+    data = tmp_path / "data/demo.json"
+    page = tmp_path / "web/demo.html"
+    old = os.umask(0o022)
+    try:
+        for dest, mode in [(data, 0o600), (page, 0o400)]:
+            dest.parent.mkdir()
+            dest.write_text("old")
+            dest.chmod(mode)
+        export_viewer(tmp_path, "demo", {"new": True}, "new", inputs=())
+        assert (stat.S_IMODE(data.stat().st_mode), stat.S_IMODE(page.stat().st_mode)) == (0o600, 0o400)
+        assert page.read_text() == "new"
+    finally:
+        os.umask(old)
+
+
+def test_default_cli_dominated_policy_keeps_valid_discrete_likelihoods(tmp_path: Path) -> None:
+    model = tmp_path / "model.json"
+    sample = tmp_path / "sample.csv"
+    h = int(1e34)
+    spec = {
+        "title": "Dominated action",
+        "priors": [[1, 1, 1], [1, 0]],
+        "costs": [[int(3 * float(h)), 0, 0], [0, 0]],
+        "gamma": 1.1,
+        "factors": [{"scope": [0, 1], "j": [[h, h], [0, 0], [1, 1]]}],
+    }
+    model.write_text(json.dumps(spec))
+    sample.write_text("S1,S2\n" + "2,0\n" * 10)
+    study = _study(tmp_path, "--spec", str(model), "--observations", str(sample))
+    case = study["cases"]["custom"]
+    for point in case["checkpoints"]:
+        # The event has probability nearly (3/4)^10 > alpha, so even
+        # a mixture assigning unit mass to it must retain log 3.
+        low, high = point["confidence_interval"]
+        assert low <= math.log(3) <= high
+        assert point["fitted_log_likelihood"] <= 0
+        assert all(row["log_likelihood"] <= 0 for row in point["profile"])

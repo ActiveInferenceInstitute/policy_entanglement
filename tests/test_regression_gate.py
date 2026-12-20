@@ -614,6 +614,11 @@ def test_real_cli_pins_selection_and_branch_coverage_despite_local_configs(tmp_p
         "duplicate",
         "excluded",
         "aggregate",
+        "partial",
+        "line_bound",
+        "arc_bound",
+        "statement_percent",
+        "branch_percent",
         "bool",
         "empty",
     ],
@@ -631,6 +636,9 @@ def test_coverage_details_must_support_claimed_totals(tmp_path: Path, damage: st
         covered_branches=1,
         missing_branches=1,
         percent_covered=100 * 4 / 6,
+        percent_statements_covered=75,
+        percent_branches_covered=50,
+        num_partial_branches=1,
     )
     module = dict(
         summary=summary,
@@ -644,7 +652,17 @@ def test_coverage_details_must_support_claimed_totals(tmp_path: Path, damage: st
     report = tmp_path / "coverage.json"
     report.write_text(json.dumps(data))
     _validate_coverage_scope(tmp_path, report)
-    if damage == "overlap":
+    if damage == "partial":
+        summary["num_partial_branches"] = data["totals"]["num_partial_branches"] = 1000000
+    elif damage == "line_bound":
+        module["executed_lines"][0] = 1000000
+    elif damage == "arc_bound":
+        module["executed_branches"] = [[2, -1000000]]
+    elif damage == "statement_percent":
+        data["totals"]["percent_statements_covered"] = 0
+    elif damage == "branch_percent":
+        summary["percent_branches_covered"] = 0
+    elif damage == "overlap":
         module["missing_lines"] = [1]
     elif damage == "duplicate":
         module["executed_lines"] = [1, 2, 2]
@@ -664,3 +682,31 @@ def test_coverage_details_must_support_claimed_totals(tmp_path: Path, damage: st
     report.write_text(json.dumps(data))
     with pytest.raises(ValueError, match="coverage"):
         _validate_coverage_scope(tmp_path, report)
+
+
+@pytest.mark.parametrize("damage", ["command", "destination", "header", "coverage", "percent", "duplicate", "floor"])
+def test_recorded_pytest_must_agree_with_coverage_and_selection(damage: str) -> None:
+    from gates.regression_pytest import _pytest_arguments, validate_recorded_pytest
+
+    cmd = [sys.executable, *_pytest_arguments(PROJECT), "--cov-report=json:/test/coverage.json"]
+    report = {"pytest_command": cmd, "selection": {"collected": 4, "selected": 3, "deselected": 1}}
+    log = (
+        "collected 4 items / 1 deselected / 3 selected\nRequired test coverage of 95% reached. Total coverage: 96.40%\n"
+    )
+    validate_recorded_pytest(report, log, 96.3968)
+    if damage == "command":
+        cmd[0] = ""
+    elif damage == "destination":
+        cmd[-1] = "--cov-report=json:"
+    elif damage == "header":
+        log = log.replace("1 deselected / 3", "2 deselected / 2")
+    elif damage == "coverage":
+        log = log.replace("Required", "FAIL Required").replace("reached", "not reached")
+    elif damage == "percent":
+        log = log.replace("96.40%", "80.00%")
+    elif damage == "floor":
+        log = log.replace("95%", "60%")
+    else:
+        log *= 2
+    with pytest.raises(ValueError, match="pytest|coverage"):
+        validate_recorded_pytest(report, log, 96.3968)

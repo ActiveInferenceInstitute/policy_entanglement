@@ -220,6 +220,7 @@ def _maximize(
     *,
     all_minima: bool,
     all_maxima: bool,
+    score_span: float,
 ) -> tuple[LikelihoodPoint, _Status, int]:
     """Solve the decreasing score equation for a nonconstant supported score."""
     left, right = evaluate(low), evaluate(high)
@@ -228,8 +229,12 @@ def _maximize(
     # Distinct tails can round to the same subnormal probability. The
     # resulting zero derivative cannot certify an extremum by itself.
     tiny = np.finfo(float).tiny
-    if (abs(left.gradient) < tiny and left.score_variance < tiny and not all_minima) or (
-        abs(right.gradient) < tiny and right.score_variance < tiny and not all_maxima
+    # A very rare policy can carry a normal second moment even when
+    # its first moment underflows. Var(S) / span(S) bounds the mean
+    # absolute deviation from below, in the units of the gradient.
+    floor = tiny * max(1.0, score_span)
+    if (abs(left.gradient) < tiny and left.score_variance < floor and not all_minima) or (
+        abs(right.gradient) < tiny and right.score_variance < floor and not all_maxima
     ):
         raise ValueError("likelihood gradient collapsed at a bracket endpoint at float64 precision")
     if left.gradient <= 0:
@@ -239,7 +244,7 @@ def _maximize(
 
     def interior(lam: float) -> LikelihoodPoint:
         point = evaluate(lam)
-        if abs(point.gradient) < tiny and point.score_variance < tiny:
+        if abs(point.gradient) < tiny and point.score_variance < floor:
             raise ValueError("likelihood gradient collapsed at float64 precision")
         return point
 
@@ -387,6 +392,7 @@ class PreparedFactorModel:
                     max_iterations,
                     all_minima=all_minima,
                     all_maxima=all_maxima,
+                    score_span=span,
                 )
             reference = evaluate(point.lam)
 

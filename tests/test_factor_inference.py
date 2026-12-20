@@ -491,3 +491,159 @@ def test_unrepresentable_integer_scale_cannot_silently_change_the_law(parameter)
         infer_factored(prior, costs, [CouplingFactor((0,), j, kc)], **scales)
     with pytest.raises(ValueError, match=parameter):
         entangled_posterior(prior, costs, j, kc, **scales)
+
+
+@pytest.mark.parametrize("sign", [-1, 1])
+@pytest.mark.parametrize("position", [0, 1, 2])
+def test_opposite_preference_factors_preserve_the_whole_law(sign, position):
+    # These exactly representable costs cancel before normalization. All
+    # resulting probabilities and moments are ordinary binary64 numbers.
+    d = float(3 * 2**110)
+    factors = [CouplingFactor((0,), np.zeros(2), np.array([0.0, h])) for h in (d, -d)]
+    factors.insert(position, CouplingFactor((0,), np.array([0.0, 1.0])))
+    lam = sign * log(3)
+    result = infer_factored([np.ones(2)], [np.zeros(2)], factors, 0.1, lam)
+    p = expit(lam)
+    assert_allclose(result.marginals[0], [1 - p, p], rtol=0, atol=1e-12)
+    assert_allclose(result.expected_score, p, rtol=0, atol=1e-12)
+    assert_allclose(result.score_variance, p * (1 - p), rtol=0, atol=1e-12)
+    assert_allclose(result.log_partition, np.logaddexp(0, lam), rtol=0, atol=1e-12)
+    assert_allclose([result.free_energy, result.free_energy_slope, result.free_energy_curvature], 0, rtol=0, atol=1e-12)
+
+
+@pytest.mark.parametrize("order", [(0, 1), (1, 0)])
+@pytest.mark.parametrize("sign", [-1, 1])
+def test_locally_favored_but_suppressed_policy_does_not_set_the_origin(order, sign):
+    d = float(3 * 2**110)
+    priors = [np.ones(3), np.array([0.4, 0.6])]
+    costs = [np.array([3 * d, 0.0, 0.0]), np.zeros(2)]
+    habit = sign * np.array([[d, d], [0.0, 0.0], [1.0, 1.0]])
+    factors = [CouplingFactor((0, 1), habit)]
+    lam = sign * log(3)
+    result = infer_factored(priors, costs, factors, 1, lam, elimination_order=order)
+    expected = np.outer([0.0, 0.25, 0.75], priors[1])
+    assert_allclose(result.factor_marginals[0], expected, rtol=0, atol=1e-12)
+    assert_allclose(result.log_partition, log(4), rtol=0, atol=1e-12)
+    assert_allclose(
+        entangled_posterior(priors, costs, habit, np.zeros_like(habit), 1, lam), expected, rtol=0, atol=1e-12
+    )
+
+
+@pytest.mark.parametrize(
+    "invalid",
+    [
+        np.array([0 + 7j, complex(1, np.nan)]),
+        np.array(["9007199254740992", "9007199254740993"]),
+        np.array([0, "1"], dtype=object),
+        [False, 1.0],
+    ],
+)
+def test_nonreal_inputs_cannot_change_the_model_through_coercion(invalid):
+    p, g = [np.ones(2)], [np.zeros(2)]
+    with pytest.raises(ValueError, match="real"):
+        infer_factored(p, g, [CouplingFactor((0,), invalid)], 1, 1)
+    with pytest.raises(ValueError, match="real"):
+        entangled_posterior(p, g, invalid, np.zeros(2), 1, 1)
+
+
+@pytest.mark.parametrize("order", [(0, 1), (1, 0)])
+@pytest.mark.parametrize("lam", [log(3), -log(3)])
+def test_cancelling_costs_across_scopes_do_not_consume_the_separator_message(order, lam):
+    # The two preference terms depend on the same stream despite their
+    # different declared scopes. Both original marginals must still be returned.
+    p = [np.array([0.3, 0.7]), np.array([0.65, 0.35])]
+    j = np.array([[0.3, -0.4], [-0.2, 0.9]])
+    cost = np.array([0.0, 3 * 2.0**110])
+    factors = [
+        CouplingFactor((0, 1), j, np.tile(cost, (2, 1))),
+        CouplingFactor((1,), np.zeros(2), -cost),
+    ]
+    result = infer_factored(p, [np.zeros(2)] * 2, factors, 0.1, lam, elimination_order=order)
+    weights = np.outer(*p) * np.exp(lam * j)
+    expected = weights / weights.sum()
+    assert_allclose(result.factor_marginals[0], expected, rtol=0, atol=1e-12)
+    assert_allclose(result.factor_marginals[1], expected.sum(axis=0), rtol=0, atol=1e-12)
+    assert_allclose(result.log_partition, log(weights.sum()), rtol=0, atol=1e-12)
+
+
+@pytest.mark.parametrize("order", [(0, 1), (1, 0)])
+@pytest.mark.parametrize("positive", [False, True])
+@pytest.mark.parametrize("weights", [[1.0, 1.0], [0.25, 0.75]])
+def test_child_normalizer_survives_large_parent_cancellation(order, positive, weights):
+    """Only (1,1) is penalized after the parent unary and edge costs meet."""
+    from lean import PreparedFactorModel
+
+    d = float(3 * 2**110)
+    kc = np.array([[0.0, -d], [0.0, 0.0]]) + (d if positive else 0.0)
+    model = PreparedFactorModel(
+        [np.array(weights), np.ones(2)],
+        [np.zeros(2), np.array([0.0, d])],
+        [CouplingFactor((0, 1), np.zeros_like(kc), kc)],
+        gamma=0.1,
+        elimination_order=order,
+    )
+    result = model.infer(1.0)
+    joint = np.array([[weights[0], weights[0]], [weights[1], 0.0]])
+    if not positive:
+        assert_allclose(result.log_partition, log(joint.sum()), rtol=0, atol=1e-12)
+    joint /= joint.sum()
+    assert_allclose(result.factor_marginals[0], joint, rtol=0, atol=1e-12)
+    for cell in [(0, 0), (0, 1), (1, 0)]:
+        assert_allclose(model.log_likelihood(1.0, [cell]), log(joint[cell]), rtol=0, atol=1e-12)
+
+
+@pytest.mark.parametrize("order", [(0, 1), (1, 0)])
+def test_child_moments_survive_opposing_parent_score(order):
+    from lean import PreparedFactorModel
+
+    d = float(3 * 2**110)
+    # The penalty cancels everywhere except (1,1). Only (1,0) earns a unit
+    # reward. Its probability is therefore also the expected score.
+    model = PreparedFactorModel(
+        [np.ones(2)] * 2,
+        [np.zeros(2)] * 2,
+        [
+            CouplingFactor((0, 1), np.array([[0.0, 0.0], [1.0, 0.0]]), np.array([[0.0, -d], [0.0, 0.0]])),
+            CouplingFactor((1,), np.zeros(2), np.array([0.0, d])),
+        ],
+        gamma=0.1,
+        elimination_order=order,
+    )
+    result = model.infer(1.0)
+    p = np.e / (2 + np.e)
+    assert_allclose(result.factor_marginals[0][1, 0], p, rtol=0, atol=1e-12)
+    assert_allclose(result.expected_score, p, rtol=0, atol=1e-12)
+    assert_allclose(result.score_variance, p * (1 - p), rtol=0, atol=1e-12)
+    rows = [[1, 0], [1, 0], [0, 0], [0, 1]]
+    assert_allclose(model.fit(rows, bracket=(0.5, 1.0)).lam, log(2), rtol=0, atol=1e-9)
+
+
+@pytest.mark.parametrize("order", [(0, 1), (1, 0)])
+@pytest.mark.parametrize("parent_cost", [False, True])
+@pytest.mark.parametrize("positive", [False, True])
+def test_small_reward_survives_nonzero_cost_product_residual(order, parent_cost, positive):
+    from lean import PreparedFactorModel
+
+    d = float(3 * 2**110)
+    costs = [np.zeros(2), np.array([0.0, d]) if parent_cost else np.zeros(2)]
+    kc = np.array([[0.0, -d], [0.0, 0.0]]) + (d if positive else 0.0)
+    factors = [CouplingFactor((0, 1), np.array([[0.0, 0.1], [1.0, 0.0]]), kc)]
+    if not parent_cost:
+        factors.append(CouplingFactor((1,), np.zeros(2), np.array([0.0, d])))
+    model = PreparedFactorModel([np.ones(2)] * 2, costs, factors, gamma=0.1, elimination_order=order)
+    result = model.infer(1.0)
+    weights = np.array([[1.0, np.exp(0.1)], [np.e, 0.0]])
+    law = weights / weights.sum()
+    assert_allclose(result.factor_marginals[0], law, atol=1e-12, rtol=0)
+    for cell in [(0, 0), (0, 1), (1, 0)]:
+        assert_allclose(model.log_likelihood(1.0, [cell]), log(law[cell]), rtol=0, atol=1e-12)
+    if not parent_cost:
+        scores = np.array([[0.0, 0.1], [1.0, 0.0]])
+        expected = (law * scores).sum()
+        if not positive:
+            assert_allclose(result.expected_score, expected, rtol=0, atol=1e-12)
+        assert_allclose(result.score_variance, (law * (scores - expected) ** 2).sum(), rtol=0, atol=1e-12)
+        if not positive:
+            fit = model.fit([[0, 0], [0, 1], [1, 0], [1, 0]], bracket=(0.5, 1.0), profile_points=3)
+            assert_allclose(fit.observed_mean_score, 0.525, rtol=0, atol=1e-12)
+            assert_allclose(fit.expected_score, 0.525, rtol=0, atol=1e-10)

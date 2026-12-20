@@ -14,12 +14,6 @@ function acceptedPoint(fit, index) {
   if (index === fit.profile.length - 1) return fit.endpoint_accepted[1];
   return fit.profile[index].relative >= fit.relative_log_threshold;
 }
-function containsValue(fit, value) {
-  const index = fit.profile.findIndex((point) => point.lam === value);
-  if (index !== -1) return acceptedPoint(fit, index);
-  const [low, high] = fit.confidence_interval;
-  return low <= value && value <= high;
-}
 function boundsLabel(fit) {
   const [low, high] = fit.confidence_interval;
   const [left, right] = fit.endpoint_accepted;

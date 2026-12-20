@@ -292,13 +292,39 @@ def _validate_selection(selection: object, total: int, *, marker: str | None = N
             raise ValueError("pytest log disagrees with selection metadata")
 
 
-def _validate_coverage_details(detail: dict[str, Any], label: str) -> None:
+def validate_recorded_pytest(tests: dict[str, Any], log: str, percent: float) -> None:
+    """Reconcile human-readable pytest and pytest-cov output with the structured reports.
+
+    Paths can point to another machine. Check the recorded invocation without
+    accessing its files or executing anything from an archived command.
+    """
+    command = tests["pytest_command"]
+    if not command[0].strip() or not command[-1].removeprefix("--cov-report=json:").strip():
+        raise ValueError("empty pytest executable or coverage destination")
+    selection = tests["selection"]
+    # Quiet output can omit the collection header. If present it must
+    # describe the same collection that produced the plugin record.
+    headers = re.findall(r"(?m)^collected (.+)$", log)
+    if headers:
+        expected = f"{selection['collected']} item" + ("s" if selection["collected"] != 1 else "")
+        if selection["deselected"]:
+            expected += f" / {selection['deselected']} deselected / {selection['selected']} selected"
+        if headers != [expected]:
+            raise ValueError("pytest collection header disagrees with selection")
+    summaries = re.findall(r"(?m)^(?:FAIL )?Required test coverage of .+$", log)
+    floor = next(arg.split("=", 1)[1] for arg in command if arg.startswith("--cov-fail-under="))
+    expected = f"Required test coverage of {floor}% reached. Total coverage: {percent:.2f}%"
+    if summaries != [expected]:
+        raise ValueError("pytest coverage summary disagrees with the command or coverage.json")
+
+
+def _validate_coverage_details(detail: dict[str, Any], label: str, source_lines: int) -> None:
     """Reconcile summary counts with the line and arc sets emitted by coverage.py."""
     summary = detail["summary"]
 
     def lines(field: str) -> set[int]:
         items = detail.get(field)
-        if not isinstance(items, list) or any(type(n) is not int or n <= 0 for n in items):
+        if not isinstance(items, list) or any(type(n) is not int or not 1 <= n <= source_lines for n in items):
             raise ValueError(f"invalid coverage {field} for {label}")
         values = set(items)
         if len(values) != len(items):
@@ -308,7 +334,9 @@ def _validate_coverage_details(detail: dict[str, Any], label: str) -> None:
     def arcs(field: str) -> set[tuple[int, int]]:
         items = detail.get(field)
         if not isinstance(items, list) or any(
-            not isinstance(pair, list) or len(pair) != 2 or any(type(n) is not int or not n for n in pair)
+            not isinstance(pair, list)
+            or len(pair) != 2
+            or any(type(n) is not int or not 1 <= abs(n) <= source_lines for n in pair)
             for pair in items
         ):
             raise ValueError(f"invalid coverage {field} for {label}")
@@ -324,6 +352,9 @@ def _validate_coverage_details(detail: dict[str, Any], label: str) -> None:
         not summary["num_statements"]
         or missing & (executed | excluded)
         or taken & missed
+        or any(start not in executed for start, _ in taken)
+        or any(start not in executed | missing for start, _ in missed)
+        or sum(start not in missing for start, _ in missed) != summary["num_partial_branches"]
         or len(executed - excluded) != summary["covered_lines"]
         or len(missing) != summary["missing_lines"]
         or len(excluded) != summary["excluded_lines"]
@@ -355,20 +386,27 @@ def _validate_coverage_scope(project_root: Path, path: Path) -> None:
         "missing_lines",
         "missing_branches",
         "excluded_lines",
+        "num_partial_branches",
     )
 
     def counts(summary: object, label: str) -> list[int]:
         if not isinstance(summary, dict) or any(type(summary.get(k)) is not int or summary[k] < 0 for k in fields):
             raise ValueError(f"invalid coverage counts for {label}")
         values = [summary[k] for k in fields]
-        lines, statements, branches, possible, missing, missed, _ = values
-        denominator = statements + possible
-        percent = 100 * (lines + branches) / denominator if denominator else 100.0
+        lines, statements, branches, possible, missing, missed, _, partial = values
+
+        def agrees(field: str, covered: int, total: int) -> bool:
+            expected = 100 * covered / total if total else 100.0
+            value = summary.get(field)
+            return _valid_percent(value) and math.isclose(value, expected, rel_tol=0, abs_tol=1e-9)
+
         if (
             lines + missing != statements
             or branches + missed != possible
-            or not _valid_percent(summary.get("percent_covered"))
-            or not math.isclose(summary["percent_covered"], percent, abs_tol=1e-9)
+            or partial > missed
+            or not agrees("percent_covered", lines + branches, statements + possible)
+            or not agrees("percent_statements_covered", lines, statements)
+            or not agrees("percent_branches_covered", branches, possible)
         ):
             raise ValueError(f"inconsistent branch coverage for {label}")
         return values
@@ -376,7 +414,7 @@ def _validate_coverage_scope(project_root: Path, path: Path) -> None:
     totals = [0] * len(fields)
     for name, detail in files.items():
         measured = counts(detail.get("summary") if isinstance(detail, dict) else None, name)
-        _validate_coverage_details(detail, name)
+        _validate_coverage_details(detail, name, len((project_root / name).read_bytes().splitlines()))
         totals = [a + b for a, b in zip(totals, measured, strict=True)]
     if totals != counts(data.get("totals"), "totals"):
         raise ValueError("coverage.json totals disagree with measured modules")

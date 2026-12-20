@@ -5,6 +5,10 @@ each run. This page records how the project changed.
 
 ## Unreleased — estimation from observed policies
 
+- Preserve probability normalization under opposing preference factors. Reconcile per-step scores, total derivatives and conditional information when actions have very different scores.
+- Evaluate the generating value at each checkpoint. Keep exact seed and replay text, and protect private files on export.
+- Recompute the bundled examples, manuscript and reviewer reports during release verification. Cross-check the proof transcript, coverage summaries, PDF structure and engine logs.
+
 - Preserve small score and cost contrasts, handle rare observations and reject unresolved fits. Use one replay model for all trajectory checkpoints.
 - Validate nested masks and numeric tokens before conversion. Stage both viewer exports and restore the previous sidecar on a page replacement error.
 - Cross-check release trajectories, rendered sections, PDF inventory, readiness details, dashboard rows, raw pytest streams and coverage details. Record test selection fingerprints.
