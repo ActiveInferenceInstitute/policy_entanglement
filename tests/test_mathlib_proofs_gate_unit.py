@@ -164,6 +164,11 @@ def test_discovery_requires_audited_public_claims() -> None:
     root = PROJECT / "lean" / "MathlibProofs"
     names = mpg.audit_targets(root)
     assert "MathlibProofs.SymmetryBreaking.contrasting_responses" in names
+    assert "MathlibProofs.Identifiability.same_law_iff" in names
+    assert "MathlibProofs.Likelihood.constrained_mle" in names
+    assert "MathlibProofs.Likelihood.convex_confidence" in names
+    assert "MathlibProofs.FiniteConfidence.mixture_coverage" in names
+    assert "MathlibProofs.FiniteConfidence.anytime_finite" in names
     assert "MathlibProofs.Calibration.calibrate_mean" in names
     assert "MathlibProofs.Calibration.strictMonoOn_baselineKL" in names
     assert "MathlibProofs.Information.separation" in names

@@ -18,11 +18,10 @@ items by category are:
   [[THMREF:thm_4_2]] decides whether a finite minimum exists. The
   remaining challenge is to verify the premises from structural
   restrictions on the policy model.
-- **Q5 (gauge freedom in $J$) — identifiability, necessary
-  preparation.** No empirical fitting of $\lambda$, $J$, or $K_c$ to
-  observed behavior can proceed until the gauge orbit is
-  characterised; this is the bottleneck for *any* identifiability
-  result downstream.
+- **Q5 (identifiability).** A known, nonconstant effective score
+  identifies its scalar strength. Which environments distinguish
+  the interaction potential from the coupling cost when both are
+  unknown?
 - **Q14 (verified numerical error).** Extend the finite Ising checks
   to bounds on the actual floating-point computation for a specified
   input domain. The analytic identity already holds in $\mathbb{R}$
@@ -43,8 +42,8 @@ of these, Q1 (uniqueness of $\lambda^\star$) is the highest-leverage
 because convexity directly governs whether optimal coupling is
 *learnable* by gradient on free energy.  The **identifiability /
 inference** questions Q5–Q8 concern statistical and algorithmic
-contracts the framework currently leaves open; Q5 (gauge freedom in
-$J$) is necessary preparation for any empirical fitting.  The
+assumptions. Q5 separates a scalar estimation problem from the
+inverse problem of learning a score and its scale. The
 **empirical** questions Q9–Q10 stress-test the framework on richer
 ensembles than the K=2 Ising toy. The harness supplies a fixed-model
 baseline for Q9 over $T = [[VAR:long_horizon_steps]]$ steps and a
@@ -123,34 +122,59 @@ the negative log-determinant of a copula correlation matrix.
 **Q5 — Identifiability.**
 Given observed agent behavior, can we identify $J, K_c, \lambda$?
 
-*Gauge group, explicit.* The entangled posterior is invariant under
-$J(\pi) \mapsto J(\pi) + f(\pi)$ for any mean-field-decomposable
-$f(\pi) = \sum_k f_k(\pi^k)$: such an $f$ contributes a per-stream
-log-weight absorbed into the per-stream priors $E_k$, leaving
-$q_\lambda$ pointwise unchanged. Writing
-$\mathcal{F}_{\mathrm{MF}}(\Pi) := \{f : \Pi \to \mathbb{R} \mid f = \textstyle\sum_k f_k\}$
-for the additive group of mean-field-decomposable potentials, the
-*identifiable* coupling lives in the quotient
-$\mathcal{F}(\Pi)/\mathcal{F}_{\mathrm{MF}}(\Pi)$. For $K=2$ on
-$\Pi = \Pi^1 \times \Pi^2$ with $|\Pi^k| = n_k$, the ambient space
-$\mathcal{F}(\Pi)$ has dimension $n_1 n_2$ and the mean-field
-subspace has dimension $n_1 + n_2 - 1$ (after subtracting the
-shared constant), so the identifiable $J$ space has dimension
-$(n_1-1)(n_2-1)$ — equal to the dimension of the bipartite
-Schmidt-rank ceiling described in [[SECREF:spectral]], which is the
-content the framework can recover from joint-action data.
+*What a choice law identifies.* Write the positive base weight as
+$w(\pi)$ and the effective score as $S(\pi)=J(\pi)-\gamma K_c(\pi)$.
+On a common finite support, two sets of parameters yield the same law
+exactly when their log weights $\log w(\pi)+\lambda S(\pi)$ differ
+by a constant across policies. Taking logs of equal probabilities
+gives the difference of the log normalizers. Conversely, a constant
+shift multiplies every weight and its normalizer by the same factor.
+The formal statement is `Identifiability.same_law_iff` in MathlibProofs.
 
-A symmetric identifiability statement holds for $K_c$ under the
-same quotient. The scalar $\lambda$ is identifiable on
-$[0, \infty)$ from the *strength* of joint structure once the gauge
-orbit of $(J, K_c)$ is factored out; model comparison against the
-$\lambda = 0$ mean-field posterior is the operational
-identifiability test ([[SECREF:discussion]]). Identifiability
-conditions for active-inference parameters are an active topic
-[@smith-2022; @schwartenbeck-friston-2016]; the entangled extension
-introduces new parameters with their own identifiability questions,
-and the quotient characterization above is the prerequisite
-specification.
+With the base and score fixed, any pair of policies with different
+scores identifies $\lambda$ through their log odds. When the score
+is constant on the positive support, every strength gives the same law.
+If the score scale is free, replacing $(\lambda,S)$ by
+$(\lambda/r,rS)$ for any $r>0$ preserves the law. Even with fixed
+scale and precision, the change $(J,K_c)\mapsto(J+\gamma H,K_c+H)$
+leaves $S$ unchanged for any common table $H$ permitted by the model.
+
+*Unknown stream weights.* With freely adjustable positive product
+weights, the interaction $\lambda S$ is determined only up to
+a sum of stream functions. A change by $\sum_k f_k(\pi^k)$ is absorbed
+by multiplying each base weight by $\exp(-f_k(\pi^k))$ and normalizing.
+Conversely, the log ratio of two product weights is additive.
+On a full rectangular support of sizes $n_1,n_2$, this additive space
+has dimension $n_1+n_2-1$ because the two constants overlap. The
+quotient has dimension $(n_1-1)(n_2-1)$. This counts independent
+interaction contrasts. The matrix rank in [[SECREF:spectral]] measures
+a different property.
+
+*Inference given the score.* For an observed policy $\pi_t$ and
+a known base and score at each decision, the conditional log likelihood
+has derivative $\sum_t(S_t(\pi_t)-\mathbb E_\lambda S_t)$ and second
+derivative $-\sum_t\operatorname{Var}_\lambda S_t$. Each expectation
+conditions on the realized past. A single nonconstant score on its
+support gives a unique maximum on a closed bounded bracket. This
+includes the possibility of a boundary maximum. The proof
+`Likelihood.constrained_mle` assumes that the supports, base weights
+and scores stay fixed when evaluating candidate strengths.
+
+Uncertainty can be tracked through successive observations. Fix a
+grid of candidate laws and weights before collecting data. Let $M_t$
+be their weighted mean likelihood through time $t$. Retain a candidate
+$x$ when its likelihood $L_t(x)$ satisfies $L_t(x)\geq\alpha M_t$.
+For a true candidate in the bracket, the probability of excluding it
+at any inspection up to a finite horizon is at most $\alpha$.
+`FiniteConfidence.anytime_finite` proves the bound by induction over
+histories of normalized conditional choices. Updating the grid in
+response to the observations would change this argument.
+
+These results leave open how interventions on preferences, precision
+or available policies can separate the components of the score when
+the stream weights are also uncertain. This connects the inverse
+problem to existing work on fitting active-inference parameters
+[@smith-2022; @schwartenbeck-friston-2016].
 
 **Q6 — Free energy of free energy.**
 Updating $\lambda$ by gradient descent on $F[q_\lambda]$ is itself a

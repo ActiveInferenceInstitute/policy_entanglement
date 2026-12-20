@@ -12,8 +12,10 @@ The framework does *not* commit to: (i) embodiment as the primary structuring pr
 
 For fixed stream priors and costs, the posterior changes with the
 coupling strength $\lambda$ and the combined score $J-\gamma K_c$.
-The experiments specify these quantities. Learning them from behavior
-requires additional assumptions about identifiability ([[SECREF:open_questions]] Q5).
+The companion fits $\lambda$ from observed choices when the base
+weights and effective scores are known. Learning the components of
+the score requires additional identifying information
+([[SECREF:open_questions]] Q5).
 
 The design sits on a three-point spectrum rather than a single opposition:
 
@@ -198,7 +200,7 @@ Limitations a critical reader should track:
 
 - **Scope: finite policy spaces.** The analytical core ([[SECREF:lambda_deformation]]–[[SECREF:spectral]]) assumes finite $\Pi^k$. A Gaussian-copula analog is conjectured for the continuous case ([[SECREF:open_questions]] Q4).
 - **Scope: empirical task family.** The [[VAR:pymdp_distribution_version]] grounding exercises the K=2 Ising ensemble plus the multi-K sweep $K \in \{[[VAR:multi_k_values_list]]\}$, $T=[[VAR:pymdp_rollout_steps]]$ and $T=[[VAR:long_horizon_steps]]$ rollouts, the $m$-projection revertibility witness, and the robustness sidecars. The head-to-head Branching-Time AIF baseline and the adversarial-perturbation sweep are now implemented, unit-tested, and run as pipeline stages ([[SECREF:empirical]]; [`../../src/simulation/btai_baseline.py`](../../src/simulation/btai_baseline.py), [`../../src/simulation/adversarial.py`](../../src/simulation/adversarial.py)), emitting auditable sidecars; the *full compute-matched BTAI hypothesis test* and a broader adversarial robustness analysis remain author-led future analysis rather than claims established here.
-- **Identifiability gauge.** The gauge freedom in $J$ ([[SECREF:open_questions]] Q5) is characterised explicitly as the additive mean-field-decomposable subgroup; the identifiable coupling lives in the quotient. Multi-agent extensions ([[SECREF:open_questions]] Q15) compound the question.
+- **Identifiability gauge.** With unknown product weights, observations identify the scaled effective score up to additive stream functions ([[SECREF:open_questions]] Q5). Multi-agent extensions ([[SECREF:open_questions]] Q15) compound the question.
 - **Phase-diagram thresholds.** The values $(\lambda_c^{(1)}, \lambda_c^{(2)}) = ([[VAR:phase_lambda_c1:g]], [[VAR:phase_lambda_c2:g]])$ in [[SECREF:phase]] are illustrative; the analytic conditions that determine them (spectral-gap closing / opening on the $\lambda$ trace) are stated in [[SECREF:phase]].
 - **Engagement with recent unification efforts.** The Millidge / Champion / de Vries / Nuijten line on EFE derivations and EFE-as-variational-inference is engaged in [[SECREF:connections]] at chapter granularity; a paper-by-paper systematic comparison is tracked as journal-format companion work [@millidge-2021; @champion-2024-reframing; @devries-2025; @nuijten-lukashchuk-2025].
 - **Interpretive scope.** Biological, clinical, and alignment language in this manuscript is claim-strength `hypothesis` unless the text points to a formal row, generated artifact, primary citation, or explicit roadmap item; the empirical-status review serves as the cautionary reference [@hodson-2024].
