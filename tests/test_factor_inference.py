@@ -61,19 +61,24 @@ def test_statistics_match_dense_gibbs_law(gamma, lam, order):
     var = expected_value(q, (score - mean) ** 2)
     prior_var = expected_value(p, (J - prior_mean) ** 2)
     assert result.joint_states == q.size
-    assert_allclose(result.log_partition, logsumexp(base - gamma * cost + lam * score), atol=1e-12)
-    assert_allclose(result.log_prior_partition, logsumexp(base + lam * J), atol=1e-12)
-    assert_allclose(result.log_base_partition, logsumexp(base - gamma * cost), atol=1e-12)
+    assert_allclose(result.log_partition, logsumexp(base - gamma * cost + lam * score), rtol=0.0, atol=1e-12)
+    assert_allclose(result.log_prior_partition, logsumexp(base + lam * J), rtol=0.0, atol=1e-12)
+    assert_allclose(result.log_base_partition, logsumexp(base - gamma * cost), rtol=0.0, atol=1e-12)
     assert_allclose(
-        result.free_energy, free_energy_against_entangled_prior(q, priors, costs, J, Kc, gamma, lam), atol=1e-12
+        result.free_energy,
+        free_energy_against_entangled_prior(q, priors, costs, J, Kc, gamma, lam),
+        rtol=0.0,
+        atol=1e-12,
     )
-    assert_allclose(result.kl_to_base, kl_divergence(q, q0), atol=1e-12)
-    assert_allclose(result.entropy, joint_entropy(q), atol=1e-12)
-    assert_allclose(result.total_correlation, total_correlation(q), atol=1e-12)
-    assert_allclose([result.expected_score, result.score_variance], [mean, var], atol=1e-12)
-    assert_allclose([result.prior_expected_score, result.prior_score_variance], [prior_mean, prior_var], atol=1e-12)
-    assert_allclose(result.free_energy_slope, prior_mean - mean, atol=1e-12)
-    assert_allclose(result.free_energy_curvature, prior_var - var, atol=1e-12)
+    assert_allclose(result.kl_to_base, kl_divergence(q, q0), rtol=0.0, atol=1e-12)
+    assert_allclose(result.entropy, joint_entropy(q), rtol=0.0, atol=1e-12)
+    assert_allclose(result.total_correlation, total_correlation(q), rtol=0.0, atol=1e-12)
+    assert_allclose([result.expected_score, result.score_variance], [mean, var], rtol=0.0, atol=1e-12)
+    assert_allclose(
+        [result.prior_expected_score, result.prior_score_variance], [prior_mean, prior_var], rtol=0.0, atol=1e-12
+    )
+    assert_allclose(result.free_energy_slope, prior_mean - mean, rtol=0.0, atol=1e-12)
+    assert_allclose(result.free_energy_curvature, prior_var - var, rtol=0.0, atol=1e-12)
 
 
 @pytest.mark.parametrize("seed", [5, 12, 19])
@@ -101,7 +106,9 @@ def test_derivatives_and_kl_balance_with_overlapping_scores():
     assert_allclose((right.expected_score - left.expected_score) / (2 * h), fit.score_variance, rtol=1e-8)
     assert_allclose((right.free_energy - left.free_energy) / (2 * h), fit.free_energy_slope, rtol=1e-8)
     assert_allclose((right.free_energy_slope - left.free_energy_slope) / (2 * h), fit.free_energy_curvature, rtol=1e-8)
-    assert_allclose(fit.kl_to_base, x * fit.expected_score - fit.log_partition + fit.log_base_partition, atol=1e-12)
+    assert_allclose(
+        fit.kl_to_base, x * fit.expected_score - fit.log_partition + fit.log_base_partition, rtol=0.0, atol=1e-12
+    )
     assert fit.kl_to_base > fit.total_correlation > 0
 
 
@@ -123,13 +130,13 @@ def test_non_enumerable_chain_matches_independent_bond_solution():
     assert r.total_table_entries == 4 * n - 2
     assert r.induced_width == 1
     assert r.elimination_order == tuple(range(n))
-    assert_allclose(r.marginals, np.full((n, 2), 0.5), atol=1e-12)
-    assert_allclose(r.factor_marginals[n // 2], 0.5 * np.array([[p, 1 - p], [1 - p, p]]), atol=1e-12)
-    assert_allclose(r.log_partition, (n - 1) * log(np.cosh(lam / 2)), atol=1e-10)
-    assert_allclose(r.free_energy, 0.0, atol=1e-12)
-    assert_allclose(r.expected_score, (n - 1) * (p - 0.5), atol=1e-10)
-    assert_allclose(r.score_variance, (n - 1) * p * (1 - p), atol=1e-10)
-    assert_allclose([r.total_correlation, r.kl_to_base, r.entropy], [tc, tc, n * log(2) - tc], atol=1e-10)
+    assert_allclose(r.marginals, np.full((n, 2), 0.5), rtol=0.0, atol=1e-12)
+    assert_allclose(r.factor_marginals[n // 2], 0.5 * np.array([[p, 1 - p], [1 - p, p]]), rtol=0.0, atol=1e-12)
+    assert_allclose(r.log_partition, (n - 1) * log(np.cosh(lam / 2)), rtol=0.0, atol=1e-10)
+    assert_allclose(r.free_energy, 0.0, rtol=0.0, atol=1e-12)
+    assert_allclose(r.expected_score, (n - 1) * (p - 0.5), rtol=0.0, atol=1e-10)
+    assert_allclose(r.score_variance, (n - 1) * p * (1 - p), rtol=0.0, atol=1e-10)
+    assert_allclose([r.total_correlation, r.kl_to_base, r.entropy], [tc, tc, n * log(2) - tc], rtol=0.0, atol=1e-10)
 
 
 def test_no_edges_means_independent_streams_even_with_costs():
@@ -137,7 +144,7 @@ def test_no_edges_means_independent_streams_even_with_costs():
     r = infer_factored(p, g, [], gamma=2.0, lam=100.0)
     assert r.induced_width == 0
     assert not r.factor_marginals
-    assert_allclose([r.expected_score, r.score_variance, r.total_correlation, r.kl_to_base], 0, atol=1e-12)
+    assert_allclose([r.expected_score, r.score_variance, r.total_correlation, r.kl_to_base], 0, rtol=0.0, atol=1e-12)
     assert_allclose(r.log_partition, r.log_base_partition)
 
 
@@ -145,9 +152,9 @@ def test_tiny_prior_mass_rescued_by_local_score():
     p = np.array([1e-300, 1.0])
     j = np.array([[-2 * np.log(p[0]), 0.0], [0.0, 0.0]])
     r = infer_factored([p, p], [np.zeros(2)] * 2, [CouplingFactor((0, 1), j)], 1.0, 1.0)
-    assert_allclose(r.factor_marginals[0][0, 0], 0.5, atol=1e-12)
-    assert_allclose(r.entropy, log(2), atol=1e-12)
-    assert_allclose(r.kl_to_base, -np.log(p[0]) - log(2), atol=1e-10)
+    assert_allclose(r.factor_marginals[0][0, 0], 0.5, rtol=0.0, atol=1e-12)
+    assert_allclose(r.entropy, log(2), rtol=0.0, atol=1e-12)
+    assert_allclose(r.kl_to_base, -np.log(p[0]) - log(2), rtol=0.0, atol=1e-10)
 
 
 def test_huge_offsets_and_hard_zeros_leave_small_contrasts_intact():
@@ -158,9 +165,9 @@ def test_huge_offsets_and_hard_zeros_leave_small_contrasts_intact():
     args = prior, costs, [CouplingFactor((0,), j, kc)]
     r = infer_factored(*args, 1.0, 2.0)
     expected = np.array([0.3, 0.0, 0.7 * np.exp(-2.5)])
-    assert_allclose(r.marginals[0], expected / expected.sum(), atol=1e-13)
-    assert_allclose(r.free_energy, 1.0 - log(expected.sum()), atol=1e-13)
-    assert_allclose(r.free_energy_slope, 0.25 * r.marginals[0][2], atol=1e-13)
+    assert_allclose(r.marginals[0], expected / expected.sum(), rtol=0.0, atol=1e-13)
+    assert_allclose(r.free_energy, 1.0 - log(expected.sum()), rtol=0.0, atol=1e-13)
+    assert_allclose(r.free_energy_slope, 0.25 * r.marginals[0][2], rtol=0.0, atol=1e-13)
 
 
 def test_extreme_tilt_excludes_impossible_maximum():
@@ -185,7 +192,7 @@ def test_order_guards_before_fill_and_conditioning_on_hub():
     pinned = infer_factored(p, g, factors, 1.0, 1.0, elimination_order=range(n), max_table_entries=4)
     assert pinned.induced_width == 0
     assert_allclose(pinned.marginals[-1][0], expit(1.0))
-    assert_allclose(pinned.total_correlation, 0.0, atol=1e-12)
+    assert_allclose(pinned.total_correlation, 0.0, rtol=0.0, atol=1e-12)
 
 
 def test_dense_fill_guard_and_separate_output_budget():
@@ -211,10 +218,10 @@ def test_calibration_recovers_coupling_and_direct_moments(lam):
     assert fit.bracket[0] <= fit.lam <= fit.bracket[1]
     assert fit.iterations > 0
     assert abs(fit.residual) <= 1e-11
-    assert_allclose(fit.lam, lam, atol=1e-9)
-    assert_allclose(fit.result.expected_score, target, atol=1e-11)
+    assert_allclose(fit.lam, lam, rtol=0.0, atol=1e-9)
+    assert_allclose(fit.result.expected_score, target, rtol=0.0, atol=1e-11)
     for got, reference in zip(fit.result.marginals, joint_marginals(q), strict=True):
-        assert_allclose(got, reference, atol=1e-9)
+        assert_allclose(got, reference, rtol=0.0, atol=1e-9)
 
 
 @pytest.mark.parametrize("endpoint", [-1.0, 1.0])
@@ -368,10 +375,10 @@ def test_opposing_huge_factors_preserve_an_independent_ising_interaction(order, 
     q = weights / weights.sum()
     mean = float(np.sum(q * signal))
     assert_allclose(r.factor_marginals[1], q, rtol=1e-12)
-    assert_allclose(r.log_partition, log(weights.sum()), atol=1e-13)
-    assert_allclose(r.expected_score, mean, atol=1e-13)
-    assert_allclose(r.score_variance, 1 - mean**2, atol=1e-13)
-    assert_allclose(r.total_correlation, total_correlation(q), atol=1e-13)
+    assert_allclose(r.log_partition, log(weights.sum()), rtol=0.0, atol=1e-13)
+    assert_allclose(r.expected_score, mean, rtol=0.0, atol=1e-13)
+    assert_allclose(r.score_variance, 1 - mean**2, rtol=0.0, atol=1e-13)
+    assert_allclose(r.total_correlation, total_correlation(q), rtol=0.0, atol=1e-13)
 
 
 def test_contradictory_stream_cost_and_habit_recover_the_prior():
@@ -380,7 +387,25 @@ def test_contradictory_stream_cost_and_habit_recover_the_prior():
     p = np.array([0.1, 0.9])
     cost = np.array([0.0, 1e22])
     r = infer_factored([p], [cost], [CouplingFactor((0,), cost)], 1.0, 1.0)
-    assert_allclose(r.marginals[0], p, atol=1e-14)
-    assert_allclose(r.entropy, joint_entropy(p), atol=1e-14)
-    assert_allclose(r.log_partition, 0.0, atol=1e-14)
+    assert_allclose(r.marginals[0], p, rtol=0.0, atol=1e-14)
+    assert_allclose(r.entropy, joint_entropy(p), rtol=0.0, atol=1e-14)
+    assert_allclose(r.log_partition, 0.0, rtol=0.0, atol=1e-14)
     assert_allclose(r.score_variance, 0.09 * 1e44, rtol=1e-13)
+
+
+def test_baseline_kl_counts_marginal_shift_even_without_dependence():
+    # A unary tilt increases fixed-reference KL while the two streams stay independent.
+    priors, costs, _ = _ising_chain(2)
+    unary = CouplingFactor((0,), np.array([0.0, 1.0]))
+    r = infer_factored(priors, costs, [unary], 1.0, log(3.0))
+    assert_allclose(r.marginals[0], [0.25, 0.75], rtol=0.0, atol=1e-14)
+    assert_allclose(r.marginals[1], [0.5, 0.5], rtol=0.0, atol=1e-14)
+    assert_allclose(r.total_correlation, 0.0, rtol=0.0, atol=1e-14)
+    assert_allclose(r.kl_to_base, 0.75 * log(1.5) + 0.25 * log(0.5), rtol=0.0, atol=1e-14)
+
+
+def test_prior_and_posterior_coincide_with_structurally_zero_costs():
+    p, g, factors = _ising_chain(4)
+    factors.append(CouplingFactor((1, 2), ising_coupling(), np.zeros((2, 2))))
+    r = infer_factored(p, g, factors, gamma=0.7, lam=0.8)
+    assert_allclose([r.free_energy, r.free_energy_slope, r.free_energy_curvature], 0.0, rtol=0.0, atol=1e-14)

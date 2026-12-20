@@ -2,8 +2,9 @@
 
 This evaluates the same coupled prior and Gibbs posterior as
 ``lean.coupling`` when J and K_c are sums of local functions. Only the induced
-cliques and requested marginals require probability tables. Exact refers to sum-product inference without
-sampling or truncation. Arithmetic and returned probabilities use float64.
+cliques and requested marginals require probability tables. Exact refers
+to sum-product inference without sampling or truncation. Arithmetic and
+returned probabilities use float64.
 """
 
 from __future__ import annotations
@@ -453,6 +454,10 @@ def _arithmetic() -> Iterator[None]:
 
 def _infer(model: _Model, gamma: float, lam: float) -> FactorInference:
     table_sizes = [prod(bucket.shape) for bucket in model.plan]
+    # In the zero-cost case the two laws and both score functions coincide.
+    # This is common in Ising sweeps, where the second pass would be identical.
+    if all(not np.any(g) for g in model.costs) and all(f.kc is None or not np.any(f.kc) for f in model.compact):
+        gamma = 0.0
     post = _eliminate(model, gamma, lam, keep_conditionals=True)
     prior = post if gamma == 0 else _eliminate(model, 0.0, lam, keep_conditionals=False)
     streams, local_marginals, entropy, tc = _distribute(model, post.conditionals)
