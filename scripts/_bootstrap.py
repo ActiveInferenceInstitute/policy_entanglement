@@ -7,20 +7,13 @@ from pathlib import Path
 
 
 def ensure_project_paths(*, project_root: Path | None = None) -> Path:
-    """Insert ``src/`` subpackage roots on ``sys.path`` once."""
+    """Put this checkout's package root first, without shadowing stdlib modules."""
 
     root = project_root or Path(__file__).resolve().parent.parent
-    src = root / "src"
-    # The empty-string entry adds ``src/`` itself; that's enough for the
-    # newer packages (``gates``, ``orchestration``) that use namespaced
-    # imports. The other subpackages retain bare-import-friendly entries
-    # for legacy callers that import like ``from coupling import ...``.
-    for sub in ("", "lean", "simulation", "visualizations", "manuscript", "reporting", "dashboard_types"):
-        path = src / sub if sub else src
-        entry = str(path)
-        if entry in sys.path:
-            sys.path.remove(entry)
-        sys.path.insert(0, entry)
+    src = str(root / "src")
+    if src in sys.path:
+        sys.path.remove(src)
+    sys.path.insert(0, src)
     return root
 
 

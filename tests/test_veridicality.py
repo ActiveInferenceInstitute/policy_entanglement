@@ -256,9 +256,6 @@ def test_every_registered_lean_companion_resolves() -> None:
     `lean_module` and `lean_name` must point to an actual Lean
     source location reachable by the snippet extractor.
     """
-    import sys
-
-    sys.path.insert(0, str(PROJECT / "src" / "manuscript"))
     from manuscript.lean_extract import load_lean_snippets
     from manuscript.registry import load_registry
 

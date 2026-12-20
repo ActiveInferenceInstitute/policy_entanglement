@@ -123,6 +123,15 @@ def vendored_plotly_js() -> bytes | None
 ``plotly_js``; it fetches only when the `REPORTING_VENDOR_PLOTLY` env var is
 set, returning ``None`` (CDN fallback) otherwise.
 
+### Offline Policy Lab
+
+- `dashboard_types.experiment.lab_presets()` returns fresh JSON-compatible pair, bias, triangle and chain models.
+- `run_experiment(spec, *, steps=81, stop=4, target_score=None)` returns input JSON, a SHA-256 digest, the elimination plan, scalar measurements and ordered pair marginals. A requested target adds a calibrated sample and a fit report.
+- `dashboard_types.lab.render_lab(bundle)` returns a self-contained HTML document from a `policy-lab/v1` bundle.
+- `lab_main(argv=None, *, output_dir=Path("output"))` handles CLI input, validation and export. The source launcher uses the project output directory. The installed module uses the working directory.
+
+See the [experiment guide](../guides/policy_lab.md) for a complete model and replay instructions.
+
 ### `dashboard_types/dashboard.py`
 
 Importable dashboard builder and shared datatypes (`Panel`, `Control`,

@@ -4,143 +4,40 @@
 > [`https://github.com/ActiveInferenceInstitute/policy_entanglement`](https://github.com/ActiveInferenceInstitute/policy_entanglement)
 > · cite via [`CITATION.cff`](CITATION.cff)
 
-How does a choice in one policy stream change the probability of choices
-in another? This project studies **finite joint policy posteriors**.
-A nonnegative coupling strength `λ` controls the influence of habits and preferences
-across streams. At `λ = 0` the posterior factorizes. With fixed potentials,
-increasing `λ` favors supported policy combinations with higher coupling
-scores. The [two-stream example](#what-it-looks-like-in-20-lines) shows
-how this changes the joint distribution while leaving its marginals uniform.
-The variational free energy decomposition identifies the contribution
-from dependence among streams as total correlation.
+Two streams can each choose between two policies with even odds, yet
+**agree 88% of the time**. Their separate probabilities hide the
+dependence. This project studies what happens when a coupling strength
+$\lambda$ changes the joint distribution over a finite set of policies.
 
-The scope is deliberately narrower than the Free Energy Principle as a
-whole: FEP supplies the variational framing, active inference supplies
-the process-theory context, and this repository studies the
-factorization structure of finite policy posteriors.
+At $\lambda=0$ the streams are independent. Increasing $\lambda$ favors
+combinations with higher effective scores. Dependence can still **fall**
+when both streams converge on a single choice. You can explore both
+effects, solve for a coupling from a target mean score, and inspect
+the real-valued proofs.
 
-This project is one of the active projects under the
-[`docxology/template`](https://github.com/docxology/template) two-layer
-architecture. It keeps the same mathematics synchronized across the
-formal, numerical, empirical, rendering, and documentation surfaces
-below:
+## Start with the experiment
 
-| Track | Path | Purpose |
-|---|---|---|
-| **Lean 4** boundary fragment | [`lean/`](lean/) | Machine-checked **typed API skeleton**: every manuscript theorem row has a Lean companion (witness-form, proved, boundary, forwarder, or roadmap); ~15 genuine algebraic proofs over the in-house `CommScalar` typeclass (decomposition four-term re-grouping, coupling-log-weight affineness, bipartite Schmidt-rank-1 ↔ mean-field, …), plus 11 typed-API contracts re-publishing caller-supplied analytic witnesses. Mathlib4 is documented as the separate analytic-discharge layer, not as a hidden dependency of the current build. **Mathlib-free, strict-`sorry`-free, axiom-free**; builds on stock Lean 4 v4.35.0 (17 submodules, 22/22 lake jobs). See "Lean content honesty" section below. |
-| **Python analytical companion** | [`src/lean/`](src/lean/) | Numerical realization of every Lean module, dense PMF arithmetic on finite policy spaces |
-| **pymdp POMDP harness** | [`src/simulation/`](src/simulation/) | Real `pymdp.agent.Agent` integration (JAX-backed, deterministic FPI; dependency configured in `pyproject.toml`), λ-coupling layer on top, plus `FreeEnergyBundle` (VFE / EFE / entropy / coupling-term / TC / action-distribution), multi-K + long-horizon + revertibility + robustness / ablation experiments, and `hyperparameters.py` source-of-truth |
-| **Visualizations** | [`src/visualizations/`](src/visualizations/) | Reusable plotting helpers (heatmaps, joint plots, spectral, trajectory, graph, log-weight flow, free-energy dashboards, multi-K plots) |
-| **Manuscript registry** | [`src/manuscript/`](src/manuscript/) | Token renderer + auto-numbering pipeline + Lean source extractor + bibliography helper |
-| Manuscript prose | [`docs/manuscript/`](docs/manuscript/) | Modular markdown sections rendered to PDF by the template pipeline; every numeric value flows from JSON via `[[VAR:...]]` |
-| Figures + sims | [`scripts/`](scripts/) | Thin orchestrators in canonical order via [`run_all.py`](scripts/run_all.py), ending with the regression gate; the live count is derived from `scripts.run_all.SCRIPTS` |
-| Documentation | [`docs/`](docs/) | Architecture, math reference, statistics reference, styleguide, Lean / Python API, build / run guides, POMDP simulation guide, changelog, FAQ, reading order |
+From a checkout with [uv](https://docs.astral.sh/uv/) and Python 3.12 or newer, run
 
-## Current Snapshot
+```bash
+uv sync --locked
+make explore
+```
 
-This table is the current onboarding snapshot.  Volatile release facts
-come from generated reports rather than hand-maintained prose:
-`output/reports/release_readiness.json`, `output/reports/test_results.json`,
-`output/MANIFEST.md`, and the generated theorem map.  Historical round
-deltas live in [`docs/CHANGELOG.md`](docs/CHANGELOG.md) and
-[`docs/reference/veridical_status.md`](docs/reference/veridical_status.md).
+Open `output/web/policy_lab.html` in a browser. This single file works
+offline. Choose **Aligned pair**, set λ to 1, and click a diagonal cell.
+Next choose **Broken symmetry**, pin λ at 2 and move to 4. The mean
+score rises while total correlation falls. Use **Export** for CSV, SVG,
+the model input or the full numerical sweep.
 
-| Layer | Count |
+| I want to… | Start here |
 |---|---|
-| Lean submodules under [`lean/ActinfPolicyEntanglement/`](lean/ActinfPolicyEntanglement/) | **17** (Basic, Scalar, JointDist, Coupling, FreeEnergy, Geometry, Spectral, Heterogeneous, BernoulliToy, Decomposition, Constructive, Monotonicity, Convexity, MarkovBlanket, SpectralWitnesses, ConnectionsWitnesses, FloatRealResidualWitness) |
-| Lake jobs green | **22 / 22** |
-| Lean toolchain | stock `leanprover/lean4:v4.35.0` (no Mathlib) |
-| Hygiene budget | **0** `sorry`, **0** `axiom`, **0** `unsafe`/`partial`/`noncomputable`, **0** `Mathlib` imports |
-| Manuscript theorem rows | **21** total (20 Lean-companion rows + 1 roadmap row). The Lean-companion rows comprise 11 witness-form typed-API contracts + 5 registry-`proved` + 3 boundary rows + 1 forwarder. **Of the 5 `proved`, only 2 are substantive proofs of the named proposition; 3 are statement-restricted** (`prop_6_1`/`prop_6_2`/`prop_7_1` prove a weaker statement than their name). The 3 `boundary` rows mix typed/witness-threaded boundary contracts with definitional boundary facts; use the per-row `faithfulness:` audit in [`docs/reference/veridical_status.md`](docs/reference/veridical_status.md), not the status word alone, to assess proof strength. |
-| Lean `theorem` / `lemma` declarations (total) | **76** |
-| Structures (witness types) | **11** |
-| `def` declarations | **39** |
-| Total Lean declarations | **126** |
-| Pipeline scripts in [`scripts/run_all.py`](scripts/run_all.py) | Live count from `scripts.run_all.SCRIPTS` / `output/data/manuscript_variables.json` |
-| Python tests | Selected test count and pass/skip split from `output/reports/test_results.json` (generated by the [regression gate](src/gates/regression_gate.py)) — see [test conventions](tests/AGENTS.md) |
-| Coverage on `src/` | ≥ 95 % gate; recorded percentage comes from `output/reports/test_results.json` |
-| Lint / type-check | **0** ruff errors, **0** mypy errors |
-| PNG figures | Live count from `output/reports/release_readiness.json` / `output/figures/` |
-| Rendered manuscript files under `output/manuscript/` | Live count from `output/reports/release_readiness.json` / `output/manuscript/` |
-| YAML citation entries | Source-derived from [`docs/manuscript/refs/citations.yaml`](docs/manuscript/refs/citations.yaml); rendered bibliography counts are regenerated by the manuscript pipeline |
-| Dashboard invariants | **47 / 47** pass |
-| Combined PDF | `output/pdf/actinf_policy_entanglement_lean_combined.pdf`; live page and size values come from `pdfinfo` / `output/reports/release_readiness.json` |
-
-### Lean content honesty: substantive proofs vs typed-API contracts
-
-The "76 theorems / lemmas" total above counts every `theorem`/`lemma` keyword
-that `lake build` checks. **Reader: do not conflate** that count with
-"76 machine-checked proofs of substantive results." The honest split:
-
-| Category | Count | What it means |
-|---|---:|---|
-| **Substantive algebraic proofs** (`Scalar`, `Coupling`, `Decomposition.entanglement_decomposition_four_terms_*`, `couplingVerdict_correct`, `Spectral.schmidtRankOne_iff_isBipartiteMeanField`, plus their forwarders) | ~15 | Genuine algebraic identities discharged via `CommScalar` typeclass + tactic chains. These would not type-check if false. |
-| **Definitional unfoldings via `rfl`** (`mfImage_isMeanField`, `totalCorrelation_def`, `BernoulliToy.*_total`, the two `Bipartite` corollaries) | ~10 | True by construction; locks definitions to their unfolded shapes. Cheap content but useful for downstream callers. |
-| **Witness extractors** (11 witness-form theorems: `entanglement_decomposition`, `freeEnergy_convex_in_lam_witness`, `dualFlat_pythagorean_witness`, `couplingTax_quadratic_bound`, `couplingTax_small_lambda_tolerance`, `freeEnergy_localConcavity_at_zero_witness`, `schmidtRank_lowerSemicontinuous_witness`, `sparsityRank_tradeoff_witness`, `hierarchicalAIF_lambda_limit_witness`, `sophisticatedInference_embedding_witness`, `markovBlanket_separation_identity_witness`) | 11 | Typed-API contracts. The analytic identity is supplied by the caller as a `structure` field; the boundary fragment extracts and re-publishes it. **These are not stand-alone proofs of the underlying mathematical claims.** They commit any caller, including a separate Mathlib4 discharge layer, to a specific decomposition shape and parameter-threading discipline; the underlying claims are verified *numerically* by the Python companion in `src/lean/` and at 47 dashboard invariants. |
-| **Filler / `Monotonicity` re-exports of Lean core** | ~20 | Re-named wrappers around `Nat.le_refl`, `Nat.zero_le`, etc.  Useful for naming consistency; not framework content. |
-
-In short: ~15 of the 76 Lean theorems are *substantive proofs of
-framework algebraic identities*; ~11 are *typed-API contracts* that
-re-publish a caller-supplied analytic witness; the remainder are
-definitional unfoldings or core-library re-exports.
-
-> **Count provenance (to prevent drift):** the `76` / `39` / `11` / `126`
-> figures are the generator's comment-stripped declaration scan, emitted
-> live to `output/data/manuscript_variables.json`
-> (`lean_theorem_count` / `lean_def_count` / `lean_structure_count` /
-> `lean_total_declarations`) and mirrored in
-> [`docs/reference/veridical_status.md`](docs/reference/veridical_status.md)
-> and [`docs/reference/lean_reference.md`](docs/reference/lean_reference.md).
-> When the Lean source changes, re-read those generated values rather than
-> hand-editing here. (This README is not token-substituted; keep it in sync
-> with the JSON.)
-
-**How to read the evidence.** Follow the manuscript derivation in
-appendix S01. Python simulations and dashboard residuals check particular
-inputs. For a formal claim, inspect the Lean declaration and its hypotheses.
-A witness argument identifies a result the caller must supply. The
-[boundary fragment](lean/ActinfPolicyEntanglement/) proves algebraic
-identities directly, and the separate [Mathlib library](lean/MathlibProofs/)
-discharges specific analytic obligations.
-
-**Scope of the real-valued proof.** The identity is machine-checked in ℝ.
-The general Float↔ℝ roundoff problem remains open. For any strictly positive joint law
-on the finite product space, `MathlibProofs.free_energy_decomposition_at`
-proves the S01 identity. The general-$K$ kernel is
-`MathlibProofs.entanglement_decomposition_generalK`.
-`MathlibProofs.PolicyEnergy.posterior_decomposition` applies it to the
-normalized Gibbs posterior with stream costs and preference coupling.
-The earlier `MathlibProofs.free_energy_decomposition_full` specializes
-the trial law to the tilted prior.
-
-The [CI workflow](.github/workflows/ci.yml) checks the stock Lean
-boundary and runs the non-slow regression suite. The separate
-[Mathlib axiom audit](scripts/build_mathlib_proofs.py) inspects
-transitive dependencies using `#print axioms`. Run it with
-`make mathlib`, `make slow` or the release pipeline. The fast
-[source checks](tests/test_mathlib_proofs_integrity.py) alone cannot
-verify those dependencies. See the [proof roadmap](lean/ActinfPolicyEntanglement/MathlibRefinementRoadmap.md)
-and the [methods and assumptions](docs/reference/methods_and_assumptions.md).
-
-See [`docs/reference/veridical_status.md`](docs/reference/veridical_status.md)
-for the live ground-truth tally; this section and the abstract are
-kept in agreement by `tests/test_h1_headline_invariant.py`.
-
-### Mathlib4 integration readiness
-
-The [theorem map](docs/reference/_theorem_map.md#mathlib4-discharge-readiness)
-links each finite-model result to its source and hypotheses.
-The [Mathlib package](lean/MathlibProofs/README.md) covers product
-projections, exponential interpolation, variance and attainment criteria,
-Schmidt entropy and rank, the supported coupling tax, concentration,
-observation-conditioned lookahead and policy separation. The stock
-Lean boundary keeps its caller-supplied witness contracts.
-
-The release gate writes `output/reports/mathlib_axioms.json` and a
-replayable `output/reports/IsingSweep.lean`. The latter checks the
-measured binary64 sides of the zero-cost decomposition as exact
-fractions against the real free energy. The certificate covers this
-finite grid. A general floating-point error analysis remains open.
+| Run these examples or bring my own model | [Policy Lab guide](docs/guides/policy_lab.md) |
+| Solve a chain without enumerating its joint space | [Factor inference and calibration](docs/guides/factor_inference.md) |
+| Reproduce the POMDP experiments or sample a latent trajectory | [Simulation guide](docs/simulation/pomdp_simulation.md) |
+| Check a mathematical claim | [Proof status and hypotheses](docs/reference/_theorem_map.md) · [Mathlib proofs](lean/MathlibProofs/README.md) |
+| Review the paper and evidence | [Manuscript](docs/manuscript/INDEX.md) · [Reproducibility checklist](docs/reference/reproducibility_checklist.md) |
+| Change the implementation | [Contributor guide](AGENTS.md) · [API reference](docs/reference/python_api.md) · [Gate commands](docs/guides/gate.md) |
 
 ## What it looks like in 20 lines
 
@@ -184,165 +81,101 @@ from zero toward $\log 2$. Both off-diagonal probabilities remain positive
 at every finite $\lambda$ even when the displayed values round to zero.
 [Compare the closed form with the joint table](tests/test_bernoulli_toy.py).
 
-## Quick start
 
-Run the commands below from the standalone repository root. The default
-groups include the visualization stack. Install the `sim` group for the
-empirical suite. It provides the `pymdp` API through `inferactively-pymdp==1.0.5`.
+For local interactions, [`infer_factored`](src/lean/factor_inference.py)
+computes the same model by eliminating one variable at a time. A binary
+chain can have $2^{64}$ joint policies and still need only four entries
+in its largest elimination table. Large induced cliques can make other
+graphs expensive. The implementation returns plan sizes and rejects
+requests that exceed its configured budgets.
 
-### Two pipeline paths
+## What the proofs establish
 
-| Path | When to use |
-|---|---|
-| **Pipeline and PDF** `make pipeline-pdf` | Generate the project artifacts, hydrate the manuscript, and render and validate its PDF. |
-| **Release** `make pipeline-release` | Run the PDF pipeline and build the MathlibProofs release layer. |
+**Scope of the real-valued proof.** The identity is machine-checked in ℝ.
+The general Float↔ℝ roundoff problem remains open. For any strictly positive joint law
+on the finite product space, `MathlibProofs.free_energy_decomposition_at`
+proves the S01 identity. The general-$K$ kernel is
+`MathlibProofs.entanglement_decomposition_generalK`.
+`MathlibProofs.PolicyEnergy.posterior_decomposition` applies it to the
+normalized Gibbs posterior with stream costs and preference coupling.
+The earlier `MathlibProofs.free_energy_decomposition_full` specializes
+the trial law to the tilted prior.
 
-The combined PDF is written to `output/pdf/actinf_policy_entanglement_lean_combined.pdf`.
-The [legacy template integration](docs/guides/build_run.md#legacy-template-pipeline-not-required)
-runs from a separate parent template checkout.
+Two results explain the experiments.
+
+- [Calibration](lean/MathlibProofs/MathlibProofs/Calibration.lean) shows
+  that the mean effective score identifies λ for a nonconstant score on
+  positive support. Its slope is the tilted variance. KL to the fixed
+  zero-coupling law increases strictly on the nonnegative ray.
+- [Broken symmetry](lean/MathlibProofs/MathlibProofs/SymmetryBreaking.lean)
+  gives a biased binary pair for which every positive λ has a larger λ
+  with less total correlation. The two information measures use different
+  reference distributions.
+
+The [stock Lean boundary](lean/ActinfPolicyEntanglement/) checks algebraic
+identities, definitions and caller-supplied witness contracts. A contract
+that returns a supplied witness leaves the underlying analytic claim to
+its caller. Inspect the [statement and status](docs/reference/lean_reference.md)
+and the [separate Mathlib layer](lean/MathlibProofs/) for each result.
+The [axiom audit](scripts/build_mathlib_proofs.py) checks the transitive
+dependencies of public theorems. Its exact dyadic Ising certificates
+cover the observed grid. Numerical checks alone cannot establish a
+general error bound for the floating-point implementation.
+
+## Reproduce the project
+
+The full pipeline needs the simulation group, Lean toolchains and the
+local PDF toolchain. See [setup instructions](docs/guides/build_run.md).
+The [pymdp harness](src/simulation/) uses `pymdp.agent.Agent` from
+`inferactively-pymdp==1.0.5`. The registered results use distribution
+propagation. The opt-in sampled mode has distinct latent state and
+filtering semantics.
 
 ```bash
-# Install the locked default groups
-uv sync --locked
-
-# Include the pymdp simulation harness for the pipeline and PDF
 uv sync --locked --group sim
-
-# Build the stock Lean boundary in a subshell
-(cd lean && lake build)
-
-# Every gate is an arm of scripts/gate.py; `make` targets are aliases:
-make build-lean      # lake build + sorry/axiom/unsafe budget gate
-make test-fast       # fast loop: pytest -m 'not requires_pymdp and not slow'
-make test-full       # pytest -m 'not slow'
-make docs            # project-wide hyperlink audit + generated-docs freshness
-make gnn             # pinned upstream GNN parser conformance
-make ci              # lint + format + mypy + the full pipeline (the CI job)
-make readiness       # release path: pipeline-release + PDF validation + report
-
-# Non-release selection with coverage, then optional end-to-end runs
-uv run --no-sync pytest tests/ -m "not slow" --cov=src --cov-report=term-missing --cov-fail-under=95
-uv run --no-sync python scripts/run_all.py
-uv run --no-sync python scripts/run_all.py --with-pdf --with-mathlib
+make lock lint format types
+uv run --no-sync python scripts/run_all.py --with-pdf --with-mathlib --hash-all --dry-run
+make pipeline-release
+uv run --no-sync python scripts/run_all.py --verify-manifest --hash-all
 ```
 
-[`docs/guides/gate.md`](docs/guides/gate.md) lists every arm with its measured
-wall time.
+`make pipeline` runs the core workflow. `make pipeline-pdf` adds the PDF.
+`make pipeline-release` also compiles the Mathlib results and records full
+artifact digests. The [plan](src/orchestration/pipeline_plan.py) drives
+both the preview and execution. Independent producers can run in parallel.
 
-The canonical pipeline executed by
-[`scripts/run_all.py`](scripts/run_all.py) is, in order:
-
-1. `build_lean.py` — lake build + sorry/axiom/unsafe budget gate
-2. `generate_figures.py` — analytical PNG figures
-3. `dump_archetypes.py` — frozen-archetype CSV
-4. `parameter_sweep.py` — configured `PARAMETER_SWEEP_LAMBDAS` sweep
-5. `simulate_pymdp.py` — pymdp POMDP harness + free-energy bundle
-6. `simulate_multi_k.py` — configured `MULTI_K_VALUES` ensemble experiments
-7. `simulate_long_horizon.py` — configured `LONG_HORIZON_STEPS` seeded rollout with tail-window diagnostics
-8. `simulate_revertibility.py` — m-projection back-to-mean-field witness
-9. `simulate_robustness.py` — robustness, ablation, and replicate sidecars
-10. `simulate_btai.py` — shipped BTAI baseline worked run
-11. `simulate_adversarial.py` — shipped adversarial-perturbation sweep
-12. `simulate_gnn.py` — GNN round-trip, production-harness conformance check, and Lean typed-contract emitter
-13. `manuscript_variables.py` — JSON variable mirror from current hyperparameters and sidecars
-14. `build_dashboard.py` — invariant dashboard (47 invariants)
-15. `generate_index.py` — manuscript index
-16. `generate_theorem_map.py` — four-track Lean ↔ Python ↔ test table
-17. `inject_manuscript_variables.py` — token + equation + figure rendering
-18. `validate_outputs.py` — PNG / CSV / JSON schema gate
-19. `validate_manuscript.py` — token + range + four-track-wiring gate
-20. `regression_gate.py` — compare test, coverage, invariant, and Lean-budget metrics against `scripts/regression_baseline.json`
-
-The methods contract is therefore inspectable in three places: pipeline
-order in [`scripts/run_all.py`](scripts/run_all.py), generated values
-in `output/data/manuscript_variables.json`,
-and theorem wiring in
-[`docs/reference/_theorem_map.md`](docs/reference/_theorem_map.md).
-Manuscript source never hand-writes paper-facing display numbers:
-numeric results use `[[VAR:...]]`, and section / theorem / figure /
-equation references use registry tokens (`[[SECREF:...]]`,
-`[[THMREF:...]]`, `[[FIGREF:...]]`, `[[EQREF:...]]`). Rendered PDF
-and markdown outputs contain resolved labels and values by design;
-the strict gate is on source fields.
-For reviewer-facing details on figure metadata, variable injection,
-and Mathlib integration checkpoints, see
-[`docs/reference/methods_orchestration.md`](docs/reference/methods_orchestration.md)
-and the release checklist
-[`docs/reference/reproducibility_checklist.md`](docs/reference/reproducibility_checklist.md).
-`make readiness` also writes the live reviewer release note to
-`output/reports/release_note.md`; that generated file carries the
-claim-strength ledger (`proved`, `witness`, `empirical`, `hypothesis`,
-`roadmap`) used by the manuscript appendix.
-
-## Output inventory
-
-Every artifact under `output/` is regenerable by
-`scripts/run_all.py`; nothing in the directory is hand-edited and
-nothing is committed.
-
-| Subdirectory | Contents |
+| Default stage group | Scripts in order |
 |---|---|
-| `output/figures/` | Live PNG count from `output/reports/release_readiness.json`; analytical + pymdp + multi-K + long-horizon + revertibility + robustness/ablation/null-control sidecars, each carrying `project.*` tEXt metadata (script, function, hyperparameter snapshot, git revision, ISO timestamp, schema-v2 plotted-statistics and font metadata) |
-| `output/data/` | `manuscript_variables.json`, archetypes, theorem map, invariant dashboard |
-| `output/simulations/` | `pymdp_free_energy_bundle.csv`, one `pymdp_K*_sweep.csv` per configured multi-K value, `pymdp_long_horizon.csv`, `pymdp_revertibility.csv`, robustness / ablation / replicate sidecars, plus per-script run summaries |
-| `output/manuscript/` | Live rendered Markdown count from `output/reports/release_readiness.json` (currently the preamble plus 37 manuscript section files), all tokens / citations / equations / figures resolved |
-| `output/pdf/` | `actinf_policy_entanglement_lean_combined.pdf` — combined PDF, validated by `scripts/validate_pdf.py`; page and size values are generated status fields |
+| Formal and analytical | `build_lean.py`, `generate_figures.py`, `dump_archetypes.py`, `parameter_sweep.py` |
+| Experiments | `simulate_pymdp.py`, `simulate_multi_k.py`, `simulate_long_horizon.py`, `simulate_revertibility.py`, `simulate_robustness.py`, `simulate_btai.py`, `simulate_adversarial.py`, `simulate_gnn.py` |
+| Evidence and reader tools | `manuscript_variables.py`, `build_dashboard.py`, `explore.py`, `generate_index.py`, `generate_theorem_map.py` |
+| Rendering and validation | `inject_manuscript_variables.py`, `validate_outputs.py`, `validate_manuscript.py`, `regression_gate.py` |
 
-## Imports
+### Where to find evidence
 
-Every test, script, and intra-package reference uses the canonical
-namespaced subpackage path:
+The [workflow](src/orchestration/run_all.py) writes generated files
+under `output/`. Retain an entire release together. Rerunning one
+producer can invalidate its inventory.
 
-```python
-from lean.coupling import entangled_posterior
-from lean.free_energy import total_correlation
-from simulation.specs import CoupledEnsembleSpec
-from manuscript.registry import load_registry
-from visualizations.heatmaps import plot_lambda_utility_heatmap
-```
+| Relative to `output/` | Contents |
+|---|---|
+| `web/policy_lab.html` and `data/policy_lab.json` | Portable experiments, exact model inputs and pair marginals |
+| `web/dashboard.html` and `reports/dashboard_invariants.txt` | Invariant dashboard and numerical checks |
+| `figures/`, `data/` and `simulations/` | Figures with metadata, computed variables and experiment records |
+| `manuscript/` and `pdf/actinf_policy_entanglement_lean_combined.pdf` | Rendered sections and combined paper |
+| `reports/mathlib_axioms.json` and `reports/IsingSweep.lean` | Declaration dependencies and replayable grid certificates |
+| `reports/test_results.json` and `reports/release_readiness.json` | Run-specific test counts, coverage, proof status and PDF measurements |
+| `MANIFEST.md` | Stage results, sizes and checksums for local verification |
 
-Pytest adds `src/` to the import path through [pyproject.toml](pyproject.toml).
-For a standalone Python session, use `PYTHONPATH=src uv run --no-sync python`
-from the repository root after syncing dependencies.
-
-## Key links
-
-- Manuscript index: [`docs/manuscript/INDEX.md`](docs/manuscript/INDEX.md)
-- Documentation hub: [`docs/README.md`](docs/README.md)
-- Lean + pymdp methods audit: [`docs/reference/methods_audit.md`](docs/reference/methods_audit.md)
-- Reading order by reader persona: [`docs/READING_ORDER.md`](docs/READING_ORDER.md)
-- FAQ: [`docs/FAQ.md`](docs/FAQ.md)
-- Per-round revision history: [`docs/CHANGELOG.md`](docs/CHANGELOG.md)
-- Lean tree: [`lean/ActinfPolicyEntanglement/`](lean/ActinfPolicyEntanglement/) and the
-  witness-payload-discharge plan [`lean/ActinfPolicyEntanglement/MathlibRefinementRoadmap.md`](lean/ActinfPolicyEntanglement/MathlibRefinementRoadmap.md)
-- Pipeline orchestrator: [`scripts/run_all.py`](scripts/run_all.py)
-- Reproducibility checklist: [`docs/reference/reproducibility_checklist.md`](docs/reference/reproducibility_checklist.md)
-- Agent / contributor cheat-sheet: [`AGENTS.md`](AGENTS.md)
-- Styleguide (manuscript ↔ code contract): [`docs/guides/styleguide.md`](docs/guides/styleguide.md)
-- Live audit page: [`docs/reference/veridical_status.md`](docs/reference/veridical_status.md)
-- GNN declarations and upstream pin: [`gnn/`](gnn/) with the parser record in
-  [`gnn/upstream.json`](gnn/upstream.json); repositories that consume the
-  notation follow the [GNN downstream adoption guide](https://github.com/ActiveInferenceInstitute/Generalized_Notation_Notation/blob/main/docs/gnn/integration/downstream_adoption.md).
-
-## Reading order
-
-Different readers have different optimal entry points. Pick one of
-the curated paths in [`docs/READING_ORDER.md`](docs/READING_ORDER.md):
-
-- **Mathematician** — go from theorem statements through proofs.
-- **Software engineer** — go from the pipeline into the modules.
-- **Active inference researcher** — go from the empirical suite up to
-  the deformation framework.
-- **Lean / formal-methods reader** — go from the Lean boundary
-  fragment outward to the registry-anchored four-track contract.
+For the scientific scope see the [methods and assumptions](docs/reference/methods_and_assumptions.md).
+For the [GNN models](gnn/), `make gnn` checks the [pinned upstream parser](gnn/upstream.json).
+More paths through the project are in the [reading guide](docs/READING_ORDER.md),
+[documentation index](docs/README.md) and [changelog](docs/CHANGELOG.md).
 
 ## License
 
-The manuscript is released under **CC-BY-4.0** (declared in
-[`docs/manuscript/config.yaml`](docs/manuscript/config.yaml)).  Code follows the
-MIT-style license inherited from the parent
-[`docxology/template`](https://github.com/docxology/template)
-repository; the repository `LICENSE` file carries that MIT text.
+Code uses the [MIT license](LICENSE). The manuscript declares
+[CC BY 4.0](docs/manuscript/config.yaml).
 
 ## Citation
 

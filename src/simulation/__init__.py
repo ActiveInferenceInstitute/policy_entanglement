@@ -18,6 +18,7 @@ from .builders import (  # noqa: F401
     make_ising_ensemble,
     two_action_swap_transitions,
     two_state_identity_likelihood,
+    with_uniform_noise,
 )
 from .inference import (  # noqa: F401
     FreeEnergyBundle,
@@ -37,6 +38,7 @@ from .logging_utils import (  # noqa: F401
 )
 from .long_horizon import (  # noqa: F401
     LongHorizonResult,
+    analyze_rollout,
     long_horizon_rollout,
     long_horizon_summary,
     tc_trajectory_recomputable,
@@ -93,6 +95,7 @@ from .robustness import (  # noqa: F401
 )
 from .rollout import (  # noqa: F401
     Rollout,
+    RolloutDynamics,
     RolloutStep,
     simulate_coupled_rollout,
 )
@@ -138,6 +141,7 @@ __all__ = [
     "make_ising_ensemble",
     "two_action_swap_transitions",
     "two_state_identity_likelihood",
+    "with_uniform_noise",
     # agents
     "PYMDP_INSTALL_HINT",
     "build_pymdp_agent",
@@ -155,6 +159,7 @@ __all__ = [
     "variational_free_energy",
     # rollout
     "Rollout",
+    "RolloutDynamics",
     "RolloutStep",
     "simulate_coupled_rollout",
     # sweep
@@ -169,6 +174,7 @@ __all__ = [
     "multi_k_summary",
     "run_multi_k_sweep",
     "LongHorizonResult",
+    "analyze_rollout",
     "long_horizon_rollout",
     "long_horizon_summary",
     "tc_trajectory_recomputable",

@@ -6,7 +6,11 @@ import json
 import shutil
 from pathlib import Path
 
+import pytest
+from PIL import Image, PngImagePlugin
+
 from manuscript import readiness as readiness_mod
+from manuscript.status import ProjectStatus
 
 PROJECT = Path(__file__).resolve().parent.parent
 
@@ -59,15 +63,51 @@ def test_manifest_stage_timings_and_mathlib_status_parse_live_manifest(tmp_path:
     assert mathlib["hygiene_clean"] is True
 
 
-def test_reconcile_runtime_budget_clears_stale_failures_when_gates_green() -> None:
-    budget = {"failed_stages": ["readiness_report.py"], "stage_count": 1}
-    test_results = {"total_failed": 0}
+def test_green_pytest_preserves_independent_gate_failures() -> None:
+    budget = {
+        "failed_stages": ["readiness_report.py"],
+        "stages": [{"script": "build_mathlib_proofs.py", "status": "FAIL"}],
+    }
+    status = ProjectStatus(3, 3, 0, 0, 97.5, 1, 123)
+    reconciled = readiness_mod._reconcile_runtime_budget(budget, status=status, test_results={"total_failed": 0})
+    assert reconciled["failed_stages"] == ["readiness_report.py", "build_mathlib_proofs.py"]
+    assert readiness_mod._mathlib_proofs_status(PROJECT, reconciled)["build_status"] == "failed"
+    assert budget["failed_stages"] == ["readiness_report.py"]
 
-    class _Status:
-        tests_failed = 0
 
-    reconciled = readiness_mod._reconcile_runtime_budget(budget, status=_Status(), test_results=test_results)
-    assert reconciled["failed_stages"] == []
+def test_figure_audit_rejects_damaged_png_and_non_object_metadata(tmp_path: Path) -> None:
+    _seed_labels_yaml(tmp_path)
+    malformed = tmp_path / "malformed.png"
+    valid = tmp_path / "valid.png"
+    damaged = tmp_path / "damaged.png"
+    wrong_type = tmp_path / "mislabeled.png"
+    with Image.new("RGB", (8, 8), "green") as image:
+        image.save(wrong_type, format="JPEG")
+    for path, stats in ((malformed, "[]"), (valid, '{"schema_version": 2}')):
+        metadata = PngImagePlugin.PngInfo()
+        metadata.add_text("project.figure_statistics", stats)
+        with Image.new("RGB", (8, 8), "green") as image:
+            image.save(path, pnginfo=metadata)
+    damaged.write_bytes(valid.read_bytes()[:-16])
+    audit = readiness_mod._figure_audit(tmp_path, [malformed, valid, damaged, wrong_type])
+    assert audit["unreadable_figures"] == ["damaged.png", "mislabeled.png"]
+    assert audit["schema_v2_metadata_count"] == 1
+
+
+@pytest.mark.parametrize("change", ["duplicate", "invalid_status", "missing_total", "duplicate_total"])
+def test_conflicting_stage_evidence_cannot_certify_mathlib(tmp_path: Path, change: str) -> None:
+    manifest = tmp_path / "MANIFEST.md"
+    stage = "| `build_mathlib_proofs.py` | 2.50 | OK |"
+    total = "**Total wall-clock**: 2.50s"
+    lines = {
+        "duplicate": [stage, stage.replace("OK", "FAIL"), total],
+        "invalid_status": [stage.replace("OK", "UNKNOWN"), total],
+        "missing_total": [stage],
+        "duplicate_total": [stage, total, total],
+    }
+    manifest.write_text("\n".join(lines[change]))
+    with pytest.raises(RuntimeError, match="cannot read stage evidence"):
+        readiness_mod._manifest_stage_timings(manifest)
 
 
 def test_release_note_writer_uses_live_snapshot(tmp_path: Path) -> None:

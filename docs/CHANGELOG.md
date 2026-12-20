@@ -1,11 +1,22 @@
 # Changelog — Policy Entanglement project
 
-A per-round revision history.  Round numbers correspond to the
-internal review cadence; each round closes with a green
-`scripts/run_all.py` invocation and a freshly-rendered PDF.  The
-**live** counts at the top of [`README.md`](README.md) are always
-authoritative — this file is the human-readable explanation of *why*
-those counts moved between rounds.
+The release manifest and readiness reports contain measurements for
+each run. This page records how the project changed.
+
+## Unreleased — calibrated experiments and release verification
+
+- Added factor inference with exact sum-product elimination on positive
+  support, fit-by-mean calibration and resource budgets. The
+  [offline lab](guides/policy_lab.md) links pair tables, response curves
+  and replayable exports.
+- Added real-valued proofs of calibration and a biased-pair example
+  where mutual information falls even as the mean score and divergence
+  from the zero-coupling law increase.
+- Added opt-in latent-state simulation, recursive filtering and joint
+  diagnostics while retaining the registered distribution protocol.
+- Unified pipeline planning and execution. Full releases include
+  digests for large files and a read-only verification command.
+  Passing Python tests no longer erase other stage failures.
 
 ## Unreleased — analytical and simulation corrections
 

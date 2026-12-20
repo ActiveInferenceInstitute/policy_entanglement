@@ -69,7 +69,7 @@ to pymdp) from *coupling* (handled by `coupling.entangled_posterior`):
 
 At λ=0 the coupled joint *is* the outer product of the per-stream
 pymdp posteriors — the mean-field baseline.  At λ>0 the analytical
-layer adds the cross-stream `λ·J` (habit) and `γ·λ·K_c` (preference)
+layer adds the cross-stream `λ·J` (habit) and `−γ·λ·K_c` (preference)
 factors on top, following the entanglement decomposition theorem
 tracked in [`docs/reference/_theorem_map.md`](../reference/_theorem_map.md).
 
@@ -135,37 +135,117 @@ depends on the potentials and prior.
 
 ## Replay and interpretation
 
-The [rollout](../../src/simulation/rollout.py) initializes the environment
-state distributions with `D` and starts from caller-supplied observations
-(zero by default). Every agent infers policies from its current observation
-and its fixed prior `D`. The harness draws a joint action with a seeded
-NumPy generator. For each stream it then propagates the distribution
-as `B[:, :, action] @ state` and draws the next observation from
-`A @ next_state`. Each `RolloutStep.state_distributions` records the
-pre-action state distributions. There is no sampled latent-state path.
+[`simulate_coupled_rollout`](../../src/simulation/rollout.py) samples a
+joint action from the coupled policy posterior at each decision. Its
+`dynamics` option determines what each agent observes next. Both options
+keep the model parameters fixed.
 
-The Ising ensemble uses uniform state distributions and hold/swap actions.
-Both transitions preserve the uniform distribution, so the next observation
-has equal probability of either value under the identity likelihood.
-Fixing the seed reproduces the sample sequence. A different seed can change
-that sequence even though the agent's inference is deterministic.
+| | `"distribution"` (configured default) | `"sampled"` |
+|---|---|---|
+| First observation | Caller value or zero | Emitted from a state drawn from `D`, or supplied as evidence |
+| Environment | Propagate the state distribution by `B[:, :, u]` and emit from `A @ distribution` | Draw the next state from `B[:, x, u]`, then emit from `A[:, next_state]` |
+| Agent prior | `D` at every step | Prediction from the previous filtered belief and actual action |
+| Replay | Original generator, one action draw followed by observations in stream order | Separate generators for joint actions and each stream's state and emission draws |
 
-Because the agent always starts from `D`, each stream can reuse its inferred
-policy posterior for a repeated observation within a rollout. Static
-`lambda_sweep` and `free_energy_curve` runs also reuse one inference per
-stream across their grids. A robustness suite reuses a static posterior
-only when the observation, precision and all four model arrays match.
-The suite recomputes the coupling and decomposition for each scenario,
-then discards the stored posteriors. A model with recursive filtering or parameter
-learning would need to account for changing priors or model parameters.
+In the configured Ising example, hold and swap both preserve the uniform
+distribution. The default protocol therefore draws the next observation
+uniformly. With sampled dynamics the identity likelihood reveals the
+sampled state, and the action determines whether the next observation
+stays the same or flips. Seeded results from the two protocols answer
+different questions.
 
-The [long-horizon diagnostic](../../src/simulation/long_horizon.py)
-compares each coupled marginal in the tail window with its own stream's
-tail mean. The legacy `habit_accumulation` field is true when the maximum
-KL across all streams and tail steps is at most `steady_state_tol`.
-This statistic is invariant to reordering within the window. It measures
-dispersion and cannot establish stationarity, periodicity or learning.
-Adjacent-step KL reports changes in time order separately.
+### Sampled paths and filtering
+
+Before taking action `u`, `RolloutStep.latent_states` records the current
+hidden states. The agents never observe these indices directly. For
+each stream the predictive belief `p` starts at `D`. Given observation
+`o`, the filter computes `b = normalize(A[o, :] * p)` and predicts
+`B[:, :, u] @ b` for the next decision. The step records `p` in
+`state_distributions` and `b` in `filtered_state_distributions`.
+A supplied first observation conditions the initial state draw on
+`b`. Impossible initial evidence raises `ValueError`.
+
+The filter uses NumPy float64. The pymdp adapter receives the observation
+and the predictive prior in its usual JAX format, then performs its own
+state and policy inference. A stream reuses an inferred policy only if
+both its observation and prior match. Reusing an inference never reuses
+a random draw. For replay, `SeedSequence(seed)` spawns one child for
+joint actions followed by one per stream. Each stream child spawns its
+state and emission generators in that order.
+
+Static `lambda_sweep` and `free_energy_curve` runs reuse one inference per
+stream across their grids. Robustness suites reuse a static inference
+when observation, precision and all model arrays match. They recompute
+the joint coupling for every scenario.
+
+The following example requires the `sim` dependency group. It adds
+transition and observation noise to the Ising toy without changing the
+configured experiment.
+
+```python
+from simulation import analyze_rollout, make_ising_ensemble, simulate_coupled_rollout, with_uniform_noise
+from simulation import hyperparameters as H
+
+noisy = with_uniform_noise(make_ising_ensemble(), transition_noise=0.1, emission_noise=0.2)
+path = simulate_coupled_rollout(
+    noisy, dynamics="sampled",
+    seed=H.PYMDP_ROLLOUT_SEED, horizon=H.PYMDP_ROLLOUT_STEPS,
+    lam=H.PYMDP_ROLLOUT_LAMBDA,
+)
+result = analyze_rollout(
+    path, tail_window=len(path.steps) // 2,
+    steady_state_tol=H.LONG_HORIZON_STEADY_STATE_TOL,
+)
+print(path.steps[0].latent_states, path.steps[0].observations)
+print(result.joint_tail_kl.max(), result.joint_window_js)
+```
+
+### Sampled experiment CLI
+
+With the `sim` dependency group installed, this command records a
+separate sampled path for the configured Ising ensemble.
+
+```bash
+uv run python scripts/simulate_long_horizon.py sampled --seed 17 --horizon 12 \
+  --lam 0.75 --tail-window 4 --transition-noise 0.1 --emission-noise 0.2
+```
+
+Noise weights mix each column of `B` or `A` with a uniform distribution.
+For a deterministic binary transition, a weight of 0.1 gives a 0.05
+chance of the alternative state. Both weights default to zero.
+An omitted tail width uses the configured width capped at half the
+number of steps, rounded down.
+
+The command prints the path to `output/experiments/sampled_rollout_17.json`.
+Use `--output-dir` to choose a separate directory for each run with the
+same seed. Existing files are preserved. The JSON contains the full
+model arrays, agent settings, package versions, random seed, time-ordered
+step records and finite-window diagnostics. Its schema is
+`sampled-rollout/v1`. Running the script without arguments continues
+to generate only the configured distribution-mode outputs.
+
+### Reading finite-window diagnostics
+
+[`analyze_rollout`](../../src/simulation/long_horizon.py) works on a saved
+rollout from either protocol. The legacy `habit_accumulation` indicator
+checks whether the largest KL from a coupled policy marginal to its own
+tail mean is at most `steady_state_tol`. Reordering the tail preserves
+this statistic. A single-step window has zero dispersion by construction.
+Adjacent-step KL measures changes in time order.
+
+Marginals can stay constant while dependence changes. `joint_tail_kl`
+compares each full joint in the tail to the mean joint. `joint_window_js`
+measures the Jensen–Shannon divergence between the mean joints in the
+last two disjoint windows, or returns `None` if only one full window fits.
+Alternating aligned and anti-aligned joints can have identical window
+means yet high dispersion within each window. A sudden shift between
+constant windows has the opposite signature. These finite observations
+alone cannot establish stationarity, convergence or habit learning.
+
+See the [kernel tests](../../tests/test_rollout_pure.py) and
+[pymdp replay tests](../../tests/test_simulation_pymdp.py) for the
+random channels, stochastic transition and emission laws, and a check
+of each policy against a fresh agent initialized with the predicted prior.
 
 ## Reproduction
 
@@ -203,10 +283,8 @@ uv run python scripts/simulate_revertibility.py    # m-projection KL identity sw
 
 Each emits a `output/data/*_summary.json` plus the figures registered
 in `docs/manuscript/refs/labels.yaml::figures` (six total — see
-[`visualizations.md`](visualizations.md)).  Multi-K invariants exercise
-the **sparsity-rank tradeoff witness** ([[THMREF:thm_7_3]]) and the
-**Schmidt-rank lower-semicontinuity witness** ([[THMREF:prop_7_2]])
-empirically at `K > 2`; long-horizon exhibits the
-**hierarchical-AIF concentration witness** ([[THMREF:thm_11_1]])
-numerically.  Revertibility pins the m-projection KL identity at
-every `λ` on the sweep.
+[`visualizations.md`](visualizations.md)).  Multi-K sweeps measure numerical
+ranks at fixed grid points. The long-horizon experiment holds coupling
+fixed and measures temporal dispersion. It cannot test a limit as
+coupling grows. Revertibility checks the m-projection KL identity at
+each coupling on the sweep.

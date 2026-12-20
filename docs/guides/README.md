@@ -4,6 +4,9 @@ Practical recipes for working with the project.
 
 | File | Purpose |
 |---|---|
+| [Policy Lab](policy_lab.md) | Run four offline experiments, fit a score, inspect pair tables and reproduce a custom model. |
+| [Factor inference](factor_inference.md) | Solve a chain without enumerating the full joint and compare to a closed form. |
+| [Gate reference](gate.md) | Preview a release, run checks and verify the manifest. |
 | [`styleguide.md`](styleguide.md) | **Manuscript ↔ code contract hub** — the six hard requirements (configurable simulations, auto-injected variables, auto-numbered equations + figures, citation resolution, American English / evidence-first prose), each linking to its detail page under [`styleguide/`](styleguide/). |
 | [`styleguide/hyperparameters.md`](styleguide/hyperparameters.md) | §1 hyperparameters source-of-truth (`src/simulation/hyperparameters.py` → JSON mirror) |
 | [`styleguide/manuscript-variables.md`](styleguide/manuscript-variables.md) | §2 `[[VAR:...]]` substitution + the no-hardcoded-numbers regex catalog |

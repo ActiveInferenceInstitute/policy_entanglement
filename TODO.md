@@ -1,5 +1,25 @@
 # TODO — Policy Entanglement in Active Inference (`actinf_policy_entanglement_lean`)
 
+## Current priorities
+
+- [x] Run a seeded stochastic trajectory with recursive observation
+  filtering and retain the registered distribution protocol. See the
+  [simulation guide](docs/simulation/pomdp_simulation.md).
+- [x] Solve finite local-factor models without a dense joint table.
+  [Fit a score](docs/guides/factor_inference.md) and reproduce the
+  [dependence counterexample](docs/guides/policy_lab.md).
+- [x] Preview the actual pipeline, preserve failed stages in readiness
+  and verify a full artifact inventory. See [gate commands](docs/guides/gate.md).
+- [ ] Extend the finite Ising certificates to a general floating-point
+  error analysis. See the [proof roadmap](lean/ActinfPolicyEntanglement/MathlibRefinementRoadmap.md).
+- [ ] Keep evidence for each release distinct from hosted workflow
+  acceptance and publication decisions.
+
+## Historical review notes
+
+The following dated entries describe earlier checkouts. Use the
+[current status guide](docs/reference/veridical_status.md) for live evidence.
+
 **Status:** Active — review passes complete; all Minor/Medium findings implemented and all
 previously-scoped Major findings (M1, M2) implemented. The 2026-11-12 dependency pass verifies
 both cutovers as landed and left the `inferactively-pymdp` 1.0.1 → 1.0.5 bump out of the documentation; the

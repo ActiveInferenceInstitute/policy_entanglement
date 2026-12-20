@@ -18,6 +18,7 @@ from simulation.builders import (
     make_ising_ensemble,
     two_action_swap_transitions,
     two_state_identity_likelihood,
+    with_uniform_noise,
 )
 from simulation.specs import CoupledEnsembleSpec, StreamSpec
 
@@ -281,3 +282,30 @@ def test_ensemble_rejects_nonfinite_coupling(field: str) -> None:
 def test_ensemble_rejects_nonfinite_gamma(gamma: float) -> None:
     with pytest.raises(ValueError, match="gamma"):
         make_ising_ensemble(gamma=gamma)
+
+
+def test_noise_is_a_uniform_mixture_over_each_kernels_output_axis() -> None:
+    source = make_ising_ensemble()
+    # Three observation categories and two states distinguish the denominators.
+    extra = replace(source.streams[0], A=np.vstack([np.eye(2), np.zeros(2)]), C=np.zeros(3))
+    source = replace(source, streams=(extra, source.streams[1]))
+    mixed = with_uniform_noise(source, transition_noise=0.1, emission_noise=0.3)
+    mixed.validate()
+    np.testing.assert_allclose(mixed.streams[0].A[:, 0], [0.8, 0.1, 0.1])
+    np.testing.assert_allclose(mixed.streams[1].A[:, 0], [0.85, 0.15])
+    np.testing.assert_allclose(mixed.streams[0].B[:, 0, 1], [0.05, 0.95])
+    np.testing.assert_array_equal(source.streams[0].A[:, 0], [1.0, 0.0, 0.0])
+    np.testing.assert_array_equal(source.streams[0].B[:, 0, 1], [0.0, 1.0])
+    flat = with_uniform_noise(source, transition_noise=1, emission_noise=1)
+    np.testing.assert_allclose(flat.streams[0].A, 1.0 / 3)
+    np.testing.assert_allclose(flat.streams[0].B, 0.5)
+    np.testing.assert_array_equal(with_uniform_noise(source).streams[0].A, extra.A)
+
+
+@pytest.mark.parametrize("bad", [-0.1, 1.1, np.nan, np.inf])
+def test_noise_rejects_invalid_mixture_weights(bad: float) -> None:
+    spec = make_ising_ensemble()
+    with pytest.raises(ValueError, match="transition_noise"):
+        with_uniform_noise(spec, transition_noise=bad)
+    with pytest.raises(ValueError, match="emission_noise"):
+        with_uniform_noise(spec, emission_noise=bad)
