@@ -569,8 +569,10 @@ def build_plan(*, stages, mathlib, pdf, readiness, parallel_stems, validators,
 `StageSummary` contains the script, duration in seconds and return code.
 `write_manifest` accepts a run summary with `stages` and `total_wall_s` and
 atomically replaces the Markdown file. `parse_stage_timings` rejects
-ambiguous timing evidence. `check_stage_outputs` requires both policy lab
-files when the stage ran. `verify_manifest` reads the inventory without
+ambiguous timing evidence. `check_stage_outputs` requires the page and
+JSON sidecar for each selected interactive viewer. A successful full
+release includes a `release_source` pair containing the full commit and
+the tracked input digest. `verify_manifest` reads the inventory without
 writing files and returns counts of stages, digest checks and size checks.
 It raises `ValueError` for inconsistent evidence or `OSError` for unreadable
 or unsupported entries.
@@ -579,10 +581,27 @@ or unsupported entries.
 MANIFEST_STAGE_RE: re.Pattern[str]
 MANIFEST_TOTAL_RE: re.Pattern[str]
 class StageSummary(TypedDict): ...
-def write_manifest(*, project_root: Path, run_summary: dict[str, object], hash_all: bool = False, provisional: bool = False) -> Path
+def write_manifest(*, project_root: Path, run_summary: dict[str, object], hash_all: bool = False,
+                   provisional: bool = False, release_source: tuple[str, str] | None = None) -> Path
 def parse_stage_timings(text: str) -> tuple[list[dict[str, object]], float]
 def check_stage_outputs(project_root: Path, scripts: Iterable[str]) -> None
 def verify_manifest(project_root: Path, *, hash_all: bool = False) -> dict[str, int]
+```
+
+### `orchestration/release.py`
+
+`orchestration.run_all.verify_release` derives the canonical release order
+from the live stage registry and delegates to this module. It checks the
+saved full inventory, source revision and inputs, key artifact paths, and
+agreement among the regression, dashboard, viewer, proof and readiness
+records. Success returns `release_verified=True` plus the commit, input
+digest, test and inventory counts and coverage. Invalid records raise
+`ValueError`. File access failures may raise `OSError`. See the
+[release guide](../guides/gate.md#verify-a-full-release) for limits.
+
+```python
+from orchestration.run_all import verify_release
+def verify_release(project_root: Path) -> dict[str, object]
 ```
 
 ### `index_generator.py`

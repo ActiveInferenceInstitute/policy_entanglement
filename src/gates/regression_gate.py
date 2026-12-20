@@ -64,16 +64,28 @@ from gates.regression_pytest import (
 )
 
 
-def _test_metrics(report: dict[str, Any] | None, *, project_root: Path, coverage_path: Path) -> tuple[int, int, float]:
+def _test_metrics(
+    report: dict[str, Any] | None,
+    *,
+    project_root: Path,
+    coverage_path: Path,
+    release_commit: str | None = None,
+) -> tuple[int, int, float]:
     """Require coherent evidence before comparing any metric with the baseline."""
     if not isinstance(report, dict):
         raise ValueError("missing or malformed test_results.json")
     rc = report.get("pytest_returncode")
     if type(rc) is not int or rc != 0:
         raise ValueError(f"expected pytest_returncode 0, got {rc!r}")
-    head = _current_short_head(project_root)
-    if head and report.get("git_rev") != head:
-        raise ValueError(f"test_results.json git rev {report.get('git_rev')!r} does not match HEAD {head}")
+    revision = report.get("git_rev")
+    if release_commit is None:
+        head = _current_short_head(project_root)
+        if head and revision != head:
+            raise ValueError(f"test_results.json git rev {revision!r} does not match HEAD {head}")
+    elif not isinstance(revision, str) or len(revision) < 4 or not release_commit.startswith(revision):
+        # Git chooses the abbreviation length locally. The release manifest
+        # already binds the full commit, including on a shallow checkout.
+        raise ValueError("test_results.json git rev does not match the release commit")
     summary = report.get("summary", {})
     project = report.get("project", {})
     if not isinstance(summary, dict) or not isinstance(project, dict):
@@ -93,6 +105,12 @@ def _test_metrics(report: dict[str, Any] | None, *, project_root: Path, coverage
         counts = [project.get(key, 0) for key in outcomes]
         if any(type(value) is not int or value < 0 for value in counts) or sum(counts) + failed != total:
             raise ValueError("project test outcomes disagree with test total")
+    if release_commit is not None:
+        log = project_root / "output/reports/pytest_regression_gate.log"
+        if report.get("pytest_log") != "output/reports/pytest_regression_gate.log" or report.get(
+            "pytest_log_sha256"
+        ) != _file_digest(log):
+            raise ValueError("pytest log digest does not match test_results.json")
     if not report.get("coverage_sha256"):
         raise ValueError("pytest did not produce fresh coverage.json or the saved digest is missing")
     if report["coverage_sha256"] != _file_digest(coverage_path):
@@ -102,6 +120,14 @@ def _test_metrics(report: dict[str, Any] | None, *, project_root: Path, coverage
     if percent != _coverage_percent_from_json(coverage_path):
         raise ValueError("coverage.json total disagrees with test_results.json")
     return total, failed, float(percent)
+
+
+def _regression_floors(project_root: Path, baseline: dict[str, Any]) -> tuple[int, float]:
+    """Apply the same test-count and coverage bounds to live and saved releases."""
+    tolerance = baseline.get("tolerance", {})
+    count = int(baseline.get("test_count_min", 0)) - int(tolerance.get("test_count_drop_max", 2))
+    coverage = float(baseline.get("coverage_percent_min", 0.0)) - float(tolerance.get("coverage_drop_pct_max", 1.0))
+    return count, max(_coverage_fail_under(project_root), coverage)
 
 
 def gate(
@@ -148,7 +174,7 @@ def gate(
         return 1
 
     fail = 0
-    baseline_test_floor = int(baseline.get("test_count_min", 0)) - drift_test
+    baseline_test_floor, cov_floor = _regression_floors(project_root, baseline)
     if cur_total < baseline_test_floor:
         _fail(
             f"test count regressed: {cur_total} < "
@@ -165,7 +191,6 @@ def gate(
     else:
         _ok(f"test failures {cur_failed} ≤ max {baseline['test_failed_max']}")
 
-    cov_floor = max(_coverage_fail_under(project_root), float(baseline.get("coverage_percent_min", 0.0)) - drift_cov)
     if cur_cov + 1e-9 < cov_floor:
         _fail(f"coverage regressed: {cur_cov:.2f}% < required floor {cov_floor:.2f}%")
         fail += 1

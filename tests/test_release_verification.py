@@ -1,0 +1,417 @@
+"""Exercise saved-release checks with a temporary Git repository and real files.
+
+The fixture is a small example of the persisted report formats. It uses the
+production readiness and manifest writers. The probe never launches Lean,
+Pandoc or the repository's full regression suite.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+from PIL import Image
+
+from gates.regression_pytest import CRITICAL_COVERAGE_MODULES, _file_digest, _pytest_arguments, _source_digest
+from lean.mathlib_proofs_gate import ALLOWED_AXIOMS, _sweep_certificate, audit_targets
+from manuscript.readiness import write_release_readiness
+from manuscript.readiness_audit import current_run_budget
+from orchestration import run_all
+from orchestration.manifest import StageSummary, write_manifest
+from orchestration.release import _PDF, _ReleaseRun, _required_outputs, _source_identity
+
+PROJECT = Path(__file__).resolve().parents[1]
+
+
+def _git(root: Path, *args: str) -> str:
+    env = {
+        **{key: value for key, value in os.environ.items() if not key.startswith("GIT_")},
+        "GIT_CONFIG_GLOBAL": os.devnull,
+        "GIT_CONFIG_SYSTEM": os.devnull,
+        "GIT_ALLOW_PROTOCOL": "file",
+        "GIT_AUTHOR_NAME": "Release Test",
+        "GIT_AUTHOR_EMAIL": "release@example.invalid",
+        "GIT_COMMITTER_NAME": "Release Test",
+        "GIT_COMMITTER_EMAIL": "release@example.invalid",
+    }
+    return subprocess.run(["git", *args], env=env, check=True, capture_output=True, text=True, cwd=root).stdout.strip()
+
+
+def _write(path: Path, data: object) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(data if isinstance(data, str) else json.dumps(data), encoding="utf-8")
+
+
+def _stages() -> list[StageSummary]:
+    return [StageSummary(script=name, duration_s=0.5, returncode=0) for name in run_all._release_scripts()]
+
+
+def _publish(root: Path, source: tuple[str, str] | None, stages: list[StageSummary] | None = None) -> Path:
+    return write_manifest(
+        project_root=root,
+        hash_all=True,
+        release_source=source,
+        run_summary={"stages": stages or _stages(), "total_wall_s": 20.0},
+    )
+
+
+def _reports(root: Path) -> None:
+    reports = root / "output/reports"
+    revision = _git(root, "rev-parse", "--short", "HEAD")
+    _write(reports / "dashboard_invariants.txt", f"git rev: {revision}\n[PASS] normalized\nsummary: 1 / 1 passed\n")
+    _write(root / "output/data/dashboard_payload.json", {"git_rev": revision, "invariants": [{"passed": True}]})
+    for name, schema in (("policy_lab", "policy-lab/v1"), ("inference_studio", "inference-studio/v1")):
+        payload = {"schema": schema, "cases": {"pair": {"scores": [1.0, -1.0]}}}
+        data = json.dumps(payload, separators=(",", ":"))
+        _write(root / f"output/data/{name}.json", data)
+        _write(root / f"output/web/{name}.html", f'<script type="application/json" id="data">{data}</script>')
+    sweep, samples = _sweep_certificate()
+    _write(
+        reports / "mathlib_axioms.json",
+        {
+            "allowed": sorted(ALLOWED_AXIOMS),
+            "theorems": {name: [] for name in audit_targets(root / "lean/MathlibProofs")},
+            "sweep": {name: ["propext"] for name in samples},
+        },
+    )
+    _write(reports / "IsingSweep.lean", "import MathlibProofs\n" + sweep)
+    log = reports / "pytest_regression_gate.log"
+    _write(log, "=== 2 passed, 1 skipped in 0.3s ===\n")
+    coverage = reports / "coverage.json"
+    _write(
+        coverage,
+        {
+            "totals": {"percent_covered": 97.5},
+            "files": {name: {"summary": {"percent_covered": 97.5}} for name in CRITICAL_COVERAGE_MODULES},
+        },
+    )
+    _write(
+        reports / "test_results.json",
+        {
+            "generated_by": "scripts/regression_gate.py",
+            "git_rev": revision,
+            "python_inputs_sha256": _source_digest(root),
+            "coverage_sha256": _file_digest(coverage),
+            "pytest_log_sha256": _file_digest(log),
+            "pytest_log": log.relative_to(root).as_posix(),
+            "pytest_returncode": 0,
+            "pytest_addopts": "-m 'not slow'",
+            "pytest_command": [sys.executable, *_pytest_arguments(root), f"--cov-report=json:{coverage}"],
+            "project": {
+                "total": 3,
+                "passed": 2,
+                "skipped": 1,
+                "failed": 0,
+                "xfailed": 0,
+                "xpassed": 0,
+                "coverage_percent": 97.5,
+            },
+            "summary": {"total_tests": 3, "total_failed": 0, "project_coverage": 97.5},
+        },
+    )
+    write_release_readiness(root, runtime_budget=current_run_budget(_stages(), 20.0, manifest_present=True))
+
+
+@pytest.fixture(scope="module")
+def recorded(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    root = tmp_path_factory.mktemp("recorded")
+    for name in (
+        "scripts/_bootstrap.py",
+        "scripts/gate.py",
+        "scripts/run_all.py",
+        "docs/manuscript/preamble.md",
+        "lean/MathlibProofs/MathlibProofs.lean",
+        "lean/MathlibProofs/lakefile.lean",
+    ):
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(PROJECT / name, root / name)
+    _write(root / "docs/manuscript/0A_abstract.md", "# Abstract\n")
+    (root / "docs/manuscript/00_abstract.md").symlink_to("0A_abstract.md")
+    _write(root / "docs/manuscript/refs/labels.yaml", {"figures": {"example": {"path": "output/figures/one.png"}}})
+    _write(root / "scripts/regression_baseline.json", {"test_count_min": 5, "invariant_count_min": 1})
+    _write(root / "docs/manuscript/INDEX.md", "Initial index")
+    _write(root / "src/viewer/app.js", "const count = 1;\n")
+    _git(root, "init", "--quiet")
+    _git(root, "add", ".")
+    _git(root, "commit", "--quiet", "-m", "Temporary release inputs")
+    with pytest.MonkeyPatch.context() as env:
+        env.delenv("REGRESSION_GATE_USE_EXISTING_TEST_REPORT", raising=False)
+        env.setenv("PYTEST_ADDOPTS", "-m 'not slow'")
+        run = _ReleaseRun.start(root)
+    _write(root / "docs/manuscript/INDEX.md", "Generated index")
+    for relative in _required_outputs(root):
+        path = root / relative
+        _write(path, {"example": 1} if path.suffix == ".json" else "Example release artifact\n")
+    with Image.new("RGB", (16, 16), "white") as image:
+        image.save(root / "output/figures/one.png")
+        image.save(root / _PDF, format="PDF")
+    _write(root / "output/pdf/_combined_manuscript.log", "Output written on combined.pdf (1 page)\n")
+    _reports(root)
+    _publish(root, run.finish())
+    return root
+
+
+@pytest.fixture
+def release(recorded: Path, tmp_path: Path) -> Path:
+    """The recorded paths and timestamps differ from the verifying checkout."""
+    _git(tmp_path, "clone", "--quiet", "--no-local", str(recorded), ".")
+    shutil.copytree(recorded / "output", tmp_path / "output", copy_function=shutil.copyfile)
+    return tmp_path
+
+
+def test_independent_clone_can_check_the_release_with_the_real_gate(release: Path) -> None:
+    _write(release / "unrelated.log", "ignored local notes")
+    _write(release / "scratch/probe.py", "print('outside the execution trees')")
+    _git(release, "config", "core.abbrev", "12")
+    result = run_all.verify_release(release)
+    assert result["git_commit"] == _git(release, "rev-parse", "HEAD")
+    assert result["size_only"] == 0 and result["tests"] == 3
+    before = (release / "output/MANIFEST.md").read_bytes()
+    proc = subprocess.run(
+        ["make", "-f", str(PROJECT / "Makefile"), f'GATE="{sys.executable}" scripts/gate.py', "verify-release"],
+        cwd=release,
+        env={**os.environ, "PYTHONPATH": str(PROJECT / "src")},
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert proc.returncode == 0, (proc.stdout, proc.stderr)
+    assert json.dumps(result, sort_keys=True) in proc.stdout
+    assert (release / "output/MANIFEST.md").read_bytes() == before
+
+
+@pytest.mark.parametrize("change", ["subset", "order", "unsealed", "timing", "failure"])
+def test_strict_verification_requires_the_exact_complete_sealed_plan(release: Path, change: str) -> None:
+    stages = _stages()
+    source = _source_identity(release)
+    if change == "subset":
+        stages = stages[1:]
+    if change == "order":
+        stages[0], stages[1] = stages[1], stages[0]
+    if change == "failure":
+        stages[0]["returncode"] = 1
+    path = _publish(release, None if change == "unsealed" else source, stages)
+    if change == "timing":
+        path.write_text(path.read_text().replace("0.50", "0.01", 1))
+    if change in {"subset", "order", "unsealed"}:
+        assert run_all.verify_manifest(release, hash_all=True)["stages"] == len(stages)
+    assert run_all.main(["--verify-release"], project_root=release, scripts_dir=release / "scripts") == 1
+
+
+@pytest.mark.parametrize(
+    "source", ["src/viewer/app.js", "docs/manuscript/0A_abstract.md", "lean/MathlibProofs/MathlibProofs.lean"]
+)
+def test_non_python_source_change_invalidates_a_same_commit_release(release: Path, source: str) -> None:
+    path = release / source
+    path.write_bytes(path.read_bytes() + b"\n")
+    with pytest.raises(ValueError, match="tracked inputs"):
+        run_all.verify_release(release)
+
+
+def test_identical_git_tree_at_a_different_commit_is_not_a_release(release: Path) -> None:
+    _git(release, "commit", "--allow-empty", "--quiet", "-m", "Independent commit")
+    with pytest.raises(ValueError, match="Git commit"):
+        run_all.verify_release(release)
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["web/inference_studio.html", "data/inference_studio.json", "pdf/_combined_manuscript.tex", "figures/one.png"],
+)
+def test_rehashing_an_incomplete_inventory_does_not_qualify(release: Path, path: str) -> None:
+    (release / "output" / path).unlink()
+    with pytest.raises(ValueError, match="missing"):
+        _publish(release, _source_identity(release))
+        run_all.verify_release(release)
+
+
+@pytest.mark.parametrize(
+    ("name", "key", "value", "expected"),
+    [
+        ("test_results", "git_rev", "stale", "git rev"),
+        ("test_results", "pytest_log_sha256", "0" * 64, "log digest"),
+        ("test_results", "pytest_addopts", "-k selected", "selection"),
+        ("test_results", "pytest_command", ["pytest", "tests/test_one.py"], "noncanonical"),
+        ("test_results", "coverage_sha256", "0" * 64, "coverage.json digest"),
+        ("test_results", "python_inputs_sha256", "", "Python inputs"),
+        ("release_readiness", "runtime_budget", {"pending": True}, "final release timings"),
+        ("release_readiness", "tests", {"evidence": "summary_only"}, "test evidence"),
+        ("release_readiness", "mathlib_proofs", {"build_status": "failed"}, "Mathlib build"),
+        ("release_readiness", "coverage", {"percent": 97.0}, "coverage disagrees"),
+        ("release_readiness", "figure_audit", {"unreadable_figures": ["one.png"]}, "unreadable figures"),
+        ("release_readiness", "pdf", {"pages": 0}, "PDF evidence"),
+        ("release_readiness", "artifacts", {"pipeline_manifest_present": False}, "final manifest"),
+        ("mathlib_axioms", "theorems", {}, "incomplete Mathlib"),
+        ("mathlib_axioms", "sweep", {"Sweep.point0": ["unknown"]}, "unexpected Mathlib axiom"),
+        ("mathlib_axioms", "allowed", ["unknown"], "axiom policy"),
+    ],
+)
+def test_rehashed_but_inconsistent_reports_fail_independent_checks(
+    release: Path, name: str, key: str, value: object, expected: str
+) -> None:
+    path = release / f"output/reports/{name}.json"
+    report = json.loads(path.read_text())
+    if key == "sweep":
+        report[key].update(value)
+    else:
+        report[key] = value
+    _write(path, report)
+    _publish(release, _source_identity(release))
+    with pytest.raises(ValueError, match=expected):
+        run_all.verify_release(release)
+
+
+def test_strict_verification_requires_a_checkout_and_fresh_artifacts(
+    release: Path, tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("REGRESSION_GATE_USE_EXISTING_TEST_REPORT", raising=False)
+    monkeypatch.delenv("PYTEST_ADDOPTS", raising=False)
+    with pytest.raises(ValueError, match="Git checkout"):
+        _source_identity(tmp_path_factory.mktemp("unversioned"))
+    run = _ReleaseRun.start(release)
+    with pytest.raises(ValueError, match="unchanged release outputs"):
+        run.finish()
+    _write(release / "src/viewer/app.js", "const count = 2;")
+    with pytest.raises(ValueError, match="changed while"):
+        run.finish()
+
+
+@pytest.mark.parametrize(
+    "key,value", [("REGRESSION_GATE_USE_EXISTING_TEST_REPORT", "1"), ("PYTEST_ADDOPTS", "-k only")]
+)
+def test_full_release_rejects_reused_or_restricted_test_selection_before_any_stage(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, key: str, value: str, capsys
+) -> None:
+    monkeypatch.setenv(key, value)
+    plan = run_all._plan(run_all.build_parser().parse_args(["--with-pdf", "--with-mathlib", "--hash-all"]))
+    assert run_all._execute(plan, project_root=tmp_path, scripts_dir=tmp_path) == 1
+    assert "Release preflight failed" in capsys.readouterr().err
+    assert not list(tmp_path.iterdir())
+
+
+def test_new_untracked_python_input_matters_even_if_the_git_revision_is_unchanged(
+    release: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("REGRESSION_GATE_USE_EXISTING_TEST_REPORT", raising=False)
+    monkeypatch.delenv("PYTEST_ADDOPTS", raising=False)
+    run = _ReleaseRun.start(release)
+    _write(release / "src/viewer/override.py", "precision = 1.0\n")
+    assert run.source == _source_identity(release)
+    with pytest.raises(ValueError, match="changed while"):
+        run.finish()
+    with pytest.raises(ValueError, match="Python inputs have changed"):
+        run_all.verify_release(release)
+
+
+@pytest.mark.parametrize(
+    "name,contents,message",
+    [
+        ("reports/dashboard_invariants.txt", "summary: 0 / 1 passed\n", "dashboard invariants"),
+        ("data/dashboard_payload.json", {"git_rev": "stale"}, "dashboard and pytest revisions"),
+        ("data/inference_studio.json", {"schema": "inference-studio/v1", "cases": {}}, "empty cases"),
+        ("web/inference_studio.html", "<html>unrelated page</html>", "does not embed"),
+        ("data/policy_lab.json", '{"cases": {}, "cases": {}}', "duplicate JSON fields"),
+        ("reports/release_readiness.json", [], "expected JSON object"),
+        ("reports/release_readiness.json", {"runtime_budget": None}, "final release timings"),
+    ],
+)
+def test_cross_artifact_evidence_is_checked_after_rehashing(
+    release: Path, name: str, contents: object, message: str
+) -> None:
+    _write(release / "output" / name, contents)
+    _publish(release, _source_identity(release))
+    with pytest.raises(ValueError, match=message):
+        run_all.verify_release(release)
+
+
+def test_studio_and_lab_producers_bind_their_actual_bundles(release: Path) -> None:
+    from dashboard_types.lab import lab_main
+    from dashboard_types.studio import studio_main
+
+    lab_main(["--preset", "pair", "--steps", "3"], output_dir=release / "output")
+    studio_main(["--preset", "pair", "--profile-points", "3"], output_dir=release / "output")
+    _publish(release, _source_identity(release))
+    assert run_all.verify_release(release)["release_verified"] is True
+
+
+@pytest.mark.parametrize("content", ["1 passed in 1s", "3 passed in 1s"])
+def test_corresponding_log_digest_cannot_mask_changed_outcomes(release: Path, content: str) -> None:
+    reports = release / "output/reports"
+    log = reports / "pytest_regression_gate.log"
+    _write(log, content)
+    tests = reports / "test_results.json"
+    _write(tests, {**json.loads(tests.read_text()), "pytest_log_sha256": _file_digest(log)})
+    _publish(release, _source_identity(release))
+    with pytest.raises(ValueError, match="pytest log disagrees"):
+        run_all.verify_release(release)
+
+
+def test_release_enforces_critical_coverage_independently_of_the_total(release: Path) -> None:
+    reports = release / "output/reports"
+    coverage = reports / "coverage.json"
+    _write(coverage, {"totals": {"percent_covered": 97.5}, "files": {}})
+    tests = reports / "test_results.json"
+    _write(tests, {**json.loads(tests.read_text()), "coverage_sha256": _file_digest(coverage)})
+    _publish(release, _source_identity(release))
+    with pytest.raises(ValueError, match="critical module coverage"):
+        run_all.verify_release(release)
+
+
+@pytest.mark.parametrize("kind", ["link", "directory", "empty"])
+def test_unsupported_prior_release_entries_do_not_qualify(
+    release: Path, kind: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("PYTEST_ADDOPTS", raising=False)
+    monkeypatch.delenv("REGRESSION_GATE_USE_EXISTING_TEST_REPORT", raising=False)
+    path = release / "output/data/parameter_sweep.csv"
+    path.unlink()
+    if kind == "link":
+        path.symlink_to(release / "docs/manuscript/0A_abstract.md")
+    elif kind == "directory":
+        path.mkdir()
+    else:
+        path.touch()
+    with pytest.raises(ValueError, match="release (artifact|outputs)"):
+        _ReleaseRun.start(release).finish()
+
+
+@pytest.mark.parametrize("kind", ["invalid", "empty", "no_body"])
+def test_release_requires_valid_source_registries(release: Path, kind: str) -> None:
+    if kind == "no_body":
+        (release / "docs/manuscript/0A_abstract.md").unlink()
+    else:
+        _write(release / "docs/manuscript/refs/labels.yaml", "invalid [" if kind == "invalid" else "{}")
+    with pytest.raises(ValueError, match="release"):
+        _required_outputs(release)
+
+
+def test_tracked_links_must_stay_within_the_tracked_input_set(release: Path) -> None:
+    alias = release / "docs/manuscript/00_abstract.md"
+    alias.unlink()
+    alias.symlink_to("outside.md")
+    with pytest.raises(ValueError, match="untracked release link"):
+        _source_identity(release)
+
+
+def test_noncanonical_source_root_cannot_bind_parent_git_evidence(release: Path) -> None:
+    with pytest.raises(ValueError, match="top level"):
+        _source_identity(release / "scripts")
+
+
+def test_rehashed_aggregate_coverage_below_floor_still_fails(release: Path) -> None:
+    reports = release / "output/reports"
+    coverage = reports / "coverage.json"
+    _write(coverage, {"totals": {"percent_covered": 94.0}})
+    tests = reports / "test_results.json"
+    report = json.loads(tests.read_text())
+    report["coverage_sha256"] = _file_digest(coverage)
+    report["project"]["coverage_percent"] = report["summary"]["project_coverage"] = 94.0
+    _write(tests, report)
+    _publish(release, _source_identity(release))
+    with pytest.raises(ValueError, match="regression thresholds"):
+        run_all.verify_release(release)

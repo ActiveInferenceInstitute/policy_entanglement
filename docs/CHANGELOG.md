@@ -3,6 +3,13 @@
 The release manifest and readiness reports contain measurements for
 each run. This page records how the project changed.
 
+## Unreleased — estimation from observed policies
+
+- Estimate a common coupling from complete independent draws or conditional decisions. Sample sparse factor models without materializing the joint distribution. Replay saved trajectories with optional policy-agent verification.
+- Inspect estimates and finite-mixture confidence sets at increasing sample sizes in the offline [Inference Studio](guides/inference_studio.md). Export profiles, observations, original model or trace, and machine-readable checkpoints.
+- Prove observational equivalence, scalar identifiability, constrained likelihood maximization and a finite-horizon crossing bound in Mathlib. Clarify what joint policy data can recover in the manuscript.
+- Verify release provenance and required outputs with `make verify-release`. The full release runs it automatically. Inventory checks remain available for other runs.
+
 ## Unreleased — calibrated experiments and release verification
 
 - Added factor inference with exact sum-product elimination on positive
