@@ -130,8 +130,11 @@ the continuous bracket and returns the outer side of each numerical
 crossing. A coarse grid can widen the interval. For plotting, compare
 `relative_profile` with `relative_log_threshold`. Both subtract the
 fitted log likelihood using compensated arithmetic, as does
-`relative_log_mixture`. These fields can retain a small contrast even
-when a rare event in another stream dominates the absolute log likelihood.
+`relative_log_mixture`. The solver keeps the small terms in conditional
+log probabilities and their count-weighted sums. A rare observation in
+an informative stream can contribute a log probability near $-10^{18}$
+while a change in coupling shifts it by only a few nats. Subtracting two
+rounded absolute log likelihoods can erase this change.
 
 ## Check assumptions and limits
 

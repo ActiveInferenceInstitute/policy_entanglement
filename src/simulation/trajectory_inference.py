@@ -72,7 +72,11 @@ class _History:
 
 
 def _array(values: ArrayLike, name: str) -> ArrayF:
-    raw = np.asarray(values, dtype=object)
+    # Preserve masks even when a coupling table is a list of masked rows.
+    masked = np.ma.asarray(values, dtype=object)
+    if np.ma.is_masked(masked):
+        raise ValueError(f"{name} must contain no masked values")
+    raw = masked.data
     if any(
         isinstance(x, (bool, np.bool_)) or not isinstance(x, (int, float, np.integer, np.floating)) for x in raw.flat
     ):

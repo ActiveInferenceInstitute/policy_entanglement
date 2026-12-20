@@ -4,14 +4,13 @@ from __future__ import annotations
 
 import argparse
 import csv
-import json
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
 from dashboard_types.experiment import lab_presets
 from dashboard_types.observations import StudioGrid, independent_case, trajectory_case
-from dashboard_types.portable import export_viewer, render_viewer
+from dashboard_types.portable import _read_bounded, export_viewer, load_model, render_viewer
 from simulation.agents import pymdp_available
 from simulation.sampled_trace import decode_sampled_trace, sampled_report
 
@@ -19,14 +18,6 @@ from simulation.sampled_trace import decode_sampled_trace, sampled_report
 def render_studio(bundle: dict[str, Any]) -> str:
     """Render a portable inference-studio/v1 page with all inputs and fits."""
     return render_viewer(bundle, assets="studio_assets", modules=("plots", "diagnostics", "app"))
-
-
-def _read(path: Path) -> bytes:
-    with path.open("rb") as file:
-        data = file.read(16_777_217)
-    if len(data) > 16_777_216:
-        raise ValueError("JSON input exceeds 16 MiB")
-    return data
 
 
 def studio_main(argv: list[str] | None = None, *, output_dir: Path = Path("output")) -> None:
@@ -59,11 +50,11 @@ def studio_main(argv: list[str] | None = None, *, output_dir: Path = Path("outpu
         grid = StudioGrid(args.max_lambda, args.profile_points, args.alpha)
         if args.trace:
             cases["path"] = trajectory_case(
-                decode_sampled_trace(_read(args.trace)), grid, verify_agent=args.verify_agent
+                decode_sampled_trace(_read_bounded(args.trace)), grid, verify_agent=args.verify_agent
             )
         else:
             if args.spec:
-                specs = {"custom": json.loads(_read(args.spec))}
+                specs = {"custom": load_model(args.spec)}
             elif args.preset:
                 specs = {args.preset: specs[args.preset]}
             else:

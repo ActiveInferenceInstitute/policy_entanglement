@@ -282,8 +282,7 @@ def _conditional(
     np.put_along_axis(prob, modal, 1.0, axis=0)
     prob /= 1.0 + tail
     log_norm = np.log1p(tail)
-    shifted -= log_norm
-    return prob, _Sum(peak, local_peak + log_norm), modal, shifted
+    return prob, _Sum(peak, local_peak + log_norm), modal, log_norm
 
 
 def _eliminate(
@@ -292,7 +291,7 @@ def _eliminate(
     lam: float,
     *,
     keep_conditionals: bool,
-    observe: Callable[[int, ArrayF, ArrayF], None] | None = None,
+    observe: Callable[[int, _Sum, ArrayF], None] | None = None,
 ) -> _Pass:
     """Send log masses and conditional moments of the subtree score upward."""
     messages: dict[int, _Message] = {}
@@ -315,7 +314,7 @@ def _eliminate(
             score.merge(msg.mean, separator, bucket.scope)
             variance += _align(msg.variance, separator, bucket.scope)
 
-        conditional, log_mass, modal, log_conditional = _conditional(logits, model.logs[v])
+        conditional, log_mass, modal, log_norm = _conditional(logits, model.logs[v])
         if keep_conditionals:
             conditionals.append(conditional)
 
@@ -331,7 +330,16 @@ def _eliminate(
             # d/dλ log P(v | separator) equals the subtree score given
             # this clique minus its mean given the separator. These terms
             # telescope to S(x) − E[S] without subtracting large offsets.
-            observe(i, log_conditional, delta)
+            # For a rare observed policy, forming a single float for
+            # −cost + λS can round away the entire tilt. Reuse the spent
+            # logits as compensated differences from each slice's mode.
+            modal_correction = np.take_along_axis(logits.correction, modal, axis=0)
+            logits.add(-np.take_along_axis(logits.value, modal, axis=0))
+            logits.correction -= modal_correction
+            logits.add(model.logs[v].reshape((-1,) + (1,) * (len(bucket.scope) - 1)))
+            logits.add(-model.logs[v][modal])
+            logits.add(np.asarray(-log_norm))
+            observe(i, logits, delta)
         var = (conditional * variance + (conditional * delta) * delta).sum(axis=0)
         if bucket.parent is None:
             log_terms.extend((float(log_mass.value), float(log_mass.correction)))
