@@ -224,7 +224,7 @@ $F = \log Z_E - \log Z$ ([[EQREF:closed_form_F]]).
 | $H_b(p)$ | Binary entropy $-p\log p - (1-p)\log(1-p)$ | `H_b(p)` | (inline) | `binaryEntropy` |
 | $D_{\mathrm{KL}}(q \,\|\, p)$ | KL divergence | `D_{\mathrm{KL}}` (or `\KL{q}{p}`) | `kl_divergence(q, p)` | `kl` |
 | $I(q) = \sum_k H(q^k) - H(q)$ | Total correlation (multi-information) | `I(q)` (or `\MI(q)`) | `total_correlation(q)` | `totalCorrelation` |
-| $\eta(q)$ | Normalized multi-information / *policy-blanket leakage* — $I(q)/H(q) \in [0,1]$; $0$ at strict mean-field, $1$ at maximally entangled. **Distinct from $\eta$ as m-coordinates** (see Pitfalls). | `\eta(q)` | composition of `total_correlation(q)` and `shannon_entropy(q)` | (no direct Lean; derivable from `totalCorrelation` and `shannonEntropy`) |
+| $\eta(q)$ | Policy-blanket leakage $I(q)/H(q)\in[0,K-1]$ for $H(q)>0$. Zero exactly at independence. Distinct from m-coordinates. | `\eta(q)` | `policy_blanket_leakage(q)` | `Information.leakage_bounds` |
 | $\mathrm{Var}_q[X]$ | Variance under $q$ | `\mathrm{Var}_q` (or `\Var{q}{X}`) | `np.var(...)` (ad-hoc) | (no Lean) |
 | $\mathrm{Cov}_q[X, Y]$ | Covariance under $q$ | `\mathrm{Cov}_q` | (ad-hoc) | (no Lean) |
 | $\sigma(x) = 1/(1+e^{-x})$ | Logistic sigmoid | `\sigma(x)` | `scipy.special.expit` (ad-hoc) | `floatLogistic` |
@@ -275,8 +275,8 @@ $F = \log Z_E - \log Z$ ([[EQREF:closed_form_F]]).
 | Symbol | Meaning | LaTeX | Python | Lean |
 |---|---|---|---|---|
 | $\mathrm{tax}(\lambda)$ | Coupling tax (KL between fully-adaptive and pinned posteriors) | `\mathrm{tax}(\lambda)` | `coupling_tax(mf, G, J, K_c, gamma, lam, modes)` | `couplingTax` (witness form) |
-| $\|\Phi\|_\infty$ | Coupling magnitude (sup-norm) | `norm_inf(Phi)` | (sup over coupling-log-weight) | `couplingNormSq` |
-| $C \geq 0$ | Structural curvature constant in [[THMREF:thm_8_1]]. Live rendered value: `manuscript_variables.json[coupling_tax_curvature_C]`. | `C` | `quadratic_bound_curvature(...)` | (boundary witness) |
+| $R$ | Range of $J-\gamma K_c$ on the prior support | `R` | `coupling_tax_bound(...)` uses $R^2/8$ | `BoundedQuadraticTax.C` is supplied by the caller |
+| $\mathrm{tax}(p)/p^2$ | Observed ratio at the figure probe | `coupling_tax_curvature_C` | `coupling_tax_example(p)` supplies the numerator | (no Lean) |
 
 ## KL-control, copula, and product-of-experts symbols
 

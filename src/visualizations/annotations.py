@@ -82,14 +82,12 @@ def add_provenance_footer(
         if joined:
             bits.append(joined)
     text = "  ·  ".join(bits)
-    fig.text(
-        0.5,
-        0.005,
+    # Make the footer part of the layout so both constrained and tight
+    # layouts reserve space below the horizontal axis label.
+    fig.supxlabel(
         text,
-        ha="center",
-        va="bottom",
         fontsize=PUBLICATION_STYLE.provenance_size,
-        color="#999",
+        color="#666",
         style="italic",
     )
 

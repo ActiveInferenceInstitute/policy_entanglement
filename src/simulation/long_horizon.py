@@ -1,26 +1,13 @@
-"""Long-horizon coupled-ensemble rollouts.
+"""Tail dispersion and adjacent-step changes in a seeded coupled rollout.
 
-The default :func:`simulate_coupled_rollout` runs for
-:data:`hyperparameters.PYMDP_ROLLOUT_STEPS` steps — enough to
-demonstrate the per-step coupling mechanism. To witness "habit
-accumulation" (Manuscript §9.4) we need a horizon long enough for
-the coupled posterior marginals $q^k_t$ to approach a steady-state.
-
-This module wraps :func:`simulation.rollout.simulate_coupled_rollout`
-with a richer post-processing layer:
-
-* Time-series of per-stream marginal entropy and joint total
-  correlation.
-* Tail-window KL divergence against the trailing-window marginal mean
-  as a quantitative steady-state convergence witness.
-* A boolean ``habit_accumulation`` flag asserting the tail KL falls
-  below :data:`hyperparameters.LONG_HORIZON_STEADY_STATE_TOL`.
-
-The module is fully deterministic for a fixed seed; no mocks.
+The historical ``habit_accumulation`` field reports a finite-window KL
+threshold test. The rollout keeps model parameters fixed. These summaries
+cannot establish learning, stationarity or convergence.
 """
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 
 import numpy as np
@@ -30,7 +17,7 @@ from lean.free_energy import kl_divergence, total_correlation
 
 from .agents import _require_pymdp
 from .builders import make_ising_ensemble
-from .rollout import Rollout, simulate_coupled_rollout
+from .rollout import Rollout, RolloutStep, simulate_coupled_rollout
 from .sweep import coupled_marginal_trajectories
 
 ArrayF = NDArray[np.float64]
@@ -66,11 +53,9 @@ class LongHorizonResult:
       $D_{\mathrm{KL}}(q_t^k\|q_{t-1}^k)$ over the whole trajectory.
     * ``adjacent_kl_max_per_stream``   — ``(K,)`` max adjacent-step
       KL over the whole trajectory.
-    * ``habit_accumulation``           — True iff every per-stream tail
-      KL is below the configured tolerance, i.e. the marginal has
-      stopped moving.
-    * ``steady_state_tol``             — Tolerance used for the
-      convergence test.
+    * ``habit_accumulation``           — Legacy name for the indicator
+      that every per-stream maximum tail KL is at most the threshold.
+    * ``steady_state_tol``             — Tail KL threshold in nats.
     * ``tail_window``                  — trailing-window width used
       to compute ``tail_marginal_means`` and ``tail_kl_per_stream``.
     """
@@ -100,58 +85,45 @@ def _validate_window(T: int, window: int) -> None:  # noqa: N803 — T = horizon
     ``window > T`` (window cannot span more steps than the rollout
     actually has).
     """
-    if window < 1:
-        raise ValueError(f"tail_window must be ≥ 1, got {window}")
+    if isinstance(window, bool) or not isinstance(window, (int, np.integer)) or window < 1:
+        raise ValueError(f"tail_window must be an integer ≥ 1, got {window}")
     if window > T:
         raise ValueError(f"tail_window ({window}) > T ({T})")
+
+
+def _tail_means(trajectories: tuple[ArrayF, ...], window: int) -> tuple[ArrayF, ...]:
+    """Validate common time axes and probability rows before reducing the tail."""
+    if not trajectories:
+        raise ValueError("marginal_trajectories must be non-empty")
+    if any(traj.ndim != 2 or not traj.shape[1] for traj in trajectories):
+        raise ValueError("each marginal trajectory must have shape (T, policies) with a non-empty policy axis")
+    horizon = trajectories[0].shape[0]
+    _validate_window(horizon, window)
+    means: list[ArrayF] = []
+    for k, traj in enumerate(trajectories):
+        if traj.shape[0] != horizon:
+            raise ValueError("all marginal trajectories must share the same horizon")
+        if not np.all(traj >= 0.0) or not np.allclose(traj.sum(axis=1), 1.0, atol=1e-8, rtol=0.0):
+            raise ValueError(f"marginal trajectory {k} must contain normalized probability rows")
+        mean = traj[-window:].mean(axis=0, dtype=np.float64)
+        means.append(mean / mean.sum())
+    return tuple(means)
 
 
 def tail_window_kl(
     marginal_trajectories: tuple[ArrayF, ...],
     tail_window: int,
 ) -> tuple[tuple[ArrayF, ...], tuple[float, ...]]:
-    """Per-stream tail-window mean + tail-vs-trailing-step KL.
+    """Return each tail mean and KL from the first row in its window to that mean.
 
-    Convergence witness for *habit accumulation* (§9.4): for each
-    stream `k`, take the trailing ``tail_window``-long slice of the
-    marginal trajectory, average it to get the trailing-window mean,
-    and compute the KL divergence of the *first* marginal in the
-    trailing window against the trailing-window mean.  Low KL means
-    the marginal has stopped moving — i.e., a steady state has been
-    reached.
-
-    Args:
-        marginal_trajectories: Tuple of ``(T, |Π^k|)`` arrays, one per
-            stream.  All arrays must share the same leading axis ``T``.
-        tail_window: Number of trailing steps used for the
-            convergence test.  Must satisfy ``1 ≤ tail_window ≤ T``.
-
-    Returns:
-        ``(tail_means, tail_kl_per_stream)`` where ``tail_means`` is a
-        tuple of ``(|Π^k|,)`` arrays (normalized so each sums to 1)
-        and ``tail_kl_per_stream`` is a tuple of floats — one KL per
-        stream.
-
-    Raises:
-        ValueError: If ``tail_window < 1`` or ``tail_window > T``, via
-            :func:`_validate_window`.
+    The input streams share a time axis and may differ in policy count.
+    For all rows and the threshold statistic, use :func:`tail_window_kl_statistics`.
     """
-    if not marginal_trajectories:
-        raise ValueError("marginal_trajectories must be non-empty")
-    T = int(marginal_trajectories[0].shape[0])  # noqa: N806 — T = horizon (manuscript symbol).
-    _validate_window(T, tail_window)
-    start = T - int(tail_window)
-    tail_means: list[ArrayF] = []
-    tail_kls: list[float] = []
-    for traj in marginal_trajectories:
-        window = traj[start:]
-        mean = window.mean(axis=0)
-        mean = mean / mean.sum()
-        tail_means.append(mean.astype(np.float64))
-        first_in_tail = traj[start]
-        kl_v = kl_divergence(first_in_tail, mean)
-        tail_kls.append(float(kl_v))
-    return tuple(tail_means), tuple(tail_kls)
+    means = _tail_means(marginal_trajectories, tail_window)
+    first = tuple(
+        kl_divergence(traj[-tail_window], mean) for traj, mean in zip(marginal_trajectories, means, strict=True)
+    )
+    return means, first
 
 
 def tail_window_kl_statistics(
@@ -171,30 +143,22 @@ def tail_window_kl_statistics(
     ``D_KL(q_t^k || mean_tail(q^k))`` for
     ``t ∈ {T-tail_window, ..., T-1}``.  Adjacent-step KL is reported
     separately as ``D_KL(q_t^k || q_{t-1}^k)`` over the whole
-    trajectory; it is not used as the habit-accumulation criterion.
+    trajectory. The threshold test uses only the maximum tail KL.
     """
-    if not marginal_trajectories:
-        raise ValueError("marginal_trajectories must be non-empty")
-    T = int(marginal_trajectories[0].shape[0])  # noqa: N806 — T = horizon (manuscript symbol).
-    _validate_window(T, tail_window)
-    start = T - int(tail_window)
-    tail_means: list[ArrayF] = []
+    tail_means = _tail_means(marginal_trajectories, tail_window)
     first_tail_kls: list[float] = []
     mean_tail_kls: list[float] = []
     max_tail_kls: list[float] = []
     adjacent_mean_kls: list[float] = []
     adjacent_max_kls: list[float] = []
-    for traj in marginal_trajectories:
-        window = traj[start:]
-        mean = window.mean(axis=0)
-        mean = mean / mean.sum()
-        tail_means.append(mean.astype(np.float64))
+    for traj, mean in zip(marginal_trajectories, tail_means, strict=True):
+        window = traj[-tail_window:]
         tail_kls = np.array(
             [kl_divergence(row, mean) for row in window],
             dtype=np.float64,
         )
         adjacent_kls = np.array(
-            [kl_divergence(traj[t], traj[t - 1]) for t in range(1, T)],
+            [kl_divergence(traj[t], traj[t - 1]) for t in range(1, len(traj))],
             dtype=np.float64,
         )
         first_tail_kls.append(float(tail_kls[0]))
@@ -203,7 +167,7 @@ def tail_window_kl_statistics(
         adjacent_mean_kls.append(float(adjacent_kls.mean()) if adjacent_kls.size else 0.0)
         adjacent_max_kls.append(float(adjacent_kls.max()) if adjacent_kls.size else 0.0)
     return (
-        tuple(tail_means),
+        tail_means,
         tuple(first_tail_kls),
         tuple(mean_tail_kls),
         tuple(max_tail_kls),
@@ -222,9 +186,9 @@ def long_horizon_rollout(
     seed: int,
     tail_window: int,
     steady_state_tol: float,
-    progress_callback=None,
+    progress_callback: Callable[[int, int], None] | None = None,
 ) -> LongHorizonResult:
-    """Run a deterministic coupled rollout of ``horizon`` steps.
+    """Run a seeded coupled rollout of ``horizon`` steps.
 
     Args:
         coupling_lambda_gen: scale of the underlying Ising J tensor.
@@ -234,17 +198,17 @@ def long_horizon_rollout(
         lam: coupling strength applied to the policy posterior.
         seed: deterministic seed (drives both action sampling and
             observation sampling inside the rollout).
-        tail_window: number of trailing steps used for the steady-
-            state convergence test.
-        steady_state_tol: tolerance under which the tail-vs-trailing
-            KL must fall for ``habit_accumulation`` to be True.
+        tail_window: number of trailing steps used for the dispersion test.
+        steady_state_tol: inclusive upper limit on per-stream maximum tail KL.
         progress_callback: optional ``Callable[[int, int], None]``
             invoked at every step with ``(t, horizon)`` so the
             orchestrator script can emit progress logs for the
             configured long rollout.
     """
-    if horizon < 2:
-        raise ValueError(f"horizon must be ≥ 2 for habit-accumulation; got {horizon}")
+    if isinstance(horizon, bool) or not isinstance(horizon, (int, np.integer)) or horizon < 2:
+        raise ValueError(f"horizon must be an integer ≥ 2, got {horizon}")
+    if not np.isfinite(steady_state_tol) or steady_state_tol < 0.0:
+        raise ValueError("steady_state_tol must be finite and nonnegative")
     _require_pymdp()
     _validate_window(horizon, tail_window)
 
@@ -254,7 +218,7 @@ def long_horizon_rollout(
         gamma=float(gamma),
     )
 
-    def _on_step(step) -> None:
+    def _on_step(step: RolloutStep) -> None:
         """Per-step bridge from :class:`RolloutStep` to the user callback."""
         if progress_callback is not None:
             progress_callback(step.t + 1, int(horizon))
@@ -274,7 +238,7 @@ def long_horizon_rollout(
     marg_trajs = coupled_marginal_trajectories(rollout)
 
     # Tail-window mean per stream plus explicit first/mean/max KL
-    # semantics — extracted so convergence witnesses can be exercised
+    # semantics — extracted so dispersion can be measured
     # at any horizon without re-running pymdp.
     (
         tail_means,
@@ -285,7 +249,7 @@ def long_horizon_rollout(
         adjacent_max_kls,
     ) = tail_window_kl_statistics(tuple(marg_trajs), int(tail_window))
 
-    habit = all(kl <= float(steady_state_tol) for kl in max_tail_kls)
+    passes = all(kl <= float(steady_state_tol) for kl in max_tail_kls)
 
     return LongHorizonResult(
         T=int(horizon),
@@ -301,7 +265,7 @@ def long_horizon_rollout(
         tail_kl_max_per_stream=tuple(max_tail_kls),
         adjacent_kl_mean_per_stream=tuple(adjacent_mean_kls),
         adjacent_kl_max_per_stream=tuple(adjacent_max_kls),
-        habit_accumulation=bool(habit),
+        habit_accumulation=passes,
         steady_state_tol=float(steady_state_tol),
         tail_window=int(tail_window),
     )
@@ -374,7 +338,7 @@ def trajectory_marginals_are_pmfs(result: LongHorizonResult, atol: float = 1e-7)
         if not np.all(traj >= -atol):
             return False
         sums = traj.sum(axis=1)
-        if not np.allclose(sums, 1.0, atol=atol):
+        if not np.allclose(sums, 1.0, atol=atol, rtol=0.0):
             return False
     return True
 
@@ -387,7 +351,9 @@ def tc_trajectory_recomputable(result: LongHorizonResult, atol: float = 1e-9) ->
     to ``atol``.
     """
     recomputed = recompute_total_correlations(result)
-    return bool(np.all(np.isfinite(recomputed)) and np.allclose(recomputed, result.total_correlations, atol=atol))
+    return bool(
+        np.all(np.isfinite(recomputed)) and np.allclose(recomputed, result.total_correlations, atol=atol, rtol=0.0)
+    )
 
 
 __all__ = [

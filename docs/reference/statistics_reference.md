@@ -42,7 +42,7 @@ contracts hinge on these counts:
 | Quantity | Grid | Points | Reason for choice |
 | --- | --- | ---: | --- |
 | Closed-form vs empirical Ising MI | `PARAMETER_SWEEP_LAMBDAS` | `param_sweep_grid_points` | Grid count, range, and tolerance are mirrored into `manuscript_variables.json` from `simulation.hyperparameters`. |
-| Heterogeneous coupling-tax envelope | `COUPLING_TAX_LAMBDAS` $\lambda \in [0,1.5]$ | 31 | Δλ = 0.05 — small-λ regime where the $O(\lambda^2)$ envelope dominates |
+| Heterogeneous coupling-tax envelope | `COUPLING_TAX_LAMBDAS` $\lambda \in [0,1.5]$ | 31 | Compare the KL to the analytic score-range bound |
 | Phase-band fill plot | `PHASE_DIAGRAM_LAMBDAS` $\lambda \in [0,4]$ | 401 | Δλ = 0.01 — sub-threshold-width sampling so transitions are pixel-accurate |
 | $\lambda^\star(\Delta_{\rm util})$ closed form | `OPTIMAL_LAMBDA_DELTAS` $\Delta \in [-0.95, 0.95]$ | 191 | Δ = 0.01 — symmetric around 0; clipped from $\pm 1$ so $\operatorname{arctanh}$ stays finite |
 | Schmidt rank vs λ | `SCHMIDT_RANK_LAMBDAS` $\lambda \in [0,4]$ | 81 | Δλ = 0.05 — adequate to localize the discontinuous rank jump at $\lambda = 0^+$ |
@@ -51,7 +51,7 @@ contracts hinge on these counts:
 | KL geodesic in 2-D summary | `KL_GEODESIC_LAMBDAS` $\lambda \in [0,4]$ | 21 | Coarse marker grid; visual clarity matters more than density |
 | $\lambda^\star$ locus | `LAMBDA_STAR_UTILITIES × LAMBDA_STAR_GAMMAS` | 20 × 16 | Comparative-statics surface; outer-product geometry |
 | pymdp grounded sweep | `PYMDP_SWEEP_LAMBDAS` $\lambda \in [0,4]$ | 21 | Each evaluation is one `Agent.infer_states` + `infer_policies` call (~40 ms each); 21 keeps total runtime ≤ 1 s |
-| Coupled rollout horizon | `PYMDP_ROLLOUT_STEPS` | 10 | Long enough to see habit accumulation, short enough to fit four rows of the marginals heatmap |
+| Coupled rollout horizon | `PYMDP_ROLLOUT_STEPS` | 10 | Displays coupled marginals and total correlation along a seeded trajectory |
 
 **Cross-check:** every grid count appears in
 `output/data/manuscript_variables.json` under a stable key
@@ -147,7 +147,7 @@ identity collapses to `vfe_total == Σ F[q^k]`).
 | --- | --- | ---: | --- |
 | `ising_mi_curve` | Closed-form vs empirical MI residual | 121 | `lean.bernoulli_toy.{ising_mutual_information, empirical_mutual_information}` over `PARAMETER_SWEEP_LAMBDAS` |
 | `free_energy_curve` | Free-energy curve, 4 utility levels | 4 × 121 | `lean.bernoulli_toy.ising_free_energy_curve` |
-| `coupling_tax_quadratic` | $O(\lambda^2)$ envelope fit | 31 | `lean.heterogeneous.coupling_tax`; envelope constant from second grid point |
+| `coupling_tax_quadratic` | $O(\lambda^2)$ score-range bound | 31 | `lean.heterogeneous.coupling_tax`; analytic bound from supported score range |
 | `phase_diagram` | Phase-band fill | 401 | `lean.bernoulli_toy.coupling_phase_at` classification |
 | `optimal_lambda` | Closed-form $\lambda^\star(\Delta)$ | 191 | `lean.bernoulli_toy.optimal_lambda` |
 | `schmidt_rank` | Discontinuous rank vs λ | 81 | `lean.spectral.schmidt_rank(atol=1e-12)` |
@@ -253,7 +253,7 @@ chain is bit-identical.
 | Lean build smoke | `tests/lean/test_lean_build.py` | `lake build` 22/22 jobs green |
 | Multi-K experiments | `tests/test_multi_k_experiments.py` | configured multi-K Ising sweep numerics + figures + summary keys |
 | Robustness / ablation expansion | `tests/test_robustness.py` | one-axis stress scenarios, coupling ablations, and long-horizon replicate summaries |
-| Long-horizon rollout (round 3) | `tests/test_long_horizon.py` | `LONG_HORIZON_STEPS` rollout converges; steady-state KL within tolerance |
+| Long-horizon rollout (round 3) | `tests/test_long_horizon.py` | Checks seeded replay, tail KL dispersion and a drifting-tail negative control |
 | Revertibility (round 3) | `tests/test_revertibility.py` | m-projection KL identity across the sweep |
 | Dashboard invariants (round 3 += 1) | `tests/test_invariants_and_dashboard.py` | 47 invariants registered |
 | **Total (Python boundary + Lean smoke)** | live collection count from `output/reports/test_results.json`; 22/22 lake jobs green | live collection count from `uv run pytest --co -q`; pass/fail depends on optional dependency availability |

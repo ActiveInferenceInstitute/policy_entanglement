@@ -133,7 +133,7 @@ def write_release_readiness(project_root: Path) -> Path:
             f"- proofSliceVersion: {mathlib_status['proofSliceVersion']}.",
             f"- Local theorem declarations: {mathlib_status['theorem_count']}.",
             f"- Local hygiene clean: {bool(mathlib_status['hygiene_clean'])}.",
-            "- Claim status: separate Mathlib package; headline real-valued decomposition discharged when keystone build and axiom audit pass; remaining witness rows still require row-specific proofs.",
+            "- Claim status: The release gate checks finite real theorems and measured Ising outputs. Stock Lean witnesses retain their own assumptions.",
             "",
             "## Runtime Budget",
             "",

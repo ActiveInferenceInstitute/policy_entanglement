@@ -398,3 +398,20 @@ def test_aligned_mass_generic_k3_path() -> None:
     assert summary.aligned_mass_at_lambda_max == pytest.approx(
         bundles[-1].action_distribution[0] + bundles[-1].action_distribution[-1]
     )
+
+
+def test_free_energy_curve_reuses_static_inference_and_returns_independent_rows() -> None:
+    spec = _spec()
+    grid = np.array([1.5, 0.0, 1.5])
+    with cProfile.Profile() as profile:
+        rows = free_energy_curve(spec, [0, 1], grid)
+    calls = sum(entry.callcount for entry in profile.getstats() if entry.code is Agent.infer_policies.__code__)
+    assert calls == spec.num_streams()
+    assert [row.lam for row in rows] == grid.tolist()
+    for row in rows:
+        direct = free_energy_bundle(spec, [0, 1], row.lam)
+        np.testing.assert_array_equal(row.action_distribution, direct.action_distribution)
+        np.testing.assert_array_equal(row.vfe_per_stream, direct.vfe_per_stream)
+        np.testing.assert_array_equal(row.efe_under_posterior, direct.efe_under_posterior)
+    assert not np.shares_memory(rows[0].efe_per_stream[0], rows[2].efe_per_stream[0])
+    assert free_energy_curve(spec, [0, 1], []) == []

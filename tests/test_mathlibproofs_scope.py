@@ -18,7 +18,7 @@ def test_mathlibproofs_optional_slice_files_and_kernels_are_present() -> None:
     root = PROJECT / "lean" / "MathlibProofs"
     assert (root / "lakefile.lean").is_file()
     assert (root / "lean-toolchain").is_file()
-    source = root / "MathlibProofs.lean"
+    source = root / "MathlibProofs" / "FiniteKL.lean"
     assert source.is_file()
     text = source.read_text(encoding="utf-8")
     assert "import Mathlib" in text

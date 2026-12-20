@@ -20,6 +20,7 @@ from manuscript.publication_metadata import (
 from manuscript.status import (
     ProjectStatus,
     _parse_pdfinfo,
+    _source_files,
     load_project_status,
     mathlibproofs_claim_issues,
     stale_reference_issues,
@@ -247,7 +248,7 @@ def _retired_discussion_label_issues() -> list[str]:
             candidates.append(root)
             continue
         if root.exists():
-            candidates.extend(p for p in root.rglob("*") if p.is_file())
+            candidates.extend(_source_files(root, {".lake"}))
 
     issues: list[str] = []
     for path in candidates:
@@ -271,7 +272,7 @@ def _placeholder_marker_issues() -> list[str]:
             candidates.append(root)
             continue
         if root.exists():
-            candidates.extend(p for p in root.rglob("*.md") if p.is_file())
+            candidates.extend(p for p in _source_files(root, {".lake"}) if p.suffix == ".md")
 
     issues: list[str] = []
     for path in candidates:
@@ -297,7 +298,7 @@ def _run_all_count_issues() -> list[str]:
             candidates.append(root)
             continue
         if root.exists():
-            candidates.extend(p for p in root.rglob("*") if p.is_file() and p.suffix in {".md", ".py"})
+            candidates.extend(p for p in _source_files(root, {".lake"}) if p.suffix in {".md", ".py"})
 
     issues: list[str] = []
     for path in candidates:
@@ -340,7 +341,7 @@ def _gnn_stale_candidate_issues() -> list[str]:
             candidates.append(root)
             continue
         if root.exists():
-            candidates.extend(p for p in root.rglob("*.md") if p.is_file())
+            candidates.extend(p for p in _source_files(root, {".lake"}) if p.suffix == ".md")
 
     issues: list[str] = []
     for path in candidates:

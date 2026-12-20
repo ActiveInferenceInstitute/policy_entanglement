@@ -1,4 +1,4 @@
-# pymdp 1.0.5 POMDP Harness: Architecture, Lambda Sweep, and Deterministic Rollout
+# pymdp 1.0.5 POMDP Harness: Architecture, Lambda Sweep, and Seeded Rollout
 
 This sub-section documents the **architecture** of the pymdp grounding
 layer — how the manuscript's analytical λ-coupling sits *on top of* a
@@ -182,23 +182,30 @@ supplement.)
 
 [[FIG:pymdp_joint_lambda_4]]
 
-## Deterministic coupled rollout
+## Seeded coupled rollout
 
-A second probe of the harness: a $T = [[VAR:pymdp_rollout_steps]]$-step
-coupled rollout under coupling $\lambda = [[VAR:pymdp_rollout_lambda:g]]$
-and seed $[[VAR:pymdp_rollout_seed]]$.  At each step the harness:
+The $T = [[VAR:pymdp_rollout_steps]]$-step rollout uses
+$\lambda = [[VAR:pymdp_rollout_lambda:g]]$ and seed
+$[[VAR:pymdp_rollout_seed]]$. The harness initializes each stream's
+environment distribution $s_0^k$ from $D^k$ and fixes the first observation
+to zero by default. At each step it performs the following operations.
 
-1. Lets each stream see its observation and runs pymdp's per-stream
-   inference (`per_stream_policy_posterior`).
-2. Builds the λ-coupled joint via the analytical layer
-   (`coupled_policy_posterior`).
-3. Samples one joint action from the coupled posterior with a
-   seeded `np.random.default_rng`.
-4. Advances each stream's hidden state under the sampled action's
-   `B` matrix and samples the next observation.
+1. Each agent infers policies from its current observation and the same
+   prior $D^k$. The harness reuses the result when a stream sees the
+   same observation again.
+2. The analytical layer combines the per-stream policy posteriors into
+   the coupled joint via `coupled_policy_posterior`.
+3. The harness draws a joint action $u_t$ from the coupled posterior
+   using `np.random.default_rng`. This sampling occurs outside
+   pymdp's action-selection routine.
+4. Each stream propagates its environment distribution as
+   $s_{t+1}^k = B^k_{u_t^k}s_t^k$ and draws the next observation
+   from $A^k s_{t+1}^k$.
 
-Numerically identical reproducibility of the sampled action sequence
-and hidden-state trajectory under fixed seed is asserted by
+The environment propagates probability vectors without conditioning
+them on observations. It does not sample a latent state trajectory.
+`RolloutStep.state_distributions` stores these vectors before each
+action. The fixed seed makes the draws reproducible, as checked by
 `tests/test_simulation_pymdp.py::test_simulate_coupled_rollout_deterministic_under_fixed_seed`.
 
 [[FIG:pymdp_coupled_rollout]]
@@ -216,7 +223,7 @@ structured run-log records of [[SECREF:pymdp_validation]].
 ## Anchored figure index for the pymdp harness
 
 The harness emits a coupled-rollout trajectory plot and two
-sentinel joint-policy heatmaps that anchor the deterministic rollout
+sentinel joint-policy heatmaps that anchor the seeded rollout
 discipline of this section:
 [[FIGREF:pymdp_coupled_rollout]] (the coupled-rollout trajectory),
 [[FIGREF:pymdp_joint_lambda_2]] (joint policy at $\lambda = 2$),

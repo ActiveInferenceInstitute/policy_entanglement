@@ -130,3 +130,14 @@ def test_mean_field_roundtrip_idempotent():
     q = mean_field_to_joint(m)
     proj = m_projection(q)
     assert np.allclose(q, proj, atol=1e-12)
+
+
+def test_normalize_finite_weights_whose_sum_overflows():
+    with np.errstate(over="raise"):
+        np.testing.assert_allclose(normalize(np.array([1e308, 1e308])), [0.5, 0.5])
+
+
+@pytest.mark.parametrize("bad", [-0.1, np.inf, np.nan])
+def test_normalize_rejects_invalid_mass(bad):
+    with pytest.raises(ValueError, match="non-negative"):
+        normalize(np.array([1.0, bad]))

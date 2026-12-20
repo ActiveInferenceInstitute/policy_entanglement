@@ -10,7 +10,7 @@ the operational test; ``schmidt_decomposition`` returns the archetypal
 
 For ``K > 2`` streams, ``tensor_train_ranks`` returns the bond
 dimensions ``(r_1, ..., r_{K-1})`` across the canonical left-to-right
-cuts.  Low-rank coupling potentials produce low-rank posteriors
+cuts. Crossing factors of the exponentiated score bound the ranks
 ([[THMREF:thm_7_3]] sparsity-rank tradeoff).
 
 Example::
@@ -33,7 +33,9 @@ are discharged without changing the boundary package.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
+from math import prod
 
 import numpy as np
 from numpy.typing import NDArray
@@ -135,16 +137,42 @@ def tensor_train_ranks(q: ArrayF, atol: float = 1e-12) -> list[int]:
     K = qa.ndim
     if K < 2:
         return []
-    out: list[int] = []
-    flat = qa.copy()
-    for k in range(K - 1):
-        right_dim = int(np.prod(flat.shape[1:]))
-        m = flat.reshape(flat.shape[0], right_dim)
-        s = np.linalg.svd(m, compute_uv=False)
-        out.append(int(np.sum(s > atol)))
-        if k + 1 < K - 1:
-            flat = flat.reshape(flat.shape[0] * flat.shape[1], *flat.shape[2:])
-    return out
+    return [schmidt_rank(qa.reshape(prod(qa.shape[:k]), -1), atol) for k in range(1, K)]
+
+
+def tensor_train_rank_bounds(shape: Sequence[int], scopes: Sequence[Sequence[int]]) -> list[int]:
+    """Bound each posterior bond using only the additive score's factor scopes.
+
+    Each scope lists the distinct zero-based axes of a term in J − γ K_c.
+    A crossing factor's matrix rank after exponentiation cannot exceed
+    the smaller of its two local dimensions. Multiply these bounds, capped
+    by the dimensions of the unfolding. No dense joint is constructed.
+    """
+    if not shape or any(isinstance(d, bool) or not isinstance(d, (int, np.integer)) or d <= 0 for d in shape):
+        raise ValueError("shape must contain positive integer dimensions")
+    dims = tuple(map(int, shape))
+    bounds = [1] * (len(dims) - 1)
+    for scope in scopes:
+        if (
+            not scope
+            or len(set(scope)) != len(scope)
+            or any(isinstance(i, bool) or not isinstance(i, (int, np.integer)) or not 0 <= i < len(dims) for i in scope)
+        ):
+            raise ValueError("each scope must contain distinct, in-range stream indices")
+        axes = sorted(scope)
+        left = 1
+        right = prod(dims[i] for i in axes)
+        for i, j in zip(axes[:-1], axes[1:], strict=True):
+            left *= dims[i]
+            right //= dims[i]
+            for cut in range(i, j):
+                bounds[cut] *= min(left, right)
+    left, right = 1, prod(dims)
+    for k, d in enumerate(dims[:-1]):
+        left *= d
+        right //= d
+        bounds[k] = min(bounds[k], left, right)
+    return bounds
 
 
 def entanglement_spectrum(q: ArrayF) -> list[int]:
@@ -156,9 +184,9 @@ def entanglement_spectrum(q: ArrayF) -> list[int]:
 
 
 def archetype_marginal_pattern(arch: Archetype, atol: float = 1e-12) -> tuple[ArrayF, ArrayF]:
-    """Return the unit-norm marginal pattern pair `(u, v)` of an archetype,
-    re-normalized to be probability-like (non-negative, summing to 1) when
-    that's possible without sign-flipping.
+    """Return the signed singular vectors as stored, without probability normalization.
+
+    The legacy tolerance parameter is retained for callers.
     """
     u = np.asarray(arch.u, dtype=np.float64)
     v = np.asarray(arch.v, dtype=np.float64)
@@ -204,14 +232,13 @@ def mps_decomposition(q: ArrayF, atol: float = 1e-12) -> list[ArrayF]:
     """
     qa = np.asarray(q, dtype=np.float64)
     K = qa.ndim
-    if K < 1:
-        raise ValueError("mps_decomposition requires ndim>=1")
+    if K < 1 or not qa.size:
+        raise ValueError("mps_decomposition requires ndim>=1 with nonempty axes")
     dims = qa.shape
     factors: list[ArrayF] = []
     rprev = 1
     remainder = qa.reshape(rprev, qa.size)
-    for axis in range(K):
-        dk = dims[axis]
+    for dk in dims[:-1]:
         cols = remainder.size // (rprev * dk)
         mat = remainder.reshape(rprev * dk, cols)
         U, s, Vh = np.linalg.svd(mat, full_matrices=False)
@@ -220,6 +247,36 @@ def mps_decomposition(q: ArrayF, atol: float = 1e-12) -> list[ArrayF]:
         factors.append(U.reshape(rprev, dk, rank))
         remainder = s[:, None] * Vh
         rprev = rank
-    # remainder is now a (rprev, 1) residual gauge scalar; fold into the last site
-    factors[-1] = factors[-1] * float(np.asarray(remainder).reshape(-1)[0])
+    # The final site already has a unit right boundary.
+    factors.append(remainder.reshape(rprev, dims[-1], 1))
     return factors
+
+
+def mps_marginals(factors: Sequence[ArrayF]) -> list[ArrayF]:
+    """Contract all one-site marginals of a probability tensor train.
+
+    Cores have shape (left rank, policy count, right rank). The two
+    environments cost O(sum_k r_{k-1} d_k r_k) operations. Signed cores
+    are valid. The result preserves the input mass, including for an
+    approximate train, so the caller can inspect normalization errors.
+    """
+    cores = [np.asarray(core, dtype=np.float64) for core in factors]
+    if not cores:
+        raise ValueError("expected at least one tensor-train core")
+    previous = 1
+    for k, core in enumerate(cores):
+        if core.ndim != 3 or not core.size or core.shape[0] != previous or not np.all(np.isfinite(core)):
+            raise ValueError(f"invalid core at stream {k}, expected finite shape ({previous}, d, r)")
+        previous = core.shape[2]
+    if previous != 1:
+        raise ValueError("right boundary rank must be one")
+    # Sum out each suffix once, then extend the prefix one site at a time.
+    right = [np.ones(1)]
+    for core in reversed(cores[1:]):
+        right.append(core.sum(axis=1) @ right[-1])
+    left = np.ones(1)
+    result: list[ArrayF] = []
+    for core, suffix in zip(cores, reversed(right), strict=True):
+        result.append(left @ (core @ suffix))
+        left = left @ core.sum(axis=1)
+    return result

@@ -18,7 +18,7 @@ added it composes on top of the witness/boundary theorem rows
 `dualFlat_pythagorean_witness`, `freeEnergy_convex_in_lam_witness`,
 `freeEnergy_localConcavity_at_zero_witness`,
 `markovBlanket_separation_identity_witness`,
-`schmidtRank_upperSemicontinuous_witness`,
+`schmidtRank_lowerSemicontinuous_witness`,
 `sparsityRank_tradeoff_witness`,
 `hierarchicalAIF_lambda_limit_witness`,
 `sophisticatedInference_embedding_witness`) without disturbing the
@@ -42,7 +42,7 @@ core.
 | `Monotonicity.lean` | 1 | order / monotonicity lemmas on `Nat`, `Or`, `And`, `List`, `Fin`. |
 | `Convexity.lean` | 2 | `FreeEnergyConvexityWitness`, `LocalConcavityAtZero`; witness-form Thm 5.6 + Prop 11.1. |
 | `MarkovBlanket.lean` | 2 | `MarkovBlanketSeparationWitness`; witness-form Prop 19.3 (separation as `1 − I/H`). |
-| `SpectralWitnesses.lean` | 3 | `UpperSemicontinuousRankWitness`, `SparsityRankEnvelope`; witness-form Prop 8.2 + Thm 8.3. |
+| `SpectralWitnesses.lean` | 3 | `LowerSemicontinuousRankWitness`, `SparsityRankEnvelope`; witness-form Prop 8.2 + Thm 8.3. |
 | `ConnectionsWitnesses.lean` | 3 | `HierarchicalConcentrationWitness`, `SophisticatedInferenceEmbedding`; witness-form Thm 17.1 + Prop 17.2. |
 | `FloatRealResidualWitness.lean` | — | `FloatRealResidualWitness` boundary scaffold (roadmap row): caller-supplied Float↔ℝ residual bounds, re-published without claiming IEEE-754/interval proof. |
 
@@ -89,7 +89,7 @@ declarations, 0 strict `sorry`, 0 axioms, 22/22 lake jobs green.**
 | Order / monotonicity lemmas | `Monotonicity` | (implicit via `numpy` order) |
 | Convexity of F in λ; local concavity at λ = 0 | `Convexity` | (witness-side; numerical mirror in [`src/lean/free_energy.py`](../../src/lean/free_energy.py) and [`scripts/parameter_sweep.py`](../../scripts/parameter_sweep.py)) |
 | Markov-blanket separation as `1 − I/H` | `MarkovBlanket` | (witness-side; numerical mirror in [`src/lean/free_energy.py`](../../src/lean/free_energy.py) — `shannon_entropy`, `total_correlation`) |
-| Schmidt-rank USC, sparsity-rank tradeoff | `SpectralWitnesses` | (witness-side, no direct Python mirror) |
+| Schmidt-rank LSC, sparsity-rank tradeoff | `SpectralWitnesses` | (witness-side, no direct Python mirror) |
 | Hierarchical AIF limit, sophisticated inference | `ConnectionsWitnesses` | (witness-side, no direct Python mirror) |
 
 ## Validation Checklist
@@ -128,7 +128,7 @@ and never permits Mathlib imports inside this boundary directory. Plan:
 | add an order / monotonicity lemma | `Monotonicity.lean` | `cd lean && lake build` |
 | add a convexity / concavity witness | `Convexity.lean` | `cd lean && lake build` |
 | add a Markov-blanket witness | `MarkovBlanket.lean` | `cd lean && lake build` |
-| add a spectral USC / tensor-rank witness | `SpectralWitnesses.lean` | `cd lean && lake build` |
+| add a spectral LSC / tensor-rank witness | `SpectralWitnesses.lean` | `cd lean && lake build` |
 | add a hierarchical / sophisticated-inference witness | `ConnectionsWitnesses.lean` | `cd lean && lake build` |
 | mirror a theorem to Python | `src/lean/<module>.py` + `tests/test_<module>.py` | `uv run pytest tests/test_<module>.py` |
 | register a theorem for the manuscript | `docs/manuscript/refs/labels.yaml` under `theorems:` (set `lean_module` + `lean_name`) | `uv run python scripts/inject_manuscript_variables.py` (the renderer extracts the live source) |

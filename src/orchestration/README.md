@@ -11,3 +11,9 @@ End-to-end pipeline coordination, imported as `orchestration`.
 Optional subgates (`--with-pdf`, `--with-mathlib`) are declared here and
 documented in the root [`AGENTS.md`](../../AGENTS.md). Tests:
 `tests/coverage/test_orchestration_coverage.py`.
+
+A failed stage prevents the runner from issuing a new readiness report.
+Check the latest exit status and the stage table in `output/MANIFEST.md`
+before using existing reports. A failed run can leave earlier artifacts
+in place. Manifest write failures also fail the run unless the caller
+explicitly disables inventory with `--no-manifest`.

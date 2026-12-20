@@ -42,7 +42,7 @@ and the companion round-3 module
 
 | Lean name | Kind | Purpose |
 |---|---|---|
-| `HierarchicalConcentrationWitness` | `structure` | Carries the universally-quantified concentration inequality: for every `ε > 0` there exists `λ₀ > 0` such that every `λ ≥ λ₀` leaves the family within `kl (qFamily λ) q_infty support ≤ ε` of the hierarchical fixed point.  One field. |
+| `HierarchicalConcentrationWitness` | `structure` | Carries the universally-quantified concentration inequality: for every `ε > 0` there exists `λ₀ > 0` such that every `λ ≥ λ₀` leaves the family within `kl q_infty (qFamily λ) support ≤ ε` of the hierarchical fixed point.  One field. |
 | `SophisticatedInferenceEmbedding` | `structure` | Carries (i) the opaque sophisticated-inference `source` type (e.g. a Bellman fixed-point ladder), (ii) the value function `siValue : source → Float`, (iii) the embedding map `embed : source → JointDist K Pol`, and (iv) the VFE-preservation identity tying `siValue` to `variationalFreeEnergy`.  Four fields. |
 | `hierarchicalAIF_lambda_limit_witness` | `theorem` | Boundary witness form of Theorem 17.1. |
 | `hierarchicalAIF_threshold_exists` | `theorem` (helper) | Single-tolerance extractor: at a fixed `ε > 0`, produces the threshold `λ₀ > 0` from the witness. |
@@ -61,20 +61,18 @@ theorem hierarchicalAIF_lambda_limit_witness {K : Nat} {Pol : PolicyFactor K}
     ∀ (eps : Float), 0.0 < eps →
       ∃ lam0 : Float, 0.0 < lam0 ∧
         ∀ lam : Float, lam0 ≤ lam →
-          kl (qFamily lam) q_infty support ≤ eps :=
+          kl q_infty (qFamily lam) support ≤ eps :=
   witness.concentrate
 ```
 
-The theorem says: for every tolerance `ε > 0` there is a coupling
-threshold `λ₀ > 0` such that every `λ ≥ λ₀` leaves the family within
-KL `≤ ε` of the supplied fixed point.  This is the coupling-shadow
-part of hierarchical / deep AIF; temporal-scale separation and
-directed top-down / bottom-up message passing are obligations of the
-source generative model, not consequences of symmetric `J` alone. The
-proof extracts the witness's `concentrate` field directly — one line,
-witness-form pattern.  Note that the statement threads through the
-boundary-fragment `kl` primitive, making the witness's existence claim
-non-vacuous.
+The direction matters. On finite support, let M be the supported maximizing
+set of the effective score. The limiting law is the base law conditioned on M.
+Its KL to the finite-coupling law equals minus the log mass on M, which
+vanishes in the limit. The opposite KL is infinite if any state loses support.
+The Float primitive floors logarithms, so a caller must still supply its
+own bound. The [limit helper](../../src/lean/coupling.py) addresses the
+finite posterior only. Identifying a hierarchical fixed point requires
+a separate model of the dynamics.
 
 ### `sophisticatedInference_embedding_witness` (Proposition 17.2 — `prop_11_2`)
 
@@ -105,9 +103,8 @@ embedded joint.
 | Manuscript section (Prop 17.2) | [`§17.3 Sophisticated inference`](../manuscript/5B_connections_aif.md) (`connections.sophisticated`). |
 | Lean module | [`ConnectionsWitnesses.lean`](../../lean/ActinfPolicyEntanglement/ConnectionsWitnesses.lean) (2 structures, 3 theorems, zero `sorry`, zero `axiom`). |
 | Registry labels | `thm_11_1` (Thm 17.1) and `prop_11_2` (Prop 17.2) in [`docs/manuscript/refs/labels.yaml`](../manuscript/refs/labels.yaml); both are current `status: witness` rows. |
-| Python sanity rail (Thm 17.1) | [`src/lean/decomposition`](../../src/lean/decomposition.py) (`free_energy_against_entangled_prior`) and the long-horizon experiment [`scripts/simulate_long_horizon.py`](../../scripts/simulate_long_horizon.py) — the configured rollout is an empirical sidecar for finite-horizon concentration behavior; it does not prove the hierarchical-AIF process-theory claim. |
-| Python sanity rail (Prop 17.2) | [`src/simulation/inference`](../../src/simulation/inference.py) — `coupled_policy_posterior` is the numerical coupled-policy posterior under λ-deformation; sophisticated-inference look-ahead is exercised by the per-stream EFE that pymdp computes inside `Agent.infer_policies`. |
-| Tests | [`tests/test_witness_theorems.py`](../../tests/test_witness_theorems.py) exercises both witnesses against floating tolerance on the canonical Ising ensemble; [`tests/test_long_horizon.py`](../../tests/test_long_horizon.py) pins the steady-state convergence numerics. |
+| Numerical checks | [`tests/test_witness_theorems.py`](../../tests/test_witness_theorems.py) probes aligned mass at increasing coupling, KL to a finite reference and free-energy consistency. The caller still supplies the concentration and embedding witnesses. |
+| Fixed-coupling experiment | [`tests/test_long_horizon.py`](../../tests/test_long_horizon.py) checks seeded replay and tail dispersion over time. The experiment keeps λ fixed, so it cannot test the λ → ∞ limit. |
 
 ## Examples / use-cases (witness construction)
 

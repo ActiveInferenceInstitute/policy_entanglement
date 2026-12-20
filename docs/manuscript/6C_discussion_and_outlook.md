@@ -10,13 +10,19 @@ The framework does *not* commit to: (i) embodiment as the primary structuring pr
 
 ## The parametric-entanglement worldview
 
-Structural couplings between behavioral streams are treated as learned hyperpriors rather than architectural commitments. The framework operationalizes this stance with a single dial ($\lambda$) and a single mathematical object (the coupling potential $J$) that together determine *how much* and *what kind* of cross-stream coordination an agent learns to express.
+For fixed stream priors and costs, the posterior changes with the
+coupling strength $\lambda$ and the combined score $J-\gamma K_c$.
+The experiments specify these quantities. Learning them from behavior
+requires additional assumptions about identifiability ([[SECREF:open_questions]] Q5).
 
 The design sits on a three-point spectrum rather than a single opposition:
 
 - **Modular embodiment.** Build separate controllers for separate functions; engineer a translation layer between them. Costs: the translation layer is the alignment problem in microcosm; the modular boundaries are not learnable.
 - **Joint enumeration.** Treat the joint policy as monolithic; suffer the combinatorial cost. Costs: doesn't scale; loses interpretability.
-- **Parametric entanglement (this manuscript).** Marginal-preserving, structure-permitting, geometrically principled, and machine-checkable where the claim is algebraic or formally witnessed, with broader biological readings kept hypothesis-labeled.
+- **Parametric entanglement (this manuscript).** Coupling can change
+  both the marginals and the dependence between streams. Projection
+  onto the product family preserves the *current* marginals while
+  removing dependence.
 
 ## Relation to the Free Energy Principle and active-inference process theory
 
@@ -96,33 +102,39 @@ sidecar, a figure, and the relevant validation gate.
 
 ## Six load-bearing properties
 
-Each item below is a pointer into a body section.  Together, these
-six items constitute the load-bearing properties of the framework:
-policy entanglement *classifies* existing architectures as exact,
-parametric, or analogical relationships to a common joint-policy
-posterior (economy), *explains* when joint structure pays for itself
-(decomposition + geometry), *predicts* the small set of dominant
-coordination modes a coupled agent expresses (spectral), *bounds* the
-suboptimality of mixing reflexive and planning streams
-(heterogeneous), and is *auditable* end-to-end against a
-stock Lean 4 boundary fragment plus generated numerical artifacts
-(formalization).  The framework is therefore positioned as a
-candidate model of multi-stream policy inference and an engineering
-tool for building agents that
-interpolate between modular and joint inference without committing
-to either pole.
+1. **Relation to existing models.** At $\lambda=0$ the posterior
+   factorizes ([[THMREF:cor_4_3]]). The connections to hierarchical
+   inference and sophisticated inference are narrower. The finite
+   results address concentration on score maximizers ([[THMREF:thm_11_1]])
+   and path free energy under a specified observation-conditioned
+   recursion ([[THMREF:prop_11_2]]).
 
-1. **Theoretical economy.**  A single coupling parameter $\lambda$ exactly recovers the mean-field baseline ([[THMREF:cor_4_3]]) and then organizes the neighboring active-inference variants by claim class: hierarchical AIF is a witness-form concentration analog ([[THMREF:thm_11_1]]), sophisticated inference is a witness-form embedding whose recursive observation-conditioning must be supplied through $J$ ([[THMREF:prop_11_2]]), and branching-time AIF is an algorithmic analogy through policy-tree compression rather than a current head-to-head empirical result.
+2. **Decomposition.** The identity in [[THMREF:thm_4_1]] and
+   [[EQREF:tc_decomp]] separates marginal free energies, the coupling
+   terms and the multi-information $I(q_\lambda)\geq 0$.
 
-2. **Decomposition theorem.**  The free-energy decomposition ([[THMREF:thm_4_1]], [[EQREF:tc_decomp]]) factors variational free energy into per-stream marginals, a coupling-potential bundle, and the multi-information $I(q_\lambda) \geq 0$.
+3. **Geometry.** The posterior log weight is affine in $\lambda$
+   before normalization ([[THMREF:thm_6_4]], [[EQREF:e_geodesic]]).
+   Among positive product laws the KL projection of a positive joint
+   law is the product of its marginals ([[THMREF:prop_6_2]]).
 
-3. **Geometric principle.**  The family $\{q_\lambda\}$ traces an e-geodesic away from the mean-field submanifold ([[THMREF:thm_6_4]], [[EQREF:e_geodesic]]); revertibility is the canonical m-projection ([[THMREF:prop_6_2]]); phase structure is symmetry-breaking on the entanglement manifold.
+4. **Spectral interpretation.** Rank one at a cut characterizes
+   independence across that cut ([[THMREF:prop_7_1]]). The rank bound
+   uses the exponentiated crossing factors ([[THMREF:thm_7_3]]).
+   Numerical rank also depends on a chosen tolerance.
 
-4. **Spectral interpretation.**  Schmidt rank and tensor-train bond dimensions ([[THMREF:prop_7_1]]) give a computable handle on *archetypal eigenvectors* — the dominant cross-stream behavioral modes a coupled agent expresses.
+5. **Heterogeneous ensembles.** The KL divergence from the tilted
+   posterior to the pinned product has a quadratic upper bound
+   ([[THMREF:thm_8_1]], [[EQREF:coupling_tax_bound]]) and a sufficient
+   tolerance window ([[THMREF:cor_8_2]]). A bound on task performance
+   would require an additional relation between KL and the task loss.
 
-5. **Heterogeneous-ensemble bound.**  The $O(\lambda^2)$ coupling-tax ([[THMREF:thm_8_1]], [[EQREF:coupling_tax_bound]]) bounds the suboptimality of VFE-only streams operating inside EFE-planning ensembles, with a small-$\lambda$ tolerance corollary ([[THMREF:cor_8_2]]).
-
-6. **Lean verification.** The central result — the full S01 free-energy identity ([[THMREF:thm_4_1]]) $F[q_\lambda]=\sum_k F[q^k_\lambda]+\gamma\lambda\langle K_c\rangle+\log Z_E(\lambda)-\lambda\langle J\rangle+I(q_\lambda)$ — is machine-checked in $\mathbb{R}$ by `MathlibProofs.free_energy_decomposition_full` for the genuine entangled posterior ($\log Z_E$ the definitional log-normalizer, positivity/unit-mass proved, the multi-information term discharged through the axiom-clean general-$K$ kernel), with `#print axioms` foundational-only and two independent negative controls. A stock-Lean [[VAR:lean_toolchain_version]] boundary fragment ships the [[VAR:theorem_registry_count]]-row theorem surface as a typed API for the Python computational layer (zero `sorry`, zero axioms beyond stock Lean, zero Mathlib dependency); the per-row content table at [[SECREF:lean_plan]] and the running audit at `docs/reference/veridical_status.md` document what each row certifies in the boundary fragment versus the Mathlib4 discharge target.
+6. **Lean verification.** `MathlibProofs.PolicyEnergy.posterior_decomposition`
+   proves the free-energy identity for the Gibbs posterior over
+   $\mathbb{R}$. The earlier specialization `free_energy_decomposition_full`
+   evaluates the coupled prior. The stock Lean declarations in
+   [[SECREF:app.lean_skeleton]] expose their own assumptions.
+   [[SECREF:app.mathlib_proofs]] records the independent real results.
 
 ## Live state of the artifact
 
@@ -130,7 +142,7 @@ This manuscript is rendered against a real, reproducible run:
 
 * The K=2 Bernoulli closed form is verified to floating tolerance ($\leq [[VAR:param_sweep_agreement_tolerance:.0e]]$ across $[[VAR:param_sweep_grid_points]]$ grid points).
 * The [[VAR:pymdp_distribution_version]] grounded harness ([[SECREF:pymdp_harness]]) sweeps $\lambda \in [0, [[VAR:pymdp_sweep_lambda_max:g]]]$ on a $[[VAR:pymdp_sweep_grid_points]]$-point grid; the half-saturation coupling $\lambda_{1/2} \approx [[VAR:pymdp_summary_lambda_at_half_saturation:.3f]]$ locates the half-maximum of total correlation $I_{\max} \approx [[VAR:pymdp_summary_tc_max:.4f]]$ nats.
-* The same harness exercises the configured multi-stream ensemble set $K \in \{[[VAR:multi_k_values_list]]\}$ ($I(q_{[[VAR:multi_k_sentinel_lambda:g]]}) \approx [[VAR:multi_information_K3_sentinel:.4f]]$, $[[VAR:multi_information_K4_sentinel:.4f]]$, and $[[VAR:multi_information_K5_sentinel:.4f]]$ nats across the configured $K$ values at $\lambda = [[VAR:multi_k_sentinel_lambda:g]]$), runs a $T = [[VAR:long_horizon_steps]]$-step long-horizon rollout with steady-state KL $[[VAR:long_horizon_steady_state_kl:.4f]]$ and habit-accumulation signal $[[VAR:long_horizon_habit_accumulation:.4f]]$, reports a long-horizon replicate pass rate of $[[VAR:long_horizon_replicate_habit_pass_rate:.2f]]$, and witnesses the $m$-projection revertibility identity $I(q) = D_{\mathrm{KL}}(q\,\|\,\hat m(q))$ to round-off precision ($[[VAR:revertibility_max_kl_residual:.2e]]$ maximum residual across the $[[VAR:revertibility_num_lambdas]]$-point sweep). The revertibility identity is computed by two independent code paths — $I(q)$ via $\sum_k H(q^k) - H(q)$ (`free_energy.total_correlation`) and $D_{\mathrm{KL}}(q\,\|\,\hat m(q))$ via direct $\sum_\pi q\log(q/\hat m)$ (`free_energy.kl_divergence`) — whose equivalence is [[THMREF:prop_6_3]] / [[THMREF:thm_4_1]]; the witness-conformance suite (`tests/test_witness_conformance.py`) supplies the complementary discriminating tests against wrong-$q$ inputs.
+* The same harness exercises the configured multi-stream ensemble set $K \in \{[[VAR:multi_k_values_list]]\}$ ($I(q_{[[VAR:multi_k_sentinel_lambda:g]]}) \approx [[VAR:multi_information_K3_sentinel:.4f]]$, $[[VAR:multi_information_K4_sentinel:.4f]]$, and $[[VAR:multi_information_K5_sentinel:.4f]]$ nats across the configured $K$ values at $\lambda = [[VAR:multi_k_sentinel_lambda:g]]$), runs a $T = [[VAR:long_horizon_steps]]$-step long-horizon rollout with maximum tail KL $[[VAR:long_horizon_steady_state_kl:.4f]]$ and threshold indicator $[[VAR:long_horizon_habit_accumulation:.4f]]$, reports a long-horizon replicate pass rate of $[[VAR:long_horizon_replicate_habit_pass_rate:.2f]]$, and witnesses the $m$-projection revertibility identity $I(q) = D_{\mathrm{KL}}(q\,\|\,\hat m(q))$ to round-off precision ($[[VAR:revertibility_max_kl_residual:.2e]]$ maximum residual across the $[[VAR:revertibility_num_lambdas]]$-point sweep). The revertibility identity is computed by two independent code paths — $I(q)$ via $\sum_k H(q^k) - H(q)$ (`free_energy.total_correlation`) and $D_{\mathrm{KL}}(q\,\|\,\hat m(q))$ via direct $\sum_\pi q\log(q/\hat m)$ (`free_energy.kl_divergence`) — whose equivalence is [[THMREF:prop_6_3]] / [[THMREF:thm_4_1]]; the witness-conformance suite (`tests/test_witness_conformance.py`) supplies the complementary discriminating tests against wrong-$q$ inputs.
 * The robustness layer adds [[VAR:robustness_scenario_count:.0f]] one-axis scenarios, [[VAR:coupling_ablation_variant_count]] fixed coupling ablations, and [[VAR:interaction_robustness_scenario_count:.0f]] targeted two-axis interaction scenarios.  These rows are supporting stress evidence: the largest two-axis decomposition residual is [[VAR:interaction_robustness_decomposition_residual_max:.2e]], and the null-variant interaction flatline remains at [[VAR:interaction_robustness_null_variant_tc_max:.2e]].
 * Every numeric value above flows from a real run via the `[[VAR:<key>]]` token system rooted in [`src/simulation/hyperparameters.py`](../../src/simulation/hyperparameters.py), with the no-hardcoded-vars CI gate enforced ([[SECREF:pymdp_validation]]).
 
@@ -141,9 +153,9 @@ The discussion claims therefore reduce to the following evidence-and-caveat ledg
 | $\lambda$ recovers strict mean-field at zero coupling | $\lambda=0$ outer-product tests pass in the pure NumPy layer and the pymdp harness | Continuous-state analogs are outside the current finite-state artifact |
 | Coupling creates measurable joint structure | Total correlation rises from $[[VAR:pymdp_total_correlation_lam_0:.6f]]$ to $[[VAR:pymdp_total_correlation_lam_4:.4f]]$ nats on the pymdp sweep | This is a controlled Ising-style task, not a broad behavioral benchmark |
 | Structured coupling scales beyond two streams | The configured $K \in \{[[VAR:multi_k_values_list]]\}$ sweeps report nonzero total correlation and bounded tensor-train ranks | Larger stream counts need sparse / tensor-network inference rather than dense enumeration |
-| Long-horizon coupling can accumulate habit mass | The $T=[[VAR:long_horizon_steps]]$ rollout reaches tail KL $[[VAR:long_horizon_steady_state_kl:.4f]]$ and habit signal $[[VAR:long_horizon_habit_accumulation:.4f]]$ | The current rollout is deterministic and task-specific |
+| Long-horizon coupling under fixed model parameters | The $T=[[VAR:long_horizon_steps]]$ rollout reaches tail KL $[[VAR:long_horizon_steady_state_kl:.4f]]$ and threshold indicator $[[VAR:long_horizon_habit_accumulation:.4f]]$ | A seeded rollout with fixed parameters cannot demonstrate habit learning |
 | Revertibility is operational, not rhetorical | The $m$-projection identity residual is $[[VAR:revertibility_max_kl_residual:.2e]]$ across the revertibility sweep; the witness-conformance suite discriminates against wrong-$q$ inputs separately | Both checks are restricted to the configured finite-policy task family |
-| The Lean track is live | All [[VAR:theorem_registry_count]] boundary-fragment theorems ship as a typed API; the central identity is machine-checked in $\mathbb{R}$ by `MathlibProofs.free_energy_decomposition_full` | Typed-API rows on the boundary fragment delegate their analytic payload to the Mathlib4 layer (see [[SECREF:open_questions]] Q14) |
+| The Gibbs posterior satisfies the free-energy identity | `PolicyEnergy.posterior_decomposition` proves it for positive normalized stream priors | The separate numerical certificate covers the supplied zero-cost Ising observations ([[SECREF:lean_plan]]) |
 | Stress evidence is supporting, not headline-tuning | One-axis, ablation, two-axis, and seed-diagnostic sidecars expose sensitivity rather than hiding it | The stress suite remains a controlled binary policy task family |
 
 ## Alignment and Dysregulation Hypotheses
@@ -195,73 +207,63 @@ Each item maps to a tractable extension in [[SECREF:open_questions]]. The four-t
 
 ## Threats to validity
 
-The reviewer-facing threat model has five parts. The *numerical
-threat* is finite precision: the pymdp/JAX path and the NumPy
-analytical path use different floating formats, so residual claims
-are tolerance-bounded and validated artifact-by-artifact; a verified
-error-bounded Float$\leftrightarrow\mathbb{R}$ bridge linking the
-    $\mathbb{R}$-level proofs to the Float pipeline (Flocq-style formal
-    IEEE-754 [@ieee-754-2019; @boldo-melquiond-2011] or interval
-    arithmetic) is the natural formal sibling of
-the present dashboard-invariant binding, and remains the one open
-verification-stack residual (route map and the specific Mathlib4
-lemmas required: `docs/reference/methods_and_assumptions.md`). The
-*implementation-link threat* is that the Python code is not extracted
-from Lean: it is an independently implemented numerical companion
-whose coherence with the theorem surface is enforced by registries,
-token resolution, generated sidecars, and tests, not by a verified
-compiler. The *package-version threat* is dependency drift:
-`inferactively-pymdp==[[VAR:pymdp_distribution_version]]` (the package that provides the pymdp
-import/API) and Lean [[VAR:lean_toolchain_version]] are part of the claim surface, and
-release readiness depends on regenerating the sidecars, PNG metadata,
-rendered manuscript, PDF, and regression reports under those pins. The
-    *publication-metadata threat* is metadata drift: the public
-    Zenodo DOI and public source archive at
-    `https://github.com/ActiveInferenceInstitute/policy_entanglement` must
-    stay aligned across `docs/manuscript/config.yaml`, `CITATION.cff`, the
-    manuscript citation entry, and rendered PDF front matter. The
-    *interpretive threat*
-is overextension: biological,
-clinical, and alignment language is claim-strength `hypothesis` unless
-the text points to a formal row, generated artifact, primary citation,
-or explicit roadmap item.
+**Numerical precision.** The pymdp/JAX and NumPy computations can use
+different floating-point formats. For the zero-cost Ising grid, Lean
+checks the exact dyadic values of both observed sides against the
+real objective and against one another. This checks the reported
+values at those inputs. A bound on the error of each intermediate
+operation would require further work on rounding or verified interval
+arithmetic [@ieee-754-2019; @boldo-melquiond-2011].
+
+**Implementation and dependencies.** The Python code is implemented
+independently of the Lean proofs. The registries, numerical tests
+and generated reports help detect discrepancies. Reproduction also
+depends on the software versions, including
+`inferactively-pymdp==[[VAR:pymdp_distribution_version]]` and
+Lean [[VAR:lean_toolchain_version]].
+
+**Publication and interpretation.** The public Zenodo DOI and source
+archive must agree across `docs/manuscript/config.yaml`, `CITATION.cff`,
+the bibliography and the PDF. The finite calculations alone cannot
+establish biological, clinical or alignment claims.
 
 ## Verification ledger
 
-Every load-bearing claim of the manuscript is established by one or
-more of the following five substrates, with a per-claim assignment
-that a reader can use to navigate from prose to evidence:
+The following examples distinguish proofs over $\mathbb{R}$, stock
+Lean contracts and checks of numerical outputs.
 
-| Claim | Substrate | Where it lives |
+| Claim | Evidence | Where it lives |
 |---|---|---|
-| The free-energy decomposition identity ([[THMREF:thm_4_1]]) holds for the genuine entangled posterior | Lean $\mathbb{R}$-level proof | `MathlibProofs.free_energy_decomposition_full` (foundational-only `#print axioms`, two negative controls) |
-| The multi-information $I(q) \geq 0$ with equality iff $q$ is mean-field | Lean $\mathbb{R}$-level proof | `MathlibProofs.entanglement_decomposition_generalK`; standalone-named form `MathlibProofs.multiInformation_nonneg_at_joint` |
-| Per-stream marginals $q^k$ are strictly positive on a strictly-positive joint | Lean $\mathbb{R}$-level proof | `MathlibProofs.streamMarginal_pos` (the analytic precondition for the bridge identity above) |
-| The $\lambda=0$ mean-field reduction ([[THMREF:cor_4_3]]) | Lean stock-Lean boundary fragment, `proved` substantive | `Decomposition.couplingLogWeight_pointwise_at_zero` |
+| The decomposition ([[THMREF:thm_4_1]]) holds at a positive normalized trial law and at the Gibbs posterior | Lean over $\mathbb{R}$ | `MathlibProofs.free_energy_decomposition_at` and `MathlibProofs.PolicyEnergy.posterior_decomposition` |
+| For a positive joint law $I(q)\geq 0$ with equality exactly at independence | Lean over $\mathbb{R}$ | `multiInformation_nonneg_at_joint`, `Information.entropy_gap` and `Information.zero_iff_product` |
+| Every marginal of a strictly positive joint is strictly positive | Lean over $\mathbb{R}$ | `MathlibProofs.streamMarginal_pos` |
+| The supplied zero-cost Ising outputs satisfy pointwise error bounds | Lean over exact rational observations | `PolicyEnergy.zero_cost_residual` and `output/reports/IsingSweep.lean` |
+| The coupling log weight vanishes at $\lambda=0$ ([[THMREF:cor_4_3]]) | Lean stock-Lean boundary fragment, `proved` substantive | `Decomposition.couplingLogWeight_pointwise_at_zero` |
 | The coupling-verdict decision procedure ([[THMREF:cor_4_2]]) is sound | Lean stock-Lean boundary fragment, `proved` substantive | `Decomposition.couplingVerdict_correct` |
-| The four-term decomposition shape locks the parameter-threading discipline | Lean typed-API contract | [[VAR:theorem_status_boundary_count]] boundary + [[VAR:theorem_status_witness_count]] witness-form rows in [[SECREF:lean_plan]] |
-| The closed-form K=2 Bernoulli total correlation matches the finite-$N$ Monte-Carlo estimator within a $\sqrt{N}$ band | Python numerical witness | `tests/test_bernoulli_toy.py` |
-| The $m$-projection revertibility identity holds across the configured sweep | Two-route Python computation + dashboard invariant | `free_energy.total_correlation` vs `free_energy.kl_divergence`; `decomposition_lhs_eq_rhs_max_residual` |
+| The decomposition statement accepts an equality supplied by the caller | Stock Lean contract | `Decomposition.entanglement_decomposition` in [[SECREF:app.lean_skeleton]] |
+| The seeded Monte Carlo mean matches the closed-form binary mutual information within the test’s standard-error and bias allowance | Python numerical witness | `tests/test_bernoulli_toy.py` |
+| The $m$-projection revertibility identity holds across the configured sweep | Two Python computations | `free_energy.total_correlation` and `free_energy.kl_divergence` in the revertibility sweep |
 | Discrimination against wrong-$q$ inputs | Python witness-conformance suite | `tests/test_witness_conformance.py` |
 | The pymdp harness emits the full free-energy bundle at every $\lambda$ | [[VAR:pymdp_distribution_version]] grounded run + token system | `[[VAR:<key>]]` injection through `src/simulation/hyperparameters.py` |
-| The $O(\lambda^2)$ coupling-tax bound on heterogeneous ensembles ([[THMREF:thm_8_1]]) | Analytic prose proof + numerical envelope verification | [[SECREF:heterogeneous]] + [[SECREF:empirical]] $[[VAR:coupling_tax_grid_points]]$-point sweep |
-| Every numeric value in the rendered manuscript comes from a real run | CI gate | `scripts/validate_manuscript.py` no-hardcoded-vars + `[[VAR:...]]` resolver |
-| Every Lean source block in the rendered manuscript is a live extraction | CI gate | `src/manuscript/lean_extract.py` + dangling-token failure mode |
+| The $O(\lambda^2)$ coupling-tax bound on heterogeneous ensembles ([[THMREF:thm_8_1]]) | Lean proof and numerical sweep | `CouplingTax.pinned_product_supported_range` and [[SECREF:empirical]] $[[VAR:coupling_tax_grid_points]]$-point sweep |
+| Configured numerical results resolve through manuscript variables | CI gate | `scripts/validate_manuscript.py` no-hardcoded-vars + `[[VAR:...]]` resolver |
+| The numbered theorem excerpts in [[SECREF:app.lean_skeleton]] come from source | CI gate | `src/manuscript/lean_extract.py` + dangling-token failure mode |
 | Every registry theorem row has a Lean companion and a four-track wiring check | Per-row registry + four-track validator | `docs/manuscript/refs/labels.yaml` + cross-reference tests; Python witnesses are faithfulness-tiered, not uniformly substantive re-proofs |
 | dashboard invariants pass on every build | Numerical regeneration gate | `scripts/run_all.py` final stage |
 | The alignment / dysregulation hypotheses do not assert clinical equivalence | Claim-strength tag `hypothesis` | [[SECREF:app.claim_strength]] legend; [[SECREF:app.aif_recovery]] promotion gate |
-
-A referee who reads only this table can locate
-the substrate of every assertion of the manuscript without
-traversing the body chapter graph.
 
 ## Open directions
 
 The verified $\mathbb{R}$ formal core and the four-track empirical artifact leave a small, explicitly-scoped set of open directions. Each is tracked in an existing section above or in the appendices rather than asserted as a commitment here; the head-to-head Branching-Time AIF baseline and the adversarial-perturbation sweep that were previously listed here are now implemented, unit-tested, and run as pipeline stages ([[SECREF:empirical]]). Likewise, the **Generalized Notation Notation (GNN) bridge** that was previously listed here as a `roadmap` direction now ships as a fifth, structural-and-numerical track ([[SECREF:app.gnn_extension]]): a project-owned parser, a shipped K=2 round-trip (an internal-consistency reduction that reproduces the closed-form mutual-information curve to [[VAR:gnn_roundtrip_max_residual:.2e]] nats — not an independent validation — with a non-vacuous zero-coupling negative control), a Lean typed-contract emitter, and a GNN-sourced manuscript variable, all run in the pipeline. The GNN track reproduces structure and numbers but proves no theorem, so it does **not** amend the four-track *proof* integration claim of [[SECREF:motivation]]; its genuine residuals (a first-class upstream coupling primitive; full-bundle pymdp regeneration) are scoped as open questions at [[SECREF:app.gnn_downstream]].
 
-- **Mathlib4 analytic discharge for the typed-API rows.** Extending `MathlibProofs/` to discharge the analytic payloads behind the [[VAR:theorem_status_witness_count]] witness-tier rows of [[SECREF:lean_plan]] — finite KL / entropy chain rules ([[THMREF:prop_6_3]], [[THMREF:prop_6_5]], [[THMREF:prop_11_3]]); convexity / Taylor envelopes ([[THMREF:thm_4_3]], [[THMREF:prop_10_1]]); Bregman / quadratic envelope ([[THMREF:thm_8_1]], [[THMREF:cor_8_2]]); rank and spectral continuity ([[THMREF:prop_7_2]], [[THMREF:thm_7_3]]); concentration and recursive embedding ([[THMREF:thm_11_1]], [[THMREF:prop_11_2]]) — is open theoretical work, tracked at [[SECREF:open_questions]] and the claim-strength roadmap of [[SECREF:app.reference_tables]]. The central result ([[THMREF:thm_4_1]]) is already discharged in $\mathbb{R}$ by `MathlibProofs.free_energy_decomposition_full` (see the *Verification ledger* above); this direction extends that discharge to the remaining witness-tier analytic payloads.
-
-- **Float$\leftrightarrow\mathbb{R}$ formal bridge.** The single open verification-stack residual — a Flocq-style IEEE-754 [@ieee-754-2019; @boldo-melquiond-2011] or interval-arithmetic bound linking the $\mathbb{R}$-level proofs to the Float pipeline — is stated under *Threats to validity* above, with the route map and the specific Mathlib4 lemmas at `docs/reference/methods_and_assumptions.md`.
+- **Formal scope.** [[SECREF:app.mathlib_proofs]] gives finite results.
+  Extending them to continuous policy spaces requires additional
+  support and integration arguments. The concentration theorem also
+  leaves the dynamics of hierarchical message passing unspecified.
+- **Numerical error.** [[SECREF:open_questions]] Q14 asks for a bound
+  that applies throughout a specified input domain, including nonzero
+  costs. This would connect the real proofs to the implementation
+  beyond the observed grid.
 
 - **Cross-repository reproducibility.** Aligning this project's `manuscript_variables.json` token schema with the registries used by sister projects would enable shared reproducibility audits across manuscripts; this is minor infrastructure, orthogonal to the framework's claims.
 

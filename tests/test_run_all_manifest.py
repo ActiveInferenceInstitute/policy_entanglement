@@ -168,3 +168,31 @@ def test_final_readiness_missing_input_fails_pipeline(tmp_path: Path) -> None:
     # boundary was reached, rather than accepting an unrelated setup failure.
     assert (tmp_path / "output/reports/release_readiness.json").is_file()
     assert not (tmp_path / "output/reports/test_results.json").exists()
+
+
+@pytest.mark.parametrize("stage", ["simulate_multi_k", "regression_gate"])
+def test_failed_stage_does_not_issue_readiness_from_old_reports(tmp_path: Path, stage: str) -> None:
+    scripts = _readiness_fixture(tmp_path)
+    (scripts / f"{stage}.py").write_text("raise SystemExit(2)\n")
+    previous = tmp_path / "output/reports/release_readiness.json"
+    previous.write_bytes(b'{"historical": true}')
+    assert (
+        run_all.main(["--only", stage, "--only", "readiness_report"], project_root=tmp_path, scripts_dir=scripts) == 1
+    )
+    assert previous.read_bytes() == b'{"historical": true}'
+    timings = manifest_stage_timings(project_root=tmp_path)
+    assert [entry["script"] for entry in timings["stages"]] == [f"{stage}.py"]
+
+
+@pytest.mark.parametrize("regression", [True, False])
+def test_required_manifest_write_failure_fails_run(tmp_path: Path, regression: bool) -> None:
+    scripts = tmp_path / "scripts"
+    scripts.mkdir()
+    (scripts / "dump_archetypes.py").write_text("print('produced')\n")
+    (scripts / "regression_gate.py").write_text("from pathlib import Path\nPath('ran_gate').touch()\n")
+    (tmp_path / "output/MANIFEST.md").mkdir(parents=True)
+    args = ["--only", "dump_archetypes"]
+    if regression:
+        args += ["--only", "regression_gate"]
+    assert run_all.main(args, project_root=tmp_path, scripts_dir=scripts) == 1
+    assert not (tmp_path / "ran_gate").exists()

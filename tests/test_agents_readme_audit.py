@@ -5,6 +5,8 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from manuscript.status import _source_files
+
 PROJECT = Path(__file__).resolve().parent.parent
 DOC_NAMES = {"AGENTS.md", "README.md"}
 REQUIRED_DOCUMENTED_DIRS = (
@@ -87,11 +89,7 @@ FORBIDDEN_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
 
 
 def _folder_docs() -> list[Path]:
-    return sorted(
-        path
-        for path in PROJECT.rglob("*.md")
-        if path.name in DOC_NAMES and not (set(path.relative_to(PROJECT).parts) & EXCLUDED_PARTS)
-    )
+    return sorted(path for path in _source_files(PROJECT, EXCLUDED_PARTS) if path.name in DOC_NAMES)
 
 
 def test_folder_level_agents_and_readmes_are_discoverable() -> None:

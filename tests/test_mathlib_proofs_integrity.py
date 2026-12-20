@@ -1,5 +1,5 @@
 """Structural lock for the genuine ℝ analytic proofs in
-``lean/MathlibProofs/MathlibProofs.lean``.
+``lean/MathlibProofs/MathlibProofs/FiniteKL.lean``.
 
 The MathlibProofs package is a SEPARATE lake project (it requires
 Mathlib; ~8249 build jobs) and is therefore *not* built by the standard
@@ -39,7 +39,7 @@ from pathlib import Path
 from lean.mathlib_proofs_gate import local_warning_issues
 
 PROJECT = Path(__file__).resolve().parent.parent
-MLP = PROJECT / "lean" / "MathlibProofs" / "MathlibProofs.lean"
+MLP = PROJECT / "lean" / "MathlibProofs" / "MathlibProofs" / "FiniteKL.lean"
 BUILD_SCRIPT = PROJECT / "scripts" / "build_mathlib_proofs.py"
 
 # Theorems whose genuine, axiom-clean proofs carry the manuscript's
@@ -181,32 +181,20 @@ def test_full_identity_is_the_literal_s01_boxed_form() -> None:
         "`Real.log (∑ π, entangledNumer …)` — an assumed scalar here is "
         "the exact laundering the first (reverted) fake attempted."
     )
-    # Proof-BODY non-triviality (RedTeam 2026-05-19 C-F3): the prior
-    # `:= by`-truncated capture never inspected the body, so a gutted /
-    # degenerate / one-liner body would pass. Capture from `:= by` to the
-    # next top-level declaration and require the genuine composition: the
-    # body must apply the axiom-clean kernel and the expansion lemmas, and
-    # be substantively long — a trivial body cannot prove the S01 identity.
-    bm = re.search(
-        r"theorem\s+free_energy_decomposition_full\b.*?:=\s*by"
-        r"(?P<body>.*?)(?:\n(?:theorem|lemma|def|noncomputable def|end)\s)",
-        src,
-        re.DOTALL,
-    )
-    assert bm, "free_energy_decomposition_full proof body not found."
-    body = bm.group("body")
-    for lemma in (
-        "entanglement_decomposition_generalK",
-        "expected_logPrior_expand",
-    ):
-        assert lemma in body, (
-            f"free_energy_decomposition_full body no longer applies "
-            f"`{lemma}` — a body not composing the axiom-clean kernel + "
-            "the expansion lemmas cannot genuinely prove the S01 identity "
-            "(degenerate/laundered body the `:= by`-truncated check missed)."
-        )
-    assert len(body.strip()) > 400, (
-        "free_energy_decomposition_full proof body is suspiciously short "
-        f"({len(body.strip())} chars) — the genuine composition is long; "
-        "a one-liner/stub body is the degeneration this lock now catches."
-    )
+    # The prior and cost-sensitive posterior specialize the same expansion.
+    # Keep the proof-body guard on the shared nontrivial argument.
+    assert "exact free_energy_decomposition_at (entangledPosterior Ek Jpot lam)" in src
+    body = src.split("theorem free_energy_decomposition_at", 1)[1].split("/-- **CAPSTONE", 1)[0]
+    for lemma in ("expected_logPrior_expand", "expected_efe_streams", "expected_log_mProjection"):
+        assert lemma in body
+    assert "rw [hfull, hstreamF, hI]" in body
+    assert "entanglement_decomposition_generalK q Ek hqpos hEkpos hqsum hEknorm" in src
+    assert len(body.strip()) > 400
+
+
+def test_full_posterior_expansion_uses_the_normalized_cost_sensitive_law() -> None:
+    policy = (MLP.parent / "PolicyEnergy.lean").read_text(encoding="utf-8")
+    assert "theorem posterior_decomposition" in policy
+    proof = policy.split("theorem posterior_decomposition", 1)[1]
+    for obligation in ("free_energy_decomposition_at", "posterior_pos", "posterior_normalized"):
+        assert obligation in proof

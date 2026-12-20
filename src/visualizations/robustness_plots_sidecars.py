@@ -230,7 +230,7 @@ def plot_long_horizon_seed_diagnostics(
     fig, (ax_kl, ax_tc) = plt.subplots(1, 2, figsize=PUBLICATION_STYLE.two_panel, constrained_layout=True)
     ax_kl.bar(x - 0.18, tail, width=0.36, color=colors, alpha=0.88, label="tail-window KL")
     ax_kl.bar(x + 0.18, adj, width=0.36, color=palette_color(2), alpha=0.62, label="max adjacent KL")
-    ax_kl.axhline(float(tolerance), color=palette_color(6), linestyle="--", linewidth=1.7, label="habit threshold")
+    ax_kl.axhline(float(tolerance), color=palette_color(6), linestyle="--", linewidth=1.7, label="tail KL threshold")
     ax_kl.set_xticks(x)
     ax_kl.set_xticklabels(seeds)
     ax_kl.set_xlabel("seed")
@@ -313,7 +313,7 @@ def plot_long_horizon_threshold_sensitivity(
             fontsize=PUBLICATION_STYLE.annotation_size,
         )
     ax.set_xlabel("tail-window KL threshold")
-    ax.set_ylabel("habit-accumulation pass rate")
+    ax.set_ylabel("tail KL pass rate")
     ax.set_ylim(0.0, 1.08)
     ax.set_title("Long-horizon threshold sensitivity")
     ax.legend(loc="lower right")

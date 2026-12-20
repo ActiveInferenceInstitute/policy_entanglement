@@ -2,43 +2,52 @@
 
 ## Dual coordinates and the mean-field submanifold
 
-Equip the simplex of joint distributions on $\Pi$ with the standard dually-flat structure [@amari-1985; @amari-nagaoka-2000; @amari-2016]:
+Work on the interior of the probability simplex over a finite product
+support. On this domain all log probabilities are finite. Natural
+parameters $\theta$ give exponential coordinates, and expectation
+parameters $\eta=\nabla\psi(\theta)$ give mixture coordinates, where
+$\psi$ is the log partition. The metric is Fisher information and
+the canonical divergence is $D_{\mathrm{KL}}$
+[@amari-1985; @amari-nagaoka-2000; @amari-2016].
 
-- *e*-affine (exponential) coordinates: natural parameters $\theta$ of an exponential family.
-- *m*-affine (mixture) coordinates: expectation parameters $\eta = \nabla \psi(\theta)$ where $\psi$ is the log-partition.
-- Riemannian metric: Fisher information.
-- Canonical divergence: $D_{\mathrm{KL}}$.
+**[[THMREF:prop_6_1]].** The product laws $\mathcal{M}_{\mathrm{MF}}$
+form an *e-flat* submanifold. For product laws $p$ and $r$,
+$(1-t)\log p+t\log r$ is a sum of per-stream functions. Exponentiating
+gives a product of positive weights, whose normalizer is the product
+of their separate normalizers. Thus the normalized interpolation stays
+in $\mathcal{M}_{\mathrm{MF}}$ for every real $t$.
 
-The mean-field submanifold $\mathcal{M}_{\mathrm{MF}} \subset \mathcal{M}$ is the set of product distributions on $\Pi$. Standard facts:
+**[[THMREF:prop_6_2]] (m-projection / marginalization).** The product
+of the marginals of $q$ uniquely minimizes the forward divergence to
+a product law.
 
-**[[THMREF:prop_6_1]].** $\mathcal{M}_{\mathrm{MF}}$ is *e-flat* in $\mathcal{M}$: closed under exponential geodesics (interpolations affine in log-probability).  The Lean companion `Geometry.mfImage_isMeanField` machine-checks only the *definitional membership* $\textsf{IsMeanField}(\textsf{mfToJoint}\,m)$ (every product distribution is mean-field, by `rfl`); it does **not** discharge the e-flatness / closure-under-log-mixtures identity, which is the open real-analytic content scoped to the separate Mathlib layer (registry `status: proved` but `faithfulness: statement-restricted` — see `docs/reference/veridical_status.md`).
-
-**[[THMREF:prop_6_2]] (m-projection / marginalization).** For any $q \in \mathcal{M}$, the *m-projection* onto $\mathcal{M}_{\mathrm{MF}}$ is given by taking marginals:
 [[EQ:mean_field_projection]]
 
 **[[THMREF:prop_6_3]] (Total correlation as Bregman divergence to projection).**
 [[EQ:total_correlation_divergence]]
 
-Hence the multi-information appearing in [[THMREF:thm_4_1]] is
-precisely the Bregman divergence from the joint posterior to its
-mean-field projection — the geometric "departure" from the mean-field
-surface.  Two corollaries follow immediately and are useful intuition
-pumps for the rest of the manuscript:
+To see the identity, expand the logarithm of the product of marginals
+in [[EQREF:total_correlation_divergence]]. Each term depends on a
+single stream, so its expectation under $q$ equals its expectation
+under that marginal. The resulting entropy difference is
+[[EQREF:total_correlation]]. Hence $I(q)\geq 0$ with equality exactly
+at product laws. The Pythagorean identity [[EQREF:pythagorean]] below
+gives the minimizing property by isolating the extra cost of choosing
+any other product.
 
-* **Non-negativity.**  $I(q) \geq 0$ with equality iff $q$ is
-  mean-field, recovering the entropy sub-additivity inequality
-  $H(q) \leq \sum_k H(q^k)$ as the *expanded form* of [[EQREF:total_correlation]].
-* **Pythagorean intuition.**  Because $\hat m(q)$ is the m-projection
-  of $q$ onto $\mathcal{M}_{\mathrm{MF}}$, $I(q)$ is the *closest-point*
-  KL distance from $q$ to the mean-field surface; everything farther
-  on $\mathcal{M}_{\mathrm{MF}}$ is recovered by the Pythagorean
-  decomposition [[EQREF:pythagorean]] below.
-
-The Lean companions for these three propositions are auto-extracted
-from the live source under
-[`lean/ActinfPolicyEntanglement/Geometry.lean`](../../lean/ActinfPolicyEntanglement/Geometry.lean)
-and
-[`lean/ActinfPolicyEntanglement/FreeEnergy.lean`](../../lean/ActinfPolicyEntanglement/FreeEnergy.lean):
+The real proofs use positive weights on finite alphabets.
+[Geodesic](../../lean/MathlibProofs/MathlibProofs/Geodesic.lean)
+proves `meanField_eFlat` even when stream alphabets differ.
+For a common alphabet, `entanglement_decomposition_generalK` in
+[FiniteKL](../../lean/MathlibProofs/MathlibProofs/FiniteKL.lean)
+proves minimality, and `entropy_gap` and `zero_iff_product` in
+[Information](../../lean/MathlibProofs/MathlibProofs/Information.lean)
+prove the divergence identity and its equality condition.
+The separate Float declarations in
+[Geometry](../../lean/ActinfPolicyEntanglement/Geometry.lean) and
+[FreeEnergy](../../lean/ActinfPolicyEntanglement/FreeEnergy.lean)
+check product membership, a conditional KL equality and a supplied
+total-correlation identity, respectively.
 
 [[LEAN:prop_6_1]]
 
@@ -48,94 +57,94 @@ and
 
 ## The lambda-family is an e-geodesic
 
-**[[THMREF:thm_6_4]].** The family $\{q_\lambda\}_{\lambda \in \mathbb{R}}$ is an *e-geodesic* in $\mathcal{M}$: $\log q_\lambda(\pi)$ is affine in $\lambda$ up to the normalizing constant. The geodesic departs $\mathcal{M}_{\mathrm{MF}}$ at $\lambda = 0$ in the direction defined by $J - \gamma K_c$.
+**[[THMREF:thm_6_4]].** The family $\{q_\lambda\}_{\lambda\in\mathbb R}$
+is an *e-geodesic*. Its log density is affine in $\lambda$ up to a
+common normalizing term.
 
-**Proof.** Expand $\log q_\lambda(\pi)$ using the definition of the
-$\lambda$-entangled prior $\mathcal{E}_\lambda$ and the Gibbs form
-[[SECREF:lambda_deformation.entangled_posterior]]: the only
-$\lambda$-dependent terms are $\lambda J(\pi)$ and the normalizer
-$\log Z(\lambda)$. Subtracting $\log Z(\lambda)$ — which is independent
-of $\pi$ — leaves the e-geodesic identity
+**Proof.** In [[SECREF:lambda_deformation.entangled_posterior]], the
+habit and preference terms together contribute
+$\lambda(J-\gamma K_c)$. Taking logs and moving the log partition
+to the left gives
 
 [[EQ:e_geodesic]]
 
-so $\pi \mapsto \log q_\lambda(\pi) + \log Z(\lambda)$ is affine in
-$\lambda$ at every fixed $\pi$ with slope $J(\pi) - \gamma K_c(\pi)$. ∎
+The slope at policy $\pi$ is $J(\pi)-\gamma K_c(\pi)$. If this
+score is a sum of single-stream functions on the support, every
+$q_\lambda$ remains a product. Conversely, if $q_\lambda$ is a
+product for any nonzero $\lambda$, both $\log q_\lambda$ and
+$\log q_0$ separate across streams. Subtracting the two log densities
+and dividing by $\lambda$ shows the score is additive up to a
+constant. Only a nonadditive score takes the family out of mean field.
 
-The Lean companion (proved by forwarding to the linearity lemma in
-`Coupling.lean`):
+`Geodesic.posterior_log_affine` proves [[EQREF:e_geodesic]] for the
+normalized Gibbs posterior. The stock Lean declaration below forwards
+the identity for differences of the coupling log weights.
 
 [[LEAN:thm_6_4]]
 
-The affineness is straightforwardly observable numerically (see
-[[EQREF:e_geodesic]]): at every $\pi$ the unnormalized log-weight
-traces a *straight line* in $\lambda$ with slope
-$J(\pi) - \gamma K_c(\pi)$.
+In [[FIGREF:log_weight_flow]], symmetry gives the two aligned
+policies the same slope and the two misaligned policies another.
+The [numerical check](../../tests/test_geometry.py) recovers a
+difference of slopes from posterior log odds, which cancel the
+common normalizer.
 
 [[FIG:log_weight_flow]]
 
-The same geodesic is also visible in a *low-dimensional summary plane*
-([[FIGREF:kl_geodesic_simplex]]): projecting the K=2 Ising joint onto
-its aligned-corner mass and off-diagonal disparity traces a curve that
-departs the mean-field anchor at $\lambda = 0$ and bends monotonically
-toward an archetypal corner.
+For the symmetric binary Ising example in
+[[FIGREF:kl_geodesic_simplex]], the aligned mass $q(0,0)+q(1,1)$
+rises from $1/2$ toward one. The two aligned cells have equal mass,
+as do the two misaligned cells. Hence the plotted disparity is zero
+throughout and the trace is horizontal.
 
 [[FIG:kl_geodesic_simplex]]
 
-This places the framework in an exceptionally well-developed geometric setting. Concretely:
-
-- **Revertibility** = m-projection. To revert an entangled posterior to mean-field, marginalize. This is an analytic, differentiable operation. The framework therefore predicts that marginal behavioral statistics are recoverable from coupled policies by the same projection used in the model; factor-isolation experiments are the right empirical design for testing that recovery rather than evidence that the biological system explicitly performs this operation.
-- **Manifold envelope.** The "envelope" of joint distributions reachable with bounded coupling-potential norm is a tubular neighborhood of $\mathcal{M}_{\mathrm{MF}}$ in the Fisher metric, of radius proportional to $\lambda \cdot \|J - \gamma K_c\|$.
-- **[[THMREF:prop_6_5]] (Pythagorean decomposition).** For any joint
-$q$ and any reference mean-field distribution $q_0^*$, the dually-flat
-Pythagorean theorem gives
+**[[THMREF:prop_6_5]] (Pythagorean decomposition).** For any positive
+joint $q$ and positive product reference $q_0^*$,
 
 [[EQ:pythagorean]]
 
-so $D_{\mathrm{KL}}(q \,\|\, q_0^*)$ splits orthogonally into the
-"departure from MF" term $I(q)$ and the "MF-to-MF distance" term
-$D_{\mathrm{KL}}(\hat m(q) \,\|\, q_0^*)$ — see also [[EQREF:pythagorean]].
+The log ratio $\log(\hat m(q)/q_0^*)$ is a sum of single-stream
+functions. Its expectation is therefore the same under $q$ and
+$\hat m(q)$, which proves [[EQREF:pythagorean]] by splitting
+$\log(q/q_0^*)$ at $\hat m(q)$. The residual divergence vanishes
+exactly when $q_0^*=\hat m(q)$, proving uniqueness in
+[[THMREF:prop_6_2]].
 
-The Lean companion for [[THMREF:prop_6_5]] is a witness-consuming
-boundary form: the caller supplies the dual-flat Pythagorean
-decomposition as a structural witness (`dualFlat_pythagorean_witness`).
-The current manuscript claims that typed contract plus the numerical
-revertibility witness; the Mathlib4 discharge target is the finite-KL
-chain rule and Bregman-divergence identity.
+`Information.pythagorean` proves the identity for positive laws
+on a common finite alphabet. The Float theorem
+`dualFlat_pythagorean_witness` takes this identity as an input.
+The [numerical implementation](../../src/lean/geometry.py) measures
+the residual after evaluating the three quantities separately.
 
 [[LEAN:prop_6_5]]
 
 ## Connection to alpha-projections and curved exponential families
 
-For $\alpha \in [-1, 1]$, the $\alpha$-projection generalizes the $m$ ($\alpha = -1$) and $e$ ($\alpha = 1$) projections [@amari-2016]. The mean-field approximation in classical variational inference is *m-projection* of the true posterior onto $\mathcal{M}_{\mathrm{MF}}$ (minimize KL with $q$ as second argument, which is what variational lower bounds compute, modulo a sign convention cataloged in [[SECREF:notation.sign_conventions]]). Our $\lambda$-family is the *e-geodesic in the opposite direction*: starting from MF and moving outward along a chosen direction.
-
-This duality is the deep reason the framework is well-behaved: we are not approximating a fixed target; we are *parametrically extending* the variational family to admit structure, and the m/e geometry guarantees that revertibility (back to MF) is the dual move to extension.
+The $\alpha$-geometry of the simplex includes the mixture and
+exponential connections [@amari-2016]. The direction of the KL
+divergence matters when fitting a product $m$ to a target $q$.
+The m-projection minimizes $D_{\mathrm{KL}}(q\|m)$ and preserves
+the target marginals. Classical mean-field variational inference
+minimizes $D_{\mathrm{KL}}(m\|q)$, which can give different marginals
+([[SECREF:notation.sign_conventions]]). Varying $\lambda$ changes
+the target itself.
 
 ## Connection to escort distributions and deformed exponential families
 
-For non-extensive entropies (Tsallis, Rényi), one obtains *escort distributions* and *$\phi$-deformed exponential families* [@naudts-2011; @amari-2016]. The same construction works for $q_\lambda$: replacing $\exp$ with a deformed exponential gives a $q$-deformed entanglement family. We do not develop this fully here, but flag it as a natural generalization for systems exhibiting non-extensive statistics, with an evident connection to information-theoretic measures of partial cognitive integration.
+Escort distributions and $\phi$-deformed exponential families offer
+other ways to weight policies [@naudts-2011; @amari-2016]. Extending
+the model to a deformed exponential would require checking its domain,
+normalization and projection identities separately.
 
 ## Takeaways
 
-> **1. The mean-field submanifold is e-flat.**
-> Mean-field policy posteriors form an e-flat submanifold of the
-> probability simplex ([[THMREF:prop_6_1]]); the $\lambda$-family
-> *departs* this submanifold along an e-geodesic ([[THMREF:thm_6_4]]).
-> (The boundary Lean companion checks only definitional mean-field
-> membership; full e-flatness is the Mathlib-layer discharge target —
-> `prop_6_1` is `status: proved`, `faithfulness: statement-restricted`.)
+> **Product structure.** Log interpolation preserves independence
+> ([[THMREF:prop_6_1]]). The coupling path introduces dependence only
+> through the nonadditive part of its score ([[THMREF:thm_6_4]]).
 >
-> **2. Marginalization is exactly m-projection.**
-> Taking marginals is the KL-minimizing projection onto the
-> mean-field submanifold ([[THMREF:prop_6_2]]) — *revertibility is
-> dual to extension*. (The boundary companion pins the m-projection's
-> KL value on the submanifold; information-projection minimality is the
-> Mathlib-layer discharge target — `faithfulness: statement-restricted`.)
->
-> **3. Pythagorean decomposition makes the cost explicit.**
-> Total correlation $I(q_\lambda)$ equals the KL of $q_\lambda$ to
-> its m-projection ([[THMREF:prop_6_3]]) — the multi-information cost
-> in the decomposition theorem is *exactly* the squared "distance"
-> from the mean-field manifold in the dual geometry.
+> **Cost of discarding dependence.** The product of the marginals
+> minimizes forward KL ([[THMREF:prop_6_2]]). Its cost is total
+> correlation ([[THMREF:prop_6_3]]), and changing those marginals
+> adds a second divergence ([[THMREF:prop_6_5]]).
 
 ---

@@ -227,7 +227,7 @@ def plot_long_horizon_steady_state(
         )
     ax1.set_xlabel("policy idx")
     ax1.set_ylabel("trailing-window mean q^k")
-    ax1.set_title(f"Steady-state trailing-window marginals (T={result.T})")
+    ax1.set_title(f"Trailing-window marginal means (T={result.T})")
     ax1.legend(loc="best")
 
     x = np.arange(n_streams)
@@ -248,7 +248,7 @@ def plot_long_horizon_steady_state(
     ax2.set_xticks(x)
     ax2.set_xticklabels([f"k={k}" for k in range(n_streams)])
     ax2.set_ylabel("tail-window KL vs mean")
-    ax2.set_title(f"Habit accumulation: {'YES' if result.habit_accumulation else 'NO'}")
+    ax2.set_title(f"Tail KL within tolerance? {'YES' if result.habit_accumulation else 'NO'}")
     ax2.legend(loc="best")
     add_stats_box(
         ax2,
@@ -256,7 +256,7 @@ def plot_long_horizon_steady_state(
             "first max": max(float(v) for v in first_kls),
             "window max": max(float(v) for v in max_kls),
             "tol": float(result.steady_state_tol),
-            "habit": "yes" if result.habit_accumulation else "no",
+            "passes": "yes" if result.habit_accumulation else "no",
         },
         loc="upper right",
     )

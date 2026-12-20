@@ -150,14 +150,14 @@ that make this contract possible:
 
 | Suite | Coverage |
 |---|---|
-| `tests/test_simulation_pymdp.py` | per-stream EFE / posterior PMFs, λ = 0 baseline, monotonicity, deterministic rollout |
+| `tests/test_simulation_pymdp.py` | per-stream EFE / posterior PMFs, λ = 0 baseline, Ising sweep, replay of sampled actions and observations |
 | `tests/test_simulation_free_energy.py` | every `FreeEnergyBundle` invariant + bundle ↔ helper agreement |
 | `tests/test_simulation_specs.py` | `StreamSpec` / `CoupledEnsembleSpec` shape + column-stochasticity validation |
 | `tests/test_free_energy_plots.py` | every dashboard PNG header, on real bundle data |
 | `tests/test_figure_scripts.py` | every `figure_*` function in `simulate_pymdp.py` smoke-tested |
 | `tests/test_logging_utils.py` | structured JSONL emission, runtime measurement, status propagation, schema |
 | `tests/test_multi_k_experiments.py` | configured multi-K ensemble sweeps $K \in \{[[VAR:multi_k_values_list]]\}$: TC monotonicity, aligned-mass growth, TT-rank profile, $\lambda = 0$ mean-field baseline |
-| `tests/test_long_horizon.py` | $T=[[VAR:long_horizon_steps]]$ long-horizon rollout: deterministic reproducibility, tail-window steady-state KL bound, habit-accumulation monotonicity |
+| `tests/test_long_horizon.py` | $T=[[VAR:long_horizon_steps]]$ long-horizon rollout, seeded replay, tail KL threshold and drifting-tail control |
 | `tests/test_revertibility.py` | `revertibility_kl_equals_multiinformation`: $I(q_\lambda) = D_{\mathrm{KL}}(q_\lambda\,\|\,\hat m(q_\lambda))$ to floating-point tolerance ($\le [[VAR:revertibility_max_kl_residual:.2e]]$ maximum residual) on every $\lambda$ in the sweep — an **internal analytic-consistency** check of [[THMREF:prop_6_3]] (both sides are the *same* finite-sum quantity via `total_correlation_via_kl`; true by construction, *not* an independent empirical witness) |
 | `tests/test_robustness.py` | one-axis robustness scenarios, targeted two-axis interactions, coupling ablations, fixed-marginal null controls, long-horizon replicate summaries, Wilson intervals, and threshold-sensitivity summaries |
 | `tests/test_robustness_plots.py` / `tests/test_metadata_pure.py` | stress-test figure writers and metadata semantics for robustness envelopes, ablation summaries, null-control figures, replicate envelopes, and threshold-sensitivity plots |

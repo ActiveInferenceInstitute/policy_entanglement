@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Any
 
 import numpy as np
 from numpy.typing import NDArray
@@ -14,31 +13,23 @@ from lean.decomposition import (
     entanglement_decomposition_rhs,
     free_energy_against_entangled_prior,
 )
-from lean.free_energy import shannon_entropy, total_correlation
-from lean.joint_dist import joint_marginals, normalize
+from lean.free_energy import free_energy, shannon_entropy, total_correlation
+from lean.joint_dist import joint_marginals
 
-from .agents import _require_pymdp, build_pymdp_agents
+from .agents import _infer_stream, _require_pymdp, build_pymdp_agents
 from .specs import CoupledEnsembleSpec
 
 ArrayF = NDArray[np.float64]
 # Callers pass either Python lists or numpy float arrays as 1-D grids.
 FloatGrid = Sequence[float] | NDArray[np.float64]
-jnp: Any
-
-try:
-    import jax.numpy
-
-    # Assignment (not ``import ... as jnp``) so the optional dep does not
-    # re-bind the ``jnp: Any`` declaration above — mypy ``no-redef`` clean
-    # without an inline ``# type: ignore`` (the repo's lint hooks strip those).
-    jnp = jax.numpy
-except Exception:  # pragma: no cover
-    jnp = None
 
 
 def _validate_observations(spec: CoupledEnsembleSpec, observations: Sequence[int]) -> None:
     if len(observations) != spec.num_streams():
         raise ValueError(f"observations length {len(observations)} != K={spec.num_streams()}")
+    for k, (stream, obs) in enumerate(zip(spec.streams, observations, strict=True)):
+        if isinstance(obs, bool) or not isinstance(obs, (int, np.integer)) or not 0 <= obs < stream.num_obs():
+            raise ValueError(f"observations[{k}] must be an integer in [0, {stream.num_obs()}), got {obs!r}")
 
 
 def _run_pymdp_per_stream(
@@ -53,18 +44,16 @@ def _run_pymdp_per_stream(
     exposes costs, for which smaller is preferred, without changing q_pi.
     """
     _require_pymdp()
-    _validate_observations(spec, observations)
     agents = build_pymdp_agents(spec)
+    _validate_observations(spec, observations)
     q_pi_list: list[ArrayF] = []
     G_list: list[ArrayF] = []
     E_list: list[ArrayF] = []
-    for k, (agent, obs) in enumerate(zip(agents, observations, strict=True)):
-        D_list = [jnp.asarray(spec.streams[k].D, dtype=jnp.float32)[None, ...]]
-        qs = agent.infer_states([jnp.asarray([obs])], D_list)
-        q_pi, neg_efe = agent.infer_policies(qs)
-        q_pi_list.append(normalize(np.asarray(q_pi, dtype=np.float64).reshape(-1)))
-        G_list.append(-np.asarray(neg_efe, dtype=np.float64).reshape(-1))
-        E_list.append(np.asarray(agent.E, dtype=np.float64).reshape(-1))
+    for agent, obs in zip(agents, observations, strict=True):
+        posterior, cost, prior = _infer_stream(agent, obs)
+        q_pi_list.append(posterior)
+        G_list.append(cost)
+        E_list.append(prior)
     return q_pi_list, G_list, E_list
 
 
@@ -157,12 +146,12 @@ def _variational_free_energy_from_parts(
     Avoids redundant pymdp calls when the caller already holds ``q``
     and ``G_per_stream``.  ``F[q^k] = ⟨log q^k⟩ − ⟨log E_k⟩ + γ⟨G_k⟩``.
     """
-    out = np.zeros(spec.num_streams(), dtype=np.float64)
-    for k, (m, G_k, E_k) in enumerate(zip(margs, G_per_stream, policy_priors, strict=True)):
-        log_E = np.log(np.where(E_k > 0.0, E_k, 1e-300))
-        log_q = np.log(np.where(m > 0.0, m, 1e-300))
-        out[k] = float((m * log_q).sum() - (m * log_E).sum() + spec.gamma * float((m * G_k).sum()))
-    return out
+    if len(margs) != spec.num_streams():
+        raise ValueError("expected one marginal per stream")
+    return np.asarray(
+        [free_energy(m, E_k, G_k, spec.gamma) for m, G_k, E_k in zip(margs, G_per_stream, policy_priors, strict=True)],
+        dtype=np.float64,
+    )
 
 
 def variational_free_energy(
@@ -237,15 +226,24 @@ def free_energy_bundle(
     layer once (for the joint posterior).  All derived quantities reuse those
     two results — no redundant forward passes.
     """
-    _require_pymdp()
-    spec.validate()
-    mf, G_per_stream, policy_priors = _run_pymdp_per_stream(spec, observations)
+    return _bundle_from_inference(spec, observations, lam, *_run_pymdp_per_stream(spec, observations))
+
+
+def _bundle_from_inference(
+    spec: CoupledEnsembleSpec,
+    observations: Sequence[int],
+    lam: float,
+    mf: list[ArrayF],
+    costs: list[ArrayF],
+    policy_priors: list[ArrayF],
+) -> FreeEnergyBundle:
+    """Apply the coupling to fixed per-stream outputs for a single λ."""
     q = coupled_policy_posterior(spec, observations, lam, precomputed_mf=mf)
     margs = joint_marginals(q)
 
-    vfe = _variational_free_energy_from_parts(spec, margs, G_per_stream, policy_priors)
+    vfe = _variational_free_energy_from_parts(spec, margs, costs, policy_priors)
     efe_post = np.array(
-        [float((m * g).sum()) for m, g in zip(margs, G_per_stream, strict=True)],
+        [float((m * g).sum()) for m, g in zip(margs, costs, strict=True)],
         dtype=np.float64,
     )
     H_joint = shannon_entropy(q.reshape(-1))
@@ -257,7 +255,7 @@ def free_energy_bundle(
         lam=float(lam),
         vfe_per_stream=vfe,
         vfe_total=float(vfe.sum()),
-        efe_per_stream=tuple(np.asarray(g, dtype=np.float64) for g in G_per_stream),
+        efe_per_stream=tuple(g.copy() for g in costs),
         efe_under_posterior=efe_post,
         joint_entropy=float(H_joint),
         marginal_entropies=H_marg,
@@ -272,8 +270,11 @@ def free_energy_curve(
     observations: Sequence[int],
     lams: FloatGrid,
 ) -> list[FreeEnergyBundle]:
-    """Apply :func:`free_energy_bundle` across a λ grid."""
-    return [free_energy_bundle(spec, observations, float(lam_val)) for lam_val in lams]
+    """Reuse the fixed per-stream inference across the λ grid, in input order."""
+    if len(lams) == 0:
+        return []
+    inference = _run_pymdp_per_stream(spec, observations)
+    return [_bundle_from_inference(spec, observations, float(lam), *inference) for lam in lams]
 
 
 def decomposition_witness_curve(
@@ -357,14 +358,14 @@ def coupled_policy_posterior(
     **Implementation note:**  The per-stream EFE vectors ``G`` are
     *zeroed* when passed to the analytical coupling layer because
     pymdp has already applied ``-γ·G`` inside its own softmax.  The
-    coupling layer only adds the ``γ·λ·K_c`` cross-stream term that
-    pymdp does not know about.
+    coupling layer adds the cross-stream score ``λ·(J − γ·K_c)``.
 
     Returns a normalized joint policy tensor of shape
     ``spec.policy_shape()``.
     """
     _require_pymdp()
     spec.validate()
+    _validate_observations(spec, observations)
     # RedTeam Methods C6 (2026-05-20): accept an optional precomputed
     # `mf` to avoid re-running pymdp inference in rollout loops that
     # already computed it.  Backward-compatible default: pass `None`

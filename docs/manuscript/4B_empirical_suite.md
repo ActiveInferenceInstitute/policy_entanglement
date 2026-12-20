@@ -63,14 +63,14 @@ test gate:
 | Claim checked | Primary artifact | Gate that catches drift |
 |---|---|---|
 | Closed-form Ising mutual information equals empirical total correlation | [`output/data/parameter_sweep.csv`](../../output/data/parameter_sweep.csv) | `tests/test_bernoulli_toy.py`, `tests/test_invariants_and_dashboard.py` |
-| The coupling-tax curve follows the $O(\lambda^2)$ envelope | [`output/figures/coupling_tax_quadratic.png`](../../output/figures/coupling_tax_quadratic.png) + `coupling_tax_curvature_C` | `tests/test_heterogeneous_ensemble.py`, `tests/test_witness_theorems.py` |
+| The coupling tax stays below the score-range bound | `output/figures/coupling_tax_quadratic.png` | `tests/test_heterogeneous.py`, `tests/test_witness_conformance.py` |
 | Schmidt rank / entropy record the departure from mean-field | [`output/data/ising_archetypes.csv`](../../output/data/ising_archetypes.csv) | `tests/test_spectral.py`, `tests/test_multi_k_experiments.py` |
 | pymdp-grounded coupling starts as an outer product and then gains total correlation | [`output/simulations/pymdp_lambda_sweep.csv`](../../output/simulations/pymdp_lambda_sweep.csv) | `tests/test_simulation_pymdp.py`, `tests/test_simulation_free_energy.py` |
-| Long-horizon rollout reaches a steady tail and accumulates habit mass | [`output/simulations/pymdp_long_horizon.csv`](../../output/simulations/pymdp_long_horizon.csv) | `tests/test_long_horizon.py`, `tests/test_tail_window_kl.py` |
+| Long-horizon rollout measures tail-window dispersion of coupled marginals | [`output/simulations/pymdp_long_horizon.csv`](../../output/simulations/pymdp_long_horizon.csv) | `tests/test_long_horizon.py`, `tests/test_tail_window_kl.py` |
 | m-projection revertibility realizes $I(q)=D_{\mathrm{KL}}(q\|\hat m(q))$ | [`output/simulations/pymdp_revertibility.csv`](../../output/simulations/pymdp_revertibility.csv) | `tests/test_revertibility.py`, `tests/test_witness_theorems.py` |
 | One-axis robustness preserves the λ = 0 anchor while exposing context / precision / preference / coupling sensitivity | [`output/simulations/pymdp_robustness.csv`](../../output/simulations/pymdp_robustness.csv) + [`output/data/robustness_summary.json`](../../output/data/robustness_summary.json) | `tests/test_robustness.py`, `tests/test_robustness_plots.py` |
 | Coupling ablations and fixed-marginal null controls separate cross-stream dependence from marginal drift | [`output/simulations/pymdp_coupling_ablation.csv`](../../output/simulations/pymdp_coupling_ablation.csv) + [`output/simulations/pymdp_marginal_null_control.csv`](../../output/simulations/pymdp_marginal_null_control.csv) | `tests/test_robustness.py`, `tests/test_robustness_plots.py` |
-| Long-horizon replicate seeds and threshold probes expose stationarity sensitivity rather than tuning one headline cutoff | [`output/simulations/pymdp_long_horizon_replicates.csv`](../../output/simulations/pymdp_long_horizon_replicates.csv) + [`output/simulations/pymdp_long_horizon_threshold_sensitivity.csv`](../../output/simulations/pymdp_long_horizon_threshold_sensitivity.csv) | `tests/test_robustness.py`, `tests/test_metadata_pure.py` |
+| Long-horizon replicate seeds and threshold probes measure how the tail KL pass rate depends on the cutoff | [`output/simulations/pymdp_long_horizon_replicates.csv`](../../output/simulations/pymdp_long_horizon_replicates.csv) + [`output/simulations/pymdp_long_horizon_threshold_sensitivity.csv`](../../output/simulations/pymdp_long_horizon_threshold_sensitivity.csv) | `tests/test_robustness.py`, `tests/test_metadata_pure.py` |
 | BTAI baseline runs end-to-end on the K=2 task and emits the three tracked observables across the MCTS budget grid | [`output/data/btai_baseline.json`](../../output/data/btai_baseline.json) | `tests/test_btai_baseline.py`, `tests/test_simulate_btai_adversarial.py` |
 | Adversarial (ε,λ)-grid measures KL drift against the first-order Lipschitz bound across three adversary classes | [`output/data/adversarial_sweep.json`](../../output/data/adversarial_sweep.json) | `tests/test_adversarial.py`, `tests/test_simulate_btai_adversarial.py` |
 
@@ -127,12 +127,12 @@ This block exercises [[THMREF:thm_8_1]] (coupling-tax bound) numerically.
 - Sweep $\lambda \in [[[VAR:coupling_tax_lambda_min:g]],
   [[VAR:coupling_tax_lambda_max:g]]]$ on a
   $[[VAR:coupling_tax_grid_points]]$-point grid.
-- Compute the *coupling tax* $D_{\mathrm{KL}}(q_{\mathrm{full}} \,\|\,
-  q_{\mathrm{pinned}})$, fit the small-$\lambda$ slope at the probe
-  $\lambda_{\mathrm{probe}} = [[VAR:coupling_tax_probe_lambda:g]]$,
-  and confirm the $O(\lambda^2)$ envelope predicted by
-  [[EQREF:coupling_tax_bound]].  The empirical curvature constant
-  is $C \approx [[VAR:coupling_tax_curvature_C:.4f]]$.
+- Compute the *coupling tax* $D_{\mathrm{KL}}(q_\lambda\|r_\lambda)$
+  and compare it with [[EQREF:coupling_tax_bound]]. At the probe
+  $p=[[VAR:coupling_tax_probe_lambda:g]]$, the measured ratio
+  $\mathrm{tax}(p)/p^2$ is approximately
+  $[[VAR:coupling_tax_curvature_C:.4f]]$. The upper curve uses the
+  supported score range independently of this observation.
 
 [[FIG:coupling_tax_quadratic]]
 
@@ -244,49 +244,41 @@ dimension $[[VAR:multi_k_K5_tt_rank_max_at_lambda_max]]$.
 
 [[FIG:multi_k_tt_rank_profile]]
 
-## Long-horizon rollouts and trajectory stationarity
+## Long-horizon rollouts and tail dispersion
 
-A deterministic $T = [[VAR:long_horizon_steps]]$-step coupled rollout
-at $\lambda = [[VAR:long_horizon_lambda:g]]$ and seed
-$[[VAR:long_horizon_seed]]$
-(`scripts/simulate_long_horizon.py`,
-`output/simulations/pymdp_long_horizon.csv`) provides the long-horizon
-counterpart to the $T = [[VAR:pymdp_rollout_steps]]$ rollout in
-[[SECREF:pymdp_harness]].  The steady-state KL is computed against
-the trailing-window mean
-$\bar q^k_{\mathrm{tail}}$, not against the immediately preceding
-step: for each stream and
-$t \ge T - [[VAR:long_horizon_tail_window]]$ we record
-$D_{\mathrm{KL}}(q_t^k \| \bar q^k_{\mathrm{tail}})$, then report
-first-tail, mean-tail, and max-tail summaries.  The strict max-tail
-bound is
-$[[VAR:long_horizon_tail_kl_window_max:.4f]]$ nats, under the
-steady-state tolerance
-$[[VAR:long_horizon_steady_state_tol:g]]$; adjacent-step KL is also
-stored separately, with max
-$[[VAR:long_horizon_adjacent_kl_max:.4f]]$ nats, so the two
-semantics are not conflated.  The per-stream marginal trajectory
-settles into a reproducible periodic orbit (a stable 4-cycle under the
-coupled posterior's deterministic sampling), so the strict max-tail
-bound is the orbit-radius witness, summarised by
-$[[VAR:long_horizon_habit_accumulation:.4f]]$.  The bound is dominated
-by that radius, not by a decaying transient: longer horizons and wider
-tail windows do not reduce it (issue-008 sweep).  **Honest scope (no
-over-claim):** the rollout agents perform **no parameter learning**
-(the `A`/`B`/`D` matrices are static); this quantity is therefore a
-*trajectory-stationarity* / steady-state diagnostic — the coupled
-marginals settle into a bounded, reproducible orbit and show no
-residual drift — and is **not** evidence of habit
-*formation* (which would require learning dynamics the harness does not
-run).  It is consistent with [[SECREF:heterogeneous.habit]]'s
-prediction but is a stationarity check, not an independent
-demonstration of habit accumulation; a divergent-rollout negative
-control (a rollout that should *fail* stationarity at the same
-tolerance) is the open discriminating hardening.  Total correlation traces from initial
-$[[VAR:long_horizon_tc_initial:.4f]]$ to final
-$[[VAR:long_horizon_tc_final:.4f]]$ nats with mean
-$[[VAR:long_horizon_tc_mean:.4f]]$ across the
-$T = [[VAR:long_horizon_steps]]$ trajectory.
+The long-horizon rollout uses $T = [[VAR:long_horizon_steps]]$ steps,
+$\lambda = [[VAR:long_horizon_lambda:g]]$ and seed
+$[[VAR:long_horizon_seed]]$. The script
+`scripts/simulate_long_horizon.py` records the coupled marginals in
+`output/simulations/pymdp_long_horizon.csv`. As in the shorter rollout
+([[SECREF:pymdp_harness]]), the harness samples actions and observations
+with a seeded random generator while holding the model fixed. For the
+configured uniform state prior, both hold and swap preserve uniform
+mass. The identity likelihood therefore gives uniform observation draws
+after the initial step. Different observations can produce different
+policy posteriors at the same coupling strength.
+
+For each stream, let $\bar q^k_{\mathrm{tail}}$ denote its mean
+marginal over the last $[[VAR:long_horizon_tail_window]]$ steps.
+We measure $D_{\mathrm{KL}}(q_t^k \| \bar q^k_{\mathrm{tail}})$
+for each step in that window. The largest divergence across streams
+and tail steps is $[[VAR:long_horizon_tail_kl_window_max:.4f]]$ nats.
+The binary indicator $[[VAR:long_horizon_habit_accumulation:.0f]]$
+records whether this maximum is at most
+$[[VAR:long_horizon_steady_state_tol:g]]$ nats. The largest
+adjacent-step KL over the entire trajectory is
+$[[VAR:long_horizon_adjacent_kl_max:.4f]]$ nats.
+
+The tail statistic measures dispersion around a sample mean. Reordering
+the window preserves its maximum and mean divergence, so these summaries
+alone cannot establish stationarity, periodicity or convergence.
+`tests/test_tail_window_kl.py` checks this invariance and
+`tests/test_long_horizon.py` checks a drifting synthetic tail that
+exceeds the tolerance. The implementation keeps $J$ fixed throughout,
+leaving the learning rule in [[SECREF:heterogeneous.habit]] untested.
+Total correlation starts at $[[VAR:long_horizon_tc_initial:.4f]]$ and
+ends at $[[VAR:long_horizon_tc_final:.4f]]$ nats, with mean
+$[[VAR:long_horizon_tc_mean:.4f]]$ over the rollout.
 
 [[FIG:long_horizon_marginals]]
 
@@ -399,7 +391,7 @@ Finally, the long-horizon robustness sidecar leaves the canonical
 fixed-seed rollout untouched and adds the configured replicate seeds
 $\{[[VAR:long_horizon_replicate_seeds_list]]\}$.  The median/IQR
 envelope reports trajectory sensitivity without changing the main
-deterministic figure.  Across those seeds, the habit-accumulation pass
+fixed-seed figure. Across those seeds, the tail KL pass
 rate is [[VAR:long_horizon_replicate_habit_pass_rate:.2f]]
 (Wilson 95% interval
 [[[VAR:long_horizon_replicate_habit_pass_rate_ci_low:.2f]],
@@ -517,7 +509,7 @@ cross-referenced from other body sections:
 [[FIGREF:coupling_tax_quadratic]] ($O(\lambda^2)$ coupling-tax envelope, also cross-referenced from [[SECREF:heterogeneous]]),
 [[FIGREF:joint_heatmap_lambda2]] ($K=2$ joint heatmap with marginals, also cross-referenced from [[SECREF:examples.bernoulli]]),
 [[FIGREF:log_weight_flow]] (log-weight $e$-geodesic flow, also cross-referenced from [[SECREF:geometry]]),
-[[FIGREF:long_horizon_steady_state]] (long-horizon steady-state KL convergence, also cross-referenced from [[SECREF:heterogeneous.habit]]),
+[[FIGREF:long_horizon_steady_state]] (long-horizon marginal dispersion),
 [[FIGREF:multi_k_aligned_mass]] (aligned mass concentration as $K$ varies, also cross-referenced from [[SECREF:phase]]),
 [[FIGREF:optimal_lambda]] (alignment-inversion $\lambda^\star(\Delta_{\mathrm{align}})$, also cross-referenced from [[SECREF:examples.bernoulli]]),
 [[FIGREF:phase_diagram]] (1-D phase diagram, also cross-referenced from [[SECREF:phase]]),

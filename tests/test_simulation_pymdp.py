@@ -6,6 +6,8 @@ group is not installed, keeping the lean infra runner green.
 
 from __future__ import annotations
 
+import cProfile
+
 import numpy as np
 import pytest
 
@@ -18,7 +20,7 @@ else:
 
 
 from lean.joint_dist import is_pmf, joint_marginals
-from simulation.agents import build_pymdp_agent, build_pymdp_agents
+from simulation.agents import Agent, build_pymdp_agent, build_pymdp_agents
 from simulation.builders import make_bernoulli_stream, make_ising_ensemble
 from simulation.inference import (
     _run_pymdp_per_stream,
@@ -173,7 +175,7 @@ def test_coupled_policy_posterior_returns_valid_pmf() -> None:
 
 
 def test_coupled_policy_posterior_total_correlation_increases_with_lambda() -> None:
-    """Total correlation should grow monotonically with |λ| (Prop 7.3)."""
+    """Total correlation increases on the selected symmetric Ising grid."""
     from lean.free_energy import total_correlation
 
     spec = make_ising_ensemble(num_streams=2)
@@ -215,7 +217,8 @@ def test_simulate_coupled_rollout_deterministic_under_fixed_seed() -> None:
     for s1, s2 in zip(r1.steps, r2.steps, strict=False):
         assert s1.observations == s2.observations
         assert s1.sampled_actions == s2.sampled_actions
-        assert np.allclose(s1.coupled_joint, s2.coupled_joint)
+        np.testing.assert_array_equal(s1.coupled_joint, s2.coupled_joint)
+        np.testing.assert_array_equal(s1.state_distributions, s2.state_distributions)
 
 
 def test_simulate_coupled_rollout_initial_observations_validation() -> None:
@@ -298,3 +301,67 @@ def test_gnn_declared_ensemble_matches_the_lambda_coupled_posterior() -> None:
     assert np.allclose(q_declared, q_reference, atol=1e-9)
     assert q_declared.shape == (2, 2)
     assert np.isclose(q_declared.sum(), 1.0, atol=1e-9)
+
+
+@pytest.mark.parametrize("invalid", [-1, 2, 0.5, True])
+def test_observation_index_checked_before_jax_and_cached_inference(invalid: object) -> None:
+    spec = make_ising_ensemble()
+    observations = [0, invalid]
+    cached = [np.array([0.5, 0.5])] * 2
+    for mf in (None, cached):
+        with pytest.raises(ValueError, match=r"observations\[1\]"):
+            coupled_policy_posterior(spec, observations, lam=0.0, precomputed_mf=mf)
+
+
+@pytest.mark.parametrize("horizon", [0, -1, 1.5, True])
+def test_rollout_rejects_invalid_horizon(horizon: int) -> None:
+    with pytest.raises(ValueError, match="horizon"):
+        simulate_coupled_rollout(make_ising_ensemble(), horizon=horizon)
+
+
+def test_rollout_propagates_state_distributions_and_samples_observations_in_order() -> None:
+    """Nonuniform D and noisy A distinguish propagation from filtering and sampled states."""
+    a = np.array([[0.8, 0.1], [0.2, 0.9]])
+    stream = StreamSpec(A=a, B=make_bernoulli_stream("s").B, C=np.array([0.0, 1.0]), D=np.array([0.8, 0.2]))
+    spec = CoupledEnsembleSpec(streams=(stream,), coupling_j=np.zeros(2), coupling_kc=np.zeros(2))
+    rollout = simulate_coupled_rollout(spec, horizon=10, seed=7, initial_observations=[1])
+    rng = np.random.default_rng(7)
+    state, obs = stream.D.copy(), 1
+    for step in rollout.steps:
+        assert step.observations == (obs,)
+        np.testing.assert_allclose(step.state_distributions[0], state, atol=1e-12, rtol=0.0)
+        action = rng.choice(2, p=step.coupled_joint)
+        assert step.sampled_actions == (action,)
+        if action:
+            state = state[::-1]
+        obs = int(rng.choice(2, p=a @ state))
+
+
+def test_rollout_reuses_only_identical_static_inferences_and_keeps_records_independent() -> None:
+    spec = make_ising_ensemble()
+    with cProfile.Profile() as profile:
+        rollout = simulate_coupled_rollout(spec, horizon=12, lam=1.5, seed=7)
+    pairs = {(k, obs) for step in rollout.steps for k, obs in enumerate(step.observations)}
+    calls = sum(entry.callcount for entry in profile.getstats() if entry.code is Agent.infer_policies.__code__)
+    assert calls == len(pairs) == 4
+    # Replay before caching could draw different actions at identical observations.
+    assert len({step.sampled_actions for step in rollout.steps}) > 1
+    expected = {obs: per_stream_policy_posterior(spec, [obs, obs]) for obs in (0, 1)}
+    for step in rollout.steps:
+        for k, obs in enumerate(step.observations):
+            np.testing.assert_array_equal(step.mean_field_marginals[k], expected[obs][k])
+    assert rollout.steps[0].observations == rollout.steps[4].observations
+    assert not np.shares_memory(rollout.steps[0].mean_field_marginals[0], rollout.steps[4].mean_field_marginals[0])
+
+
+def test_lambda_sweep_reuses_inference_and_preserves_input_order() -> None:
+    spec = make_ising_ensemble()
+    grid = np.array([1.0, 0.0, 1.0])
+    with cProfile.Profile() as profile:
+        rows = lambda_sweep(spec, [0, 1], grid)
+    calls = sum(entry.callcount for entry in profile.getstats() if entry.code is Agent.infer_policies.__code__)
+    assert calls == spec.num_streams()
+    assert [row.lam for row in rows] == grid.tolist()
+    for row in rows:
+        np.testing.assert_array_equal(row.joint, coupled_policy_posterior(spec, [0, 1], row.lam))
+    assert lambda_sweep(spec, [0, 1], []) == []

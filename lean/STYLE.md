@@ -90,7 +90,7 @@ several modules downstream.
 ### Structures (witness payloads)
 
 * `<Concept>Witness` — `MarkovBlanketSeparationWitness`,
-  `UpperSemicontinuousRankWitness`,
+  `LowerSemicontinuousRankWitness`,
   `SophisticatedInferenceEmbedding`, `BoundedQuadraticTax`,
   `LocalConcavityAtZero`, `SparsityRankEnvelope`.
 * The fields of a witness `structure` are the **analytic content** the
