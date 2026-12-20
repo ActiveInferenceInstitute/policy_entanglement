@@ -37,6 +37,13 @@ Run the following from the repository root.
 uv run --locked --group sim python scripts/build_mathlib_proofs.py
 ```
 
+With the pinned Lean toolchain, dependencies and build cache already
+present, set `ACTINF_LEAN_OFFLINE=1`. The proof gate omits `lake exe cache get`
+and uses `lake build --no-cache`. The build, local hygiene and complete axiom
+audit still run. This switch controls cache downloads. It does not provision
+missing packages or provide system-wide network isolation. Use a directly
+installed toolchain on `PATH` and restrict Git to local files for an offline run.
+
 The [gate](../../src/lean/mathlib_proofs_gate.py) attempts to fetch the
 dependency cache, runs `lake build` and checks local warnings and forbidden
 tokens. It imports `MathlibProofs` in a fresh Lean file and runs

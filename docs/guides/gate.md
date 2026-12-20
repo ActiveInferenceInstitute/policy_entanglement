@@ -262,6 +262,15 @@ make verify-release
 uv run --no-sync python scripts/run_all.py --verify-release
 ```
 
+For an already provisioned checkout, use the pinned Lean executables on
+`PATH` and set `ACTINF_LEAN_OFFLINE=1` to disable both explicit and
+automatic Mathlib cache downloads. Set `GIT_ALLOW_PROTOCOL=file`,
+`UV_OFFLINE=1` and `UV_PYTHON_DOWNLOADS=never` for a local run. Ensure
+the locked environment and pinned source trees are present first.
+The [Mathlib notes](../../lean/MathlibProofs/README.md) describe this mode.
+For `make gnn` use `POLICY_ENTANGLEMENT_GNN_ROOT` to point at an existing
+pinned checkout with its parser environment. This selects the read-only path.
+
 The full run records the Git commit and a content fingerprint before
 starting. It checks these again when publishing the final manifest and
 requires evidence that the designated outputs were written during the run.

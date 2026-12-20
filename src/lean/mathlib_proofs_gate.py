@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 import sys
@@ -334,10 +335,16 @@ def run_mathlib_proofs_gate(project_root: Path) -> int:
         return 1
 
     with mathlib_proofs_lock(project_root):
-        _hydrate_mathlib_cache(mathlib_dir)
+        local = os.environ.get("ACTINF_LEAN_OFFLINE") == "1"
+        command = ["lake", "build"]
+        if local:
+            print(">>> Using provisioned Mathlib packages, cache downloads disabled")
+            command.append("--no-cache")
+        else:
+            _hydrate_mathlib_cache(mathlib_dir)
         print(">>> lake build (lean/MathlibProofs real analysis)")
         proc = subprocess.run(
-            ["lake", "build"],
+            command,
             cwd=str(mathlib_dir),
             check=False,
             capture_output=True,
