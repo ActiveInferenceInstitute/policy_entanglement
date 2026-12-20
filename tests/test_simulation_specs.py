@@ -7,6 +7,8 @@ entry.
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import numpy as np
 import pytest
 
@@ -241,3 +243,41 @@ def test_coupled_ensemble_validate_propagates_stream_errors() -> None:
     )
     with pytest.raises(ValueError, match="stream\\[0\\] 'broken'"):
         bad.validate()
+
+
+@pytest.mark.parametrize("field", ["A", "B", "D"])
+def test_stream_rejects_negative_probabilities_even_when_mass_is_one(field: str) -> None:
+    stream = _good_stream()
+    tensor = getattr(stream, field)
+    tensor.reshape(2, -1)[:, 0] = [-0.2, 1.2]
+    with pytest.raises(ValueError, match=field):
+        stream.validate()
+
+
+def test_stream_rejects_empty_control_axis() -> None:
+    with pytest.raises(ValueError, match="non-empty"):
+        replace(_good_stream(), B=np.empty((2, 2, 0))).validate()
+
+
+def test_stream_rejects_nonfinite_preferences() -> None:
+    with pytest.raises(ValueError, match="C entries"):
+        make_bernoulli_stream("s", preference_strength=float("nan"))
+
+
+def test_stream_rejects_mass_error_above_absolute_tolerance() -> None:
+    with pytest.raises(ValueError, match="D must sum"):
+        replace(_good_stream(), D=np.array([0.5, 0.500001])).validate()
+
+
+@pytest.mark.parametrize("field", ["coupling_j", "coupling_kc"])
+def test_ensemble_rejects_nonfinite_coupling(field: str) -> None:
+    spec = make_ising_ensemble()
+    getattr(spec, field)[0, 0] = np.inf
+    with pytest.raises(ValueError, match=field):
+        spec.validate()
+
+
+@pytest.mark.parametrize("gamma", [np.nan, np.inf])
+def test_ensemble_rejects_nonfinite_gamma(gamma: float) -> None:
+    with pytest.raises(ValueError, match="gamma"):
+        make_ising_ensemble(gamma=gamma)

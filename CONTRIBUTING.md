@@ -15,7 +15,7 @@ reference if anything in this guide drifts.
 
 ```bash
 # 1. Sync deps (sim + viz groups: the coverage gate's environment)
-uv sync --group sim --group viz
+uv sync --locked --group sim --group viz
 
 # 2. Verify the Lean budget is 0 sorry / 0 axiom / 0 unsafe
 make build-lean
@@ -137,9 +137,9 @@ These are non-negotiable. CI enforces every one of them.
 
 ## Development environment
 
-* **Python:** 3.10–3.12 (CI matrix tests all three).
+* **Python:** 3.12 or newer. CI runs the pipeline on 3.12 and fast tests on 3.13 and 3.14.
 * **Lean:** 4.35.0, pinned via `lean/lean-toolchain`.
-* **Package manager:** `uv` (`uv sync --group sim --group viz`).
+* **Package manager:** `uv` (`uv sync --locked --group sim --group viz`).
 * **IDE:** point your interpreter at `.venv/bin/python` after `uv sync`.
 
 ## Pre-PR checklist

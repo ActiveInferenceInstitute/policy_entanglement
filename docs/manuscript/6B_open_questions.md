@@ -46,12 +46,9 @@ inference** questions Q5–Q8 concern statistical and algorithmic
 contracts the framework currently leaves open; Q5 (gauge freedom in
 $J$) is necessary preparation for any empirical fitting.  The
 **empirical** questions Q9–Q10 stress-test the framework on richer
-ensembles than the K=2 Ising toy; the current harness ships initial
-answers for both (long-horizon habit accumulation across
-$T = [[VAR:long_horizon_steps]]$ steps; revertibility identity to
-floating-point tolerance),
-so the Q9 and Q10 entries below are reframed as the next-order
-follow-ons those initial witnesses make precise.  The **conceptual / cross-disciplinary** questions
+ensembles than the K=2 Ising toy. The harness supplies a fixed-model
+baseline for Q9 over $T = [[VAR:long_horizon_steps]]$ steps and a
+numerical check of the revertibility identity for Q10. The **conceptual / cross-disciplinary** questions
 Q11–Q13 connect the framework to adversarial robustness, integrated
 information, and quantum analogs.  The **practical /
 formalization** questions Q14–Q15 are the engineering prerequisites
@@ -161,8 +158,9 @@ meta-inference.  Does this admit a free-energy-of-free-energy
 interpretation, and does it close into a self-consistent variational
 hierarchy?  The closed-form gradient [[EQREF:dF_dlambda]] suggests a
 clean answer: the gradient of $F$ in $\lambda$ is *itself* a
-difference of two prior/posterior expectations of the same statistic
-$J$, so precision-like learning on $\lambda$ has the same
+difference between the prior expectation of $J$ and the posterior
+expectation of $J-\gamma K_c$. When $K_c=0$ they use the same
+statistic, so precision-like learning on $\lambda$ has the same
 exponential-family algebraic shape as ordinary precision learning on
 $\gamma$.  *Conjecture*: the entanglement framework provides a
 *finite-rank* truncation of the regress, with the bond dimensions of
@@ -174,37 +172,19 @@ gradient).  This is a formal modeling conjecture, not a current
 neural or clinical claim.
 
 **Q7 — Algorithmic complexity.**
-Coordinate-descent inference on coupled factor graphs
-([[SECREF:heterogeneous.coupled]]) has known complexity by case:
+For a tree of pairwise factors, sum-product messages give exact
+marginals in two passes, with cost per edge proportional to the product
+of its endpoint dimensions. On graphs with cycles, loopy belief
+propagation has no general convergence or accuracy guarantee
+[@wainwright-jordan-2008]. The product approximation in
+[[SECREF:heterogeneous.coupled]] solves a different optimization problem.
 
-- **Tree-structured $J$ (no cycles in the coupling graph)**: one
-  forward-backward sweep on the coupling tree via the standard
-  junction-tree algorithm converges in a single pass with
-  per-iteration cost
-  $\Theta\!\big(K \cdot \max_k |\Pi^k|^2\big)$ — quadratic in the
-  largest per-stream support and linear in the tree-edge count.
-- **Loopy $J$ (coupling graph with cycles)**: exact inference is
-  $\#$P-hard (the partition function is a permanent-class
-  computation); loopy belief propagation converges to a fixed point
-  of the Bethe free energy without general convergence-or-accuracy
-  guarantees, with the gap from the true marginal bounded by the
-  Wainwright–Jordan duality on convex relaxations of the marginal
-  polytope [@wainwright-jordan-2008].
-- **TT-aware ($J$ admits a matrix-product factorization with bond
-  dimension $r$)**: exact marginals via tensor-train contraction
-  cost $\Theta\!\big(K \cdot r^2 \cdot \max_k |\Pi^k|\big)$ per
-  sweep, strictly dominating loopy BP whenever the coupling has
-  low-rank tensor-network structure.
-
-The open question is whether a TT-aware inference algorithm
-specialized to policy entanglement strictly dominates generic loopy
-BP in *practice* (not just in worst-case scaling) when $J$ has the
-empirical rank profile recorded in
-`output/data/manuscript_variables.json`. The TT-rank profile across
-the configured $\lambda$ sweep is the falsification input: if
-measured ranks stay bounded across the sweep, the TT-aware path
-dominates; if they grow with $\lambda$, generic loopy BP becomes
-competitive.
+Given a posterior train of maximal bond dimension $r$, all marginal
+masses can be computed in $O(K r^2\max_k |\Pi^k|)$ operations
+([[SECREF:app.tt_inference]]). How much does it cost to build such a
+train from local factors? An empirical comparison should include
+construction, truncation error and stream ordering. Small measured
+ranks alone cannot establish an advantage over message passing.
 
 **Q8 — Learning to couple (graph-neural-network connection).**
 Coupled policy inference is structurally a message-passing
@@ -219,15 +199,11 @@ two meanings are disambiguated at [[SECREF:app.gnn_disambiguation]].)
 ## Empirical questions
 
 **Q9 — Habit-accumulation dynamics.**
-*Initial answer in the current harness* — see
-[[SECREF:empirical]]: a deterministic $T = [[VAR:long_horizon_steps]]$-step
-coupled rollout at $\lambda = [[VAR:long_horizon_lambda:g]]$ records a
-monotone habit-accumulation signal
-$[[VAR:long_horizon_habit_accumulation:.4f]]$ and steady-state
-$\mathrm{KL}$ bounded by
-$[[VAR:long_horizon_tail_kl_window_max:.4f]]$ across the tail window
-against its empirical mean.
-*Follow-on*: pair the long-horizon rollout with a slow $J$-update
+The baseline in [[SECREF:empirical]] holds $J$ fixed throughout a
+$T = [[VAR:long_horizon_steps]]$-step rollout at
+$\lambda = [[VAR:long_horizon_lambda:g]]$. The maximum marginal KL
+against the tail mean is $[[VAR:long_horizon_tail_kl_window_max:.4f]]$
+nats. To study learning, pair the long-horizon rollout with a slow $J$-update
 Hebbian rule and ask how the resulting $J$ trajectories interact with
 the phase boundaries of [[SECREF:phase]].  *Conjecture* (unchanged):
 habits accumulate fastest near the mixed / frozen boundary, where the

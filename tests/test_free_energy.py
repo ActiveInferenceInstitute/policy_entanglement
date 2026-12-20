@@ -232,3 +232,29 @@ def test_marginal_free_energy_shape_validation():
     G = [np.zeros(2), np.zeros(2)]
     with pytest.raises(ValueError, match="stream 0"):
         marginal_free_energy(q, bad_prior, G, gamma=1.0, k=0)
+
+
+def test_kl_rejects_equal_size_different_policy_axes():
+    with pytest.raises(ValueError, match="shape mismatch"):
+        kl_divergence(np.full((2, 2), 0.25), np.full(4, 0.25))
+
+
+@pytest.mark.parametrize("bad", [-0.1, np.nan, np.inf])
+def test_invalid_trial_mass_cannot_disappear_under_support_mask(bad):
+    q = np.array([1.0, bad])
+    with pytest.raises(ValueError, match="non-negative"):
+        kl_divergence(q, np.ones(2) / 2)
+    with pytest.raises(ValueError, match="non-negative"):
+        shannon_entropy(q)
+
+
+def test_kl_product_marginals_can_underflow_on_positive_joint_support():
+    q = np.diag([1.0, 1e-200])
+    np.testing.assert_allclose(total_correlation_via_kl(q), -1e-200 * np.log(1e-200), rtol=1e-12, atol=0)
+
+
+def test_free_energy_respects_absolute_continuity():
+    prior = np.array([0.0, 1.0])
+    G = np.array([0.0, 2.0])
+    assert free_energy(prior, prior, G, 0.5) == pytest.approx(1.0)
+    assert free_energy(prior[::-1], prior, G, 0.5) == np.inf

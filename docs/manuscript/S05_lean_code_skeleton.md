@@ -126,7 +126,7 @@ registry but is not inlined in this Lean-code supplement:
 * [[THMREF:thm_6_4]]   → `Geometry.entangledFamily_eGeodesic`
 * [[THMREF:prop_6_5]]  → `Geometry.dualFlat_pythagorean_witness`
 * [[THMREF:prop_7_1]]  → `Spectral.Bipartite.isBipartiteMeanField_factors`
-* [[THMREF:prop_7_2]]  → `SpectralWitnesses.schmidtRank_upperSemicontinuous_witness`
+* [[THMREF:prop_7_2]]  → `SpectralWitnesses.schmidtRank_lowerSemicontinuous_witness`
 * [[THMREF:thm_7_3]]   → `SpectralWitnesses.sparsityRank_tradeoff_witness`
 * [[THMREF:thm_8_1]]   → `Heterogeneous.couplingTax_quadratic_bound`
 * [[THMREF:cor_8_2]]   → `Heterogeneous.couplingTax_small_lambda_tolerance`
@@ -208,7 +208,7 @@ witness contracts separate.
 
 [[LEAN:prop_7_1]]
 
-#### Schmidt rank upper-semicontinuous in $\lambda$
+#### Schmidt rank lower-semicontinuous in $\lambda$
 
 [[LEAN:prop_7_2]]
 

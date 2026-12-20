@@ -54,14 +54,21 @@ class StreamSpec:
             raise ValueError(f"C shape {self.C.shape} != ({self.A.shape[0]},)")
         if self.D.shape != (self.A.shape[1],):
             raise ValueError(f"D shape {self.D.shape} != ({self.A.shape[1]},)")
+        if min(self.num_obs(), self.num_states(), self.num_controls()) == 0:
+            raise ValueError("observation, state and control axes must be non-empty")
+        for name, tensor in (("A", self.A), ("B", self.B), ("D", self.D)):
+            if not np.isfinite(tensor).all() or np.any(tensor < 0.0):
+                raise ValueError(f"{name} entries must be finite and nonnegative")
+        if not np.isfinite(self.C).all():
+            raise ValueError("C entries must be finite")
         col_sums = self.A.sum(axis=0)
-        if not np.allclose(col_sums, 1.0, atol=1e-8):
+        if not np.allclose(col_sums, 1.0, rtol=0.0, atol=1e-8):
             raise ValueError(f"A columns must sum to 1: {col_sums}")
         for u in range(self.num_controls()):
             cs = self.B[:, :, u].sum(axis=0)
-            if not np.allclose(cs, 1.0, atol=1e-8):
+            if not np.allclose(cs, 1.0, rtol=0.0, atol=1e-8):
                 raise ValueError(f"B[:,:,{u}] columns must sum to 1: {cs}")
-        if not np.isclose(self.D.sum(), 1.0, atol=1e-8):
+        if not np.isclose(self.D.sum(), 1.0, rtol=0.0, atol=1e-8):
             raise ValueError(f"D must sum to 1: {self.D.sum()}")
 
 
@@ -99,5 +106,8 @@ class CoupledEnsembleSpec:
             raise ValueError(f"coupling_j shape {self.coupling_j.shape} != policy_shape {shape}")
         if self.coupling_kc.shape != shape:
             raise ValueError(f"coupling_kc shape {self.coupling_kc.shape} != policy_shape {shape}")
-        if self.gamma < 0.0:
-            raise ValueError(f"gamma must be ≥0, got {self.gamma}")
+        for name, tensor in (("coupling_j", self.coupling_j), ("coupling_kc", self.coupling_kc)):
+            if not np.isfinite(tensor).all():
+                raise ValueError(f"{name} entries must be finite")
+        if not np.isfinite(self.gamma) or self.gamma < 0.0:
+            raise ValueError(f"gamma must be finite and ≥0, got {self.gamma}")

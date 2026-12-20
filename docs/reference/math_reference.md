@@ -101,7 +101,7 @@ Manuscript §4.2:
 |---|---|---|---|
 | Schmidt rank | `# {s_α : s_α > 0}` of SVD of `q ∈ Π¹×Π²` | (Mathlib-refinement payload; numerical witness via `schmidt_rank`) | `schmidt_rank(q)` |
 | Bipartite mean-field factorization (Prop 8.1) | `q π¹ π² = u(π¹)·v(π²)` ↔ `IsBipartiteMeanField q` | `Bipartite.isBipartiteMeanField_factors` (forward), `Bipartite.factors_isBipartiteMeanField` (converse) | `schmidt_rank_one_iff_mean_field` |
-| Schmidt-rank upper-semicontinuity in λ (Prop 8.2, round-3 witness) | `r(λ) ≤ liminf_{λ' → λ} r(λ')` with `r(0) = 1` anchor | `SpectralWitnesses.schmidtRank_upperSemicontinuous_witness` + `UpperSemicontinuousRankWitness` | `schmidt_rank(q)` (numerical) + `simulate_multi_k.py` |
+| Schmidt-rank lower-semicontinuity in λ (Prop 8.2, round-3 witness) | `r(λ) ≤ liminf_{λ' → λ} r(λ')` with `r(0) = 1` anchor | `SpectralWitnesses.schmidtRank_lowerSemicontinuous_witness` + `LowerSemicontinuousRankWitness` | `schmidt_rank(q)` (numerical) + `simulate_multi_k.py` |
 | Entanglement entropy | `−∑ p_α log p_α` with `p_α = s_α² / ∑ s²` | (Mathlib-refinement payload; numerical witness via `entanglement_entropy`) | `entanglement_entropy` |
 | Archetype | `(weight, u_α, v_α)` triple | (witness-form via `Spectral.Bipartite`; full algebra is a Mathlib-refinement payload) | `dataclass Archetype` |
 | Tensor-train ranks | Bond dim across each cut | (Mathlib-refinement payload; numerical witness via `tensor_train_ranks`) | `tensor_train_ranks` |
@@ -115,7 +115,7 @@ Manuscript §4.2:
 | Mode trichotomy | Every stream is exactly planning or reflexive | `stream_classification` (theorem) | `is_purely_reflexive`, `is_purely_planning`, `is_heterogeneous` |
 | Coupling tax | KL divergence between fully-adaptive and pinned posteriors | `couplingTax` | `coupling_tax` |
 | `‖K_c‖²` | Coupling norm | `couplingNormSq_of_trivialCoupling` (theorem; no standalone def) | `coupling_norm_sq` |
-| **Theorem 9.1**: tax ≤ C · λ² · ‖K_c‖² | O(λ²) envelope | `couplingTax_quadratic_bound` | `coupling_tax_within_quadratic_bound` |
+| **Theorem 9.1**: tax ≤ λ² · range(J − γK_c)² / 8 | O(λ²) envelope | `couplingTax_quadratic_bound` | `coupling_tax_within_quadratic_bound` |
 
 ## 10. K=2 Ising worked example
 
@@ -154,7 +154,7 @@ internal and external dynamics share all their information.
 
 | Concept | Statement | Lean | Python |
 |---|---|---|---|
-| **Theorem 17.1**: Hierarchical AIF as `λ → ∞` limit (witness form) | For every `ε > 0` there exists `λ₀ > 0` such that `λ ≥ λ₀ ⇒ kl (qFamily λ) q_∞ s ≤ ε` (concentration onto a hierarchical-AIF limit posterior) | `ConnectionsWitnesses.HierarchicalConcentrationWitness`, `ConnectionsWitnesses.hierarchicalAIF_lambda_limit_witness` | `decomposition.free_energy_against_entangled_prior` over `simulate_long_horizon.py`; the configured `LONG_HORIZON_STEPS` rollout emits `long_horizon_steady_state_kl` as the empirical concentration envelope |
+| **Theorem 17.1**: Hierarchical AIF as `λ → ∞` limit (witness form) | For every `ε > 0` there exists `λ₀ > 0` such that `λ ≥ λ₀ ⇒ kl q_∞ (qFamily λ) s ≤ ε` (concentration onto a hierarchical-AIF limit posterior) | `ConnectionsWitnesses.HierarchicalConcentrationWitness`, `ConnectionsWitnesses.hierarchicalAIF_lambda_limit_witness` | `tests/test_witness_theorems.py` probes aligned mass and KL to a finite reference at increasing λ. Fixed-λ rollouts cannot test the λ → ∞ statement. |
 | **Prop 17.2**: Sophisticated-inference embedding (witness form) | A sophisticated-inference source embeds into `JointDist K Pol` with VFE preserved on the embedded image | `ConnectionsWitnesses.SophisticatedInferenceEmbedding`, `ConnectionsWitnesses.sophisticatedInference_embedding_witness` | `simulation.inference.coupled_policy_posterior` — numerical coupled-policy posterior under λ-deformation |
 
 Round 3 closes the four originally-deferred §8 / §17 theorems via two
@@ -176,14 +176,14 @@ fractional values; `multi_k_sentinel_lambda` carries the actual coupling.
 | `multi_information_K4_sentinel` | `simulate_multi_k.py` (K=4 sentinel) | Multi-information `I(q_λ)` at the configured K=4 sentinel λ |
 | `multi_information_K5_sentinel` | `simulate_multi_k.py` (K=5 sentinel) | Multi-information `I(q_λ)` at the configured K=5 sentinel λ |
 | `long_horizon_steady_state_kl` | `simulate_long_horizon.py` | Backward-compatible headline for the strict max tail-window KL, computed as $D_{\mathrm{KL}}(q_t^k\|\bar q^k_{\mathrm{tail}})$ over the trailing window |
-| `long_horizon_adjacent_kl_max` | `simulate_long_horizon.py` | Separately reported adjacent-step KL $D_{\mathrm{KL}}(q_t^k\|q_{t-1}^k)$, not used as the habit criterion |
-| `long_horizon_habit_accumulation` | `simulate_long_horizon.py` | Confirms habit accumulation criterion satisfied |
+| `long_horizon_adjacent_kl_max` | `simulate_long_horizon.py` | Separately reported adjacent-step KL $D_{\mathrm{KL}}(q_t^k\|q_{t-1}^k)$, reported separately from the tail dispersion threshold |
+| `long_horizon_habit_accumulation` | `simulate_long_horizon.py` | Binary indicator that the maximum tail KL is within tolerance |
 | `revertibility_max_kl_residual` | `simulate_revertibility.py` | Max residual of `D_KL(q ‖ m-proj(q)) − I(q)` across the configured sweep — round-trip identity |
 | `revertibility_max_marginal_diff` | `simulate_revertibility.py` | Max L∞ deviation of `m-proj(q)`'s marginals from `q`'s marginals — confirms m-projection preserves marginals |
 | `revertibility_all_revertible` | `simulate_revertibility.py` | Every configured λ probe round-trips through m-projection cleanly |
 | `robustness_decomposition_residual_max` | `simulate_robustness.py` | Max decomposition residual across one-axis robustness scenarios |
 | `coupling_ablation_null_tc_max` | `simulate_robustness.py` | Null-coupling flatline sentinel for the ablation suite |
-| `long_horizon_replicate_habit_pass_rate` | `simulate_robustness.py` | Fraction of configured long-horizon replicate seeds satisfying the habit criterion |
+| `long_horizon_replicate_habit_pass_rate` | `simulate_robustness.py` | Fraction of configured long-horizon replicate seeds satisfying the tail KL criterion |
 
 Numerical witnesses for the round-3 graduations live in
 [`tests/test_multi_k_experiments.py`](../../tests/test_multi_k_experiments.py),

@@ -46,7 +46,8 @@ from .coupling import (
     entangled_log_weight_affine_in_lambda,
     entangled_posterior,
 )
-from .free_energy import kl_divergence, total_correlation, total_correlation_via_kl
+from .decomposition import coupling_pays_for_itself
+from .free_energy import kl_divergence, total_correlation_via_kl
 from .joint_dist import is_mean_field, m_projection, mean_field_to_joint
 
 ArrayF = NDArray[np.float64]
@@ -133,26 +134,16 @@ def coupling_pays_off(
     lam: float,
     atol: float = 1e-12,
 ) -> bool:
-    """Numerical version of the coupling-pays-for-itself verdict.
+    """Test for increased dependence relative to the uncoupled posterior.
 
-    Computes the lambda-entangled posterior and the lambda=0
-    (mean-field) posterior, and returns ``True`` iff the entangled
-    posterior has **strictly higher total correlation** than the
-    lambda=0 baseline (i.e. coupling strictly increases the agentic
-    gain ``I(q_lambda)``).  This is the operational total-correlation
-    verdict, matching ``decomposition.coupling_pays_for_itself`` and
-    the Lean ``couplingVerdict`` semantics (``tax < gain`` with
-    ``gain = I(q_lambda)``); it is **not** a free-energy comparison.
-    The free-energy "coupling pays for itself" motivation (Sec. 2J)
-    reduces to this total-correlation test through the decomposition
-    theorem's accounting of the ``I(q_lambda)`` gain term.
+    A positive result measures a change in total correlation. Free-energy
+    changes also depend on the costs, priors, and marginal contributions.
     """
     if lam <= 0.0:
         return False
     q_entangled = entangled_posterior(mf_prior, per_stream_G, coupling_j, coupling_kc, gamma, lam)
     q_mf = entangled_posterior(mf_prior, per_stream_G, coupling_j, coupling_kc, gamma, 0.0)
-    # The verdict is purely about the total-correlation gain at this lam:
-    return bool(total_correlation(q_entangled) > total_correlation(q_mf) + atol)
+    return coupling_pays_for_itself(q_entangled, q_mf, atol)
 
 
 def coupling_log_weight_affine_check(

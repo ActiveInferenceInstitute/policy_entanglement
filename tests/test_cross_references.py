@@ -53,23 +53,28 @@ EQUATION_REFERENCES = _entries_with("equation")
 LEAN_REFERENCES = _entries_with("lean_declaration")
 MATHLIB_REFERENCES = _entries_with("mathlib_proof")
 
+# Both rollouts hold λ fixed. Neither tests the λ → ∞ concentration theorem.
+FIXED_COUPLING_ROLLOUTS = {
+    "simulation.rollout.simulate_coupled_rollout",
+    "simulation.long_horizon.long_horizon_rollout",
+}
 EXPECTED_NO_THEOREM = {
+    *FIXED_COUPLING_ROLLOUTS,
     "simulation.btai_baseline.run_btai_scenario",
     "simulation.adversarial.measure_drift",
 }
 EXPECTED_NO_EQUATION = {
-    "simulation.rollout.simulate_coupled_rollout",
-    "simulation.long_horizon.long_horizon_rollout",
+    *FIXED_COUPLING_ROLLOUTS,
     "simulation.multi_k_experiments.run_multi_k_sweep",
     "simulation.btai_baseline.run_btai_scenario",
 }
 EXPECTED_NO_LEAN = {
+    *FIXED_COUPLING_ROLLOUTS,
     "simulation.btai_baseline.run_btai_scenario",
     "simulation.adversarial.measure_drift",
 }
 EXPECTED_NO_MATHLIB = {
-    "simulation.rollout.simulate_coupled_rollout",
-    "simulation.long_horizon.long_horizon_rollout",
+    *FIXED_COUPLING_ROLLOUTS,
     "simulation.multi_k_experiments.run_multi_k_sweep",
     "simulation.btai_baseline.run_btai_scenario",
     "simulation.adversarial.measure_drift",
@@ -205,3 +210,16 @@ def test_no_duplicate_function_qualifiers() -> None:
     qualifiers = [entry.function for entry in CROSS_REFERENCES]
     duplicates = {q for q in qualifiers if qualifiers.count(q) > 1}
     assert not duplicates, f"duplicate cross-reference function names: {duplicates}"
+
+
+@pytest.mark.parametrize("function", sorted(FIXED_COUPLING_ROLLOUTS))
+def test_fixed_coupling_metadata_refers_only_to_the_empirical_protocol(function: str) -> None:
+    entry = cross_reference_for(function)
+    assert entry is not None
+    metadata = as_metadata_dict(entry)
+    assert entry.section in {"empirical", "pymdp_harness"}
+    assert set(metadata) == {
+        "project.cross_reference.function",
+        "project.cross_reference.section",
+        "project.cross_reference.description",
+    }

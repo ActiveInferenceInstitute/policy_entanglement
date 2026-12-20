@@ -60,7 +60,7 @@ SCRIPTS: list[tuple[str, str]] = [
     ("parameter_sweep.py", "fine-grained parameter sweep"),
     ("simulate_pymdp.py", "inferactively-pymdp POMDP simulation harness"),
     ("simulate_multi_k.py", "configured multi-K ensemble experiments"),
-    ("simulate_long_horizon.py", "configured long-horizon habit-accumulation rollout"),
+    ("simulate_long_horizon.py", "configured long-horizon seeded rollout with tail-window diagnostics"),
     ("simulate_revertibility.py", "m-projection back-to-mean-field witness"),
     ("simulate_robustness.py", "robustness, ablation, and replicate sidecars"),
     ("simulate_btai.py", "shipped BTAI head-to-head baseline worked run"),
@@ -414,6 +414,12 @@ def main(
             i += 1
             continue
 
+        # The readiness writer reads existing artifacts. A failed producer
+        # may have left an older artifact at exactly the expected path.
+        if script == "readiness_report.py" and failures:
+            print("--- skipping release readiness because an earlier stage failed", file=sys.stderr)
+            break
+
         # Detect a maximal contiguous run of *parallel-eligible* stages
         # starting at ``i``; if found and ``parallel`` is on, batch them.
         if parallel and stem in PARALLEL_STAGE_STEMS:
@@ -469,6 +475,8 @@ def main(
                 print(f"\n>>> wrote pre-regression {manifest_path.relative_to(project_root)}")
             except OSError as exc:
                 print(f"!!! could not write pre-regression MANIFEST.md: {exc}", file=sys.stderr)
+                failures.append("MANIFEST.md")
+                break
 
         stage_start = time.perf_counter()
         rc = _run_serial(script, scripts_dir=scripts_dir, project_root=project_root)
@@ -507,6 +515,8 @@ def main(
             )
         except OSError as exc:
             print(f"!!! could not write MANIFEST.md: {exc}", file=sys.stderr)
+            if "MANIFEST.md" not in failures:
+                failures.append("MANIFEST.md")
 
     if not failures and stage_summaries:
         readiness_ran = any(row.get("script") == "readiness_report.py" for row in stage_summaries)
@@ -533,7 +543,10 @@ def main(
             file=sys.stderr,
         )
         return 1
-    print(f"All scripts succeeded; outputs validated. Total: {total_wall:.1f}s")
+    if stage_summaries:
+        print(f"All {len(stage_summaries)} selected stages succeeded. Total: {total_wall:.1f}s")
+    else:
+        print("No stages selected. No outputs were validated.")
     return 0
 
 

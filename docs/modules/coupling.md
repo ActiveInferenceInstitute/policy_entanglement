@@ -111,6 +111,20 @@ nonnegative coupling strength.
 The [two-stream tests](../../tests/test_bernoulli_toy.py) check the
 rational cell masses and the two trends independently.
 
+## Support and limiting weights
+
+`entangled_posterior_limit` conditions the zero-coupling weights on the
+supported maximizers of the effective score. Equal computed scores retain
+their relative base weights. Near ties remain distinct. The computation
+starts with per-stream log masses because even a product too small for a
+floating-point probability can dominate the limiting law.
+
+`free_energy_slopes` in [decomposition.py](../../src/lean/decomposition.py)
+computes the initial slope and limiting slope used in the
+[finite-attainment criterion](../manuscript/2D_decomposition.md).
+Negative initial slope and positive limiting slope guarantee an interior
+global minimum. Without convexity these signs do not imply uniqueness.
+
 ## Where to look
 
 * Lean: [`Coupling.lean`](../../lean/ActinfPolicyEntanglement/Coupling.lean) (87 lines).

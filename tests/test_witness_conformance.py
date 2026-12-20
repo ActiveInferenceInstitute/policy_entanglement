@@ -47,6 +47,7 @@ from lean.decomposition import (  # noqa: E402
     coupling_pays_for_itself,
     entanglement_decomposition_rhs,
     free_energy_against_entangled_prior,
+    free_energy_slopes,
 )
 from lean.free_energy import (  # noqa: E402
     kl_divergence,
@@ -56,9 +57,8 @@ from lean.free_energy import (  # noqa: E402
 from lean.geometry import pythagorean_residual  # noqa: E402
 from lean.heterogeneous import (  # noqa: E402
     InferenceMode,
-    coupling_norm_sq,
     coupling_tax,
-    quadratic_bound_curvature,
+    coupling_tax_bound,
 )
 from lean.joint_dist import m_projection, mean_field_to_joint  # noqa: E402
 from lean.spectral import schmidt_rank, tensor_train_ranks  # noqa: E402
@@ -257,10 +257,26 @@ def test_thm_4_1_decomposition_numeric_corroborates_verified_r_proof() -> None:
     assert lhs == pytest.approx(rhs, abs=1e-9)
 
 
-# --- thm_4_2: coupling-pays, sign agreed by two independent TC routes -----
+# --- thm_4_2: independent finite-difference check of both limiting slopes ---
 
 
-def test_thm_4_2_coupling_pays_sign_agreed_by_two_tc_routes() -> None:
+def test_thm_4_2_slopes_match_log_partition_differences() -> None:
+    mf, G, J, Kc, gamma = _HET_MF, _HET_G, _HET_J, _HET_KC, 1.0
+    initial, tail = free_energy_slopes(mf, G, J, Kc, gamma)
+    log_prior = np.log(np.outer(*mf))
+    log_base = log_prior - gamma * np.add.outer(*G)
+
+    def value(lam: float) -> float:
+        log_ze = np.logaddexp.reduce((log_prior + lam * J).ravel())
+        log_z = np.logaddexp.reduce((log_base + lam * (J - gamma * Kc)).ravel())
+        return float(log_ze - log_z)
+
+    step = 1e-5
+    assert initial == pytest.approx((value(step) - value(-step)) / (2 * step), abs=1e-9)
+    assert tail == pytest.approx(value(1001.0) - value(1000.0), abs=1e-9)
+
+
+def test_dependence_increase_agreed_by_two_tc_routes() -> None:
     """`coupling_pays_for_itself` asserts TC(q_λ) > TC(q_0). We confirm
     the strict ordering independently via BOTH the entropy route AND the
     KL route. Non-vacuity: q_0 is mean-field (TC≈0) so the gap is real."""
@@ -277,20 +293,12 @@ def test_thm_4_2_coupling_pays_sign_agreed_by_two_tc_routes() -> None:
 
 
 def test_thm_8_1_coupling_tax_within_quadratic_bound_two_routes() -> None:
-    """LHS tax = `KL(q_full‖q_pinned)` from real posteriors
-    (heterogeneous.py:172). RHS bound = `safety·C·λ²·‖Kc‖²` from the
-    closed-form curvature estimate (heterogeneous.py:202). Independent
-    routes; assert the theorem inequality AND non-vacuity (tax>0, bound
-    finite, ratio O(1) — the bound is not vacuously huge)."""
-    lam, safety = 0.05, 2.0
+    """Compare the numerical KL with a bound computed solely from the score."""
+    lam = 0.05
     tax = coupling_tax(_HET_MF, _HET_G, _HET_J, _HET_KC, 1.0, lam, _HET_MODES)
-    C = quadratic_bound_curvature(_HET_MF, _HET_G, _HET_J, _HET_KC, 1.0, _HET_MODES, lam_probe=1e-2)
-    norm_sq = coupling_norm_sq(_HET_KC)
-    bound = safety * C * lam * lam * norm_sq
-    assert tax <= bound + 1e-12  # the theorem
-    assert tax > 1e-9  # non-vacuous: coupling genuinely present
-    assert np.isfinite(bound) and bound > 0.0
-    assert tax / bound <= safety  # bound is tight, not vacuously large
+    bound = coupling_tax_bound(_HET_MF, _HET_J, _HET_KC, 1.0, lam)
+    assert bound == pytest.approx((0.7 * lam) ** 2 / 8)
+    assert 0.9 * bound < tax <= bound
     # Discrimination (advisor-required): the bound must be tight enough
     # to REJECT a tax from the wrong regime. A tax computed at 10× the
     # operating λ must exceed the operating-point bound — proving the

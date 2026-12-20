@@ -36,10 +36,7 @@ from lean.coupling import (
     coupling_log_weight,
     entangled_posterior,
 )
-from lean.heterogeneous import (
-    InferenceMode,
-    coupling_tax,
-)
+from lean.heterogeneous import coupling_tax_example
 from lean.spectral import (
     entanglement_entropy,
     schmidt_decomposition,
@@ -185,38 +182,23 @@ def figure_free_energy_curve() -> Path:
 
 
 def figure_coupling_tax_quadratic() -> Path:
-    mf = [np.array([0.5, 0.5]), np.array([0.5, 0.5])]
-    # Manuscript symbols (G, J, Kc) — uppercase is intentional.
-    G = [np.array([0.0, 0.5]), np.array([0.0, 0.5])]  # noqa: N806
-    J = np.array([[0.5, -0.5], [-0.5, 0.5]])  # noqa: N806
-    Kc = np.array([[0.2, -0.1], [-0.1, 0.2]])  # noqa: N806
-    modes = [InferenceMode.VFE, InferenceMode.EFE]
     lams = H.COUPLING_TAX_LAMBDAS.values()
-    taxes = np.array([coupling_tax(mf, G, J, Kc, gamma=1.0, lam=lam, modes=modes) for lam in lams])
+    taxes, bounds = np.array([coupling_tax_example(float(lam)) for lam in lams]).T
     fig, ax = plt.subplots(figsize=PUBLICATION_STYLE.single, constrained_layout=True)
-    ax.plot(lams, taxes, "o-", label="numerical tax", markersize=3)
-    # Estimate the O(λ²) curvature constant C at the canonical probe λ
-    # from hyperparameters — not at an arbitrary grid index.
+    ax.plot(lams, taxes, "o-", label="pinned product KL", markersize=3)
+    ax.plot(lams, bounds, "--", label=r"bound $\lambda^2 R^2/8$")
     probe = float(H.COUPLING_TAX_PROBE_LAMBDA)
-    tax_at_probe = coupling_tax(mf, G, J, Kc, gamma=1.0, lam=probe, modes=modes)
-    if tax_at_probe > 0.0 and probe > 0.0:
-        C = tax_at_probe / (probe**2)  # noqa: N806 — C = curvature constant (Thm 9.1).
-        ax.plot(lams, C * lams**2, "--", label=rf"$O(\lambda^2)$ envelope, $C \approx {C:.3g}$")
-    ax.set_ylabel(r"Coupling tax $\mathrm{KL}(q_{\mathrm{full}}\,\|\,q_{\mathrm{pinned}})$  [nats]")
-    ax.set_title(r"Heterogeneous K=2: $O(\lambda^2)$ coupling tax")
+    probe_tax, _ = coupling_tax_example(probe)
+    ax.set_ylabel("Divergence [nats]")
+    ax.set_title("Mixed-mode coupling tax and score-range bound")
     ax.legend(loc="upper left")
     apply_lambda_axis(ax)
     pin_theorem(ax, "Thm 9.1", loc="lower right")
-    add_stats_box(
-        ax,
-        {"grid": len(lams), "probe λ": probe, "max tax": float(taxes.max())},
-        loc="upper right",
-    )
     add_provenance_footer(
         fig,
         script=_PROVENANCE_SCRIPT,
         function="figure_coupling_tax_quadratic",
-        hyperparameters={"probe": probe},
+        hyperparameters={"probe": probe, "probe KL / λ²": f"{probe_tax / probe**2:.4f}"},
     )
     out = OUTPUT_DIR / "coupling_tax_quadratic.png"
     return _save(fig, out, metadata=_md("figure_coupling_tax_quadratic"))
@@ -261,8 +243,6 @@ def figure_optimal_lambda() -> Path:
     deltas = H.OPTIMAL_LAMBDA_DELTAS.values()
     lams = np.array([optimal_lambda(d) for d in deltas])
     fig, ax = plt.subplots(figsize=PUBLICATION_STYLE.single, constrained_layout=True)
-    # Keep the figure-level provenance footer below the horizontal axis label.
-    fig.set_layout_engine("constrained", rect=(0.0, 0.06, 1.0, 0.94))
     ax.plot(deltas, lams, linewidth=2, color=palette_color(0))
     ax.axhline(0.0, color="gray", linestyle=":", linewidth=0.7)
     ax.axvline(0.0, color="gray", linestyle=":", linewidth=0.7)

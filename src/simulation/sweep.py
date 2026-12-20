@@ -1,4 +1,4 @@
-"""λ-sweep utilities: aggregate the coupled posterior across a grid of"""
+"""Aggregate coupled posteriors across a λ grid or a rollout."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from numpy.typing import NDArray
 from lean.free_energy import total_correlation
 from lean.joint_dist import is_pmf, joint_marginal, joint_marginals
 
-from .inference import coupled_policy_posterior
+from .inference import coupled_policy_posterior, per_stream_policy_posterior
 from .rollout import Rollout
 from .specs import CoupledEnsembleSpec
 
@@ -46,9 +46,12 @@ def lambda_sweep(
     Determinism: the same `spec` and `observations` always produce the
     same trajectory because pymdp runs deterministic FPI by default.
     """
+    if len(lams) == 0:
+        return []
+    mf = per_stream_policy_posterior(spec, observations)
     out: list[LambdaSweepResult] = []
     for lam in lams:
-        q = coupled_policy_posterior(spec, observations, float(lam))
+        q = coupled_policy_posterior(spec, observations, float(lam), precomputed_mf=mf)
         margs = tuple(joint_marginal(q, k) for k in range(q.ndim))
         out.append(
             LambdaSweepResult(

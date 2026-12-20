@@ -30,25 +30,15 @@ from collections.abc import Sequence
 import numpy as np
 from numpy.typing import NDArray
 
-from .joint_dist import joint_marginal, joint_marginals, m_projection
+from .joint_dist import _log_product, _nonnegative_mass, joint_marginal, joint_marginals
 
 ArrayF = NDArray[np.float64]
-
-_LOG_FLOOR = 1e-300  # avoid log(0); finite-mass entries dominate.
-
-
-def _safe_log(p: ArrayF) -> ArrayF:
-    """Elementwise ``log(p)`` with a numerical floor; zero entries map to
-    ``log(_LOG_FLOOR)``.  Used inside ``∑ p · log(...)`` where the
-    sentinel is multiplied by zero anyway."""
-    pa = np.asarray(p, dtype=np.float64)
-    return np.log(np.where(pa > 0.0, pa, _LOG_FLOOR))
 
 
 def shannon_entropy(p: ArrayF) -> float:
     """`H(p) = −∑ p · log p` (natural log).  Boundary: nonneg; equal to 0
     iff `p` is a delta."""
-    pa = np.asarray(p, dtype=np.float64)
+    pa = _nonnegative_mass(p, "p")
     mask = pa > 0.0
     return float(-(pa[mask] * np.log(pa[mask])).sum())
 
@@ -59,14 +49,10 @@ def kl_divergence(q: ArrayF, p: ArrayF) -> float:
     Returns ``+inf`` if `p` has zero mass on a point where `q` does not
     (absolute-continuity violation).
     """
-    qa = np.asarray(q, dtype=np.float64).ravel()
-    pa = np.asarray(p, dtype=np.float64).ravel()
+    qa = _nonnegative_mass(q, "q")
+    pa = _nonnegative_mass(p, "p")
     if qa.shape != pa.shape:
-        q_shape = getattr(q, "shape", qa.shape)
-        p_shape = getattr(p, "shape", pa.shape)
-        raise ValueError(f"kl_divergence shape mismatch: q={q_shape}, p={p_shape}")
-    if np.any(pa < 0.0):
-        raise ValueError("kl_divergence: `p` (reference) must be non-negative")
+        raise ValueError(f"kl_divergence shape mismatch: q={qa.shape}, p={pa.shape}")
     mask_q = qa > 0.0
     # Absolute-continuity check: p=0 where q>0 → +inf.
     if np.any(pa[mask_q] <= 0.0):
@@ -129,22 +115,27 @@ def total_correlation_via_kl(q: ArrayF) -> float:
     Numerically equivalent to :func:`total_correlation` (Prop 7.3 in the
     manuscript) — exposed here so tests can verify the equivalence.
     """
-    return kl_divergence(q, m_projection(q))
+    qa = _nonnegative_mass(q, "q")
+    # A product of positive marginals can underflow even on the support of q.
+    log_product = _log_product(joint_marginals(qa))
+    support = qa > 0.0
+    return float(np.sum(qa[support] * (np.log(qa[support]) - log_product[support])))
 
 
 def free_energy(q: ArrayF, prior: ArrayF, G: ArrayF, gamma: float) -> float:
     """`F[q] = gamma · E_q[G] − E_q[log prior] − H(q)` (variational FE).
 
-    Mirrors ``ActinfPolicyEntanglement.freeEnergy``.
+    Evaluate as KL plus expected cost. Positive mass outside the prior
+    support incurs infinite cost. Entries with zero trial mass contribute zero.
     """
     qa = np.asarray(q, dtype=np.float64)
     pa = np.asarray(prior, dtype=np.float64)
     Ga = np.asarray(G, dtype=np.float64)
     if qa.shape != pa.shape or qa.shape != Ga.shape:
         raise ValueError("q, prior, G must share a common shape")
-    expG = float(np.sum(qa * Ga))
-    explogp = float(np.sum(qa * _safe_log(pa)))
-    return gamma * expG - explogp - shannon_entropy(qa)
+    if not np.isfinite(gamma) or not np.all(np.isfinite(Ga)):
+        raise ValueError("gamma and G must be finite")
+    return gamma * float(np.sum(qa * Ga)) + kl_divergence(qa, pa)
 
 
 def marginal_free_energy(
@@ -164,6 +155,4 @@ def marginal_free_energy(
     Gk = np.asarray(per_stream_G[k], dtype=np.float64)
     if qk.shape != Ek.shape or qk.shape != Gk.shape:
         raise ValueError(f"stream {k}: marginal shape {qk.shape}, prior {Ek.shape}, G {Gk.shape}")
-    expGk = float(np.sum(qk * Gk))
-    explogEk = float(np.sum(qk * _safe_log(Ek)))
-    return gamma * expGk - explogEk - shannon_entropy(qk)
+    return free_energy(qk, Ek, Gk, gamma)

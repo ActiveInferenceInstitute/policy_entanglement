@@ -14,7 +14,7 @@
    statements are non-vacuous.
 
    Numerical realizations live in
-   [`src/lean/decomposition.py`](../../src/lean/decomposition.py) and
+   [`src/lean/coupling.py`](../../src/lean/coupling.py) and
    [`src/simulation/inference.py`](../../src/simulation/inference.py). -/
 
 import ActinfPolicyEntanglement.Basic
@@ -26,15 +26,13 @@ namespace ActinfPolicyEntanglement
 
 /-! ## §17.1 Hierarchical AIF as the λ → ∞ limit (Theorem 17.1)
 
-In the λ → ∞ limit, the λ-entangled posterior concentrates on a
-hierarchical-AIF fixed point: for every tolerance ε > 0 there exists a
-threshold λ₀ such that every λ ≥ λ₀ leaves the family within KL ≤ ε of
-the hierarchical fixed point `q_infty`.  Boundary form: the caller
-supplies the family `qFamily : Float → JointDist K Pol`, the
-hierarchical fixed-point `q_infty`, the support, and the universally-
-quantified concentration inequality.  The MathlibProofs layer would
-discharge this from `Mathlib.MeasureTheory.Measure.Tight` (tightness of
-families of measures) plus the KL-projection argument. -/
+On finite support the limit conditions the base distribution on the
+maximizers of the effective score. KL from this limiting law to the
+finite-coupling law can vanish. In the opposite direction the exact
+divergence is infinite if any supported state is lost. The Float kl
+primitive uses a logarithm floor. This contract assumes its bound
+and leaves the real convergence proof and any identification with
+hierarchical dynamics to the caller. -/
 
 /-- **Boundary witness for Theorem 17.1**: a hierarchical-AIF
 concentration witness for the λ-entangled family.
@@ -46,7 +44,7 @@ concentration witness for the λ-entangled family.
 * `concentrate` — the universally-quantified concentration inequality
   in `(ε, λ₀)` form.
 
-Supplied by the analytic MathlibProofs layer. -/
+The analytic proof remains open in MathlibProofs. -/
 structure HierarchicalConcentrationWitness {K : Nat} {Pol : PolicyFactor K}
     (qFamily : Float → JointDist K Pol)
     (q_infty : JointDist K Pol)
@@ -57,7 +55,7 @@ structure HierarchicalConcentrationWitness {K : Nat} {Pol : PolicyFactor K}
   concentrate : ∀ (eps : Float), 0.0 < eps →
                   ∃ lam0 : Float, 0.0 < lam0 ∧
                     ∀ lam : Float, lam0 ≤ lam →
-                      kl (qFamily lam) q_infty support ≤ eps
+                      kl q_infty (qFamily lam) support ≤ eps
 
 /-- **Theorem 17.1 (boundary witness form)**: a
 `HierarchicalConcentrationWitness` *is* the existence of a λ → ∞
@@ -68,9 +66,7 @@ Lean, zero-`sorry`.
 hierarchical-AIF concentration limit; a typed-API contract.  The
 `concentrate` field — that for every ε > 0 a coupling threshold
 exists beyond which the entangled posterior is ε-close in KL to the
-limit `q_∞` — is supplied as a witness obligation.  MathlibProofs
-discharge from `Mathlib.MeasureTheory.Measure.Tight` (tightness of the
-λ-entangled posterior family in the λ → ∞ limit). -/
+limit `q_∞` — is supplied as a witness obligation. -/
 theorem hierarchicalAIF_lambda_limit_witness {K : Nat} {Pol : PolicyFactor K}
     (qFamily : Float → JointDist K Pol)
     (q_infty : JointDist K Pol)
@@ -79,12 +75,11 @@ theorem hierarchicalAIF_lambda_limit_witness {K : Nat} {Pol : PolicyFactor K}
     ∀ (eps : Float), 0.0 < eps →
       ∃ lam0 : Float, 0.0 < lam0 ∧
         ∀ lam : Float, lam0 ≤ lam →
-          kl (qFamily lam) q_infty support ≤ eps :=
+          kl q_infty (qFamily lam) support ≤ eps :=
   witness.concentrate
 
-/-- Trivial mean-field consequence: at `λ = 0` the family is mean-field;
-the concentration claim says nothing at that point (it is a *limit*
-claim).  This corollary just unpacks the witness's tightness window. -/
+/-- Specialize the supplied concentration bound to one positive
+tolerance. The threshold gives no information at zero coupling. -/
 theorem hierarchicalAIF_threshold_exists {K : Nat} {Pol : PolicyFactor K}
     (qFamily : Float → JointDist K Pol)
     (q_infty : JointDist K Pol)
@@ -93,7 +88,7 @@ theorem hierarchicalAIF_threshold_exists {K : Nat} {Pol : PolicyFactor K}
     (eps : Float) (hEps : 0.0 < eps) :
     ∃ lam0 : Float, 0.0 < lam0 ∧
       ∀ lam : Float, lam0 ≤ lam →
-        kl (qFamily lam) q_infty support ≤ eps :=
+        kl q_infty (qFamily lam) support ≤ eps :=
   witness.concentrate eps hEps
 
 /-! ## §17.2 Sophisticated-inference embedding (Proposition 17.2)

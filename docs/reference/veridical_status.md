@@ -29,7 +29,7 @@ Live count from `lake build` + `scripts/build_lean.py`:
 | Boundary submodules | **17** (`Basic`, `Scalar`, `JointDist`, `Coupling`, `FreeEnergy`, `Geometry`, `Spectral`, `SpectralWitnesses`, `Heterogeneous`, `BernoulliToy`, `Decomposition`, `Constructive`, `Monotonicity`, `Convexity`, `MarkovBlanket`, `ConnectionsWitnesses`, `FloatRealResidualWitness`) | `lean/ActinfPolicyEntanglement/*.lean` |
 | `def`s | 39 | comment-stripped declaration scan in `scripts/manuscript_variables.py` |
 | `theorem` / `lemma`s | 76 | comment-stripped declaration scan in `scripts/manuscript_variables.py` |
-| `structure`s (witness types) | 11 | `BoundedQuadraticTax`, `SmallLambdaTolerance`, `FreeEnergyConvexityWitness`, `LocalConcavityAtZero`, `MarkovBlanketSeparationWitness`, `UpperSemicontinuousRankWitness`, `SparsityRankEnvelope`, `HierarchicalConcentrationWitness`, `SophisticatedInferenceEmbedding`, `PythagoreanWitness`, `FloatRealResidualWitness` |
+| `structure`s (witness types) | 11 | `BoundedQuadraticTax`, `SmallLambdaTolerance`, `FreeEnergyConvexityWitness`, `LocalConcavityAtZero`, `MarkovBlanketSeparationWitness`, `LowerSemicontinuousRankWitness`, `SparsityRankEnvelope`, `HierarchicalConcentrationWitness`, `SophisticatedInferenceEmbedding`, `PythagoreanWitness`, `FloatRealResidualWitness` |
 | Total declarations | 126 (39 + 76 + 11) | derived live by `scripts/manuscript_variables.py` |
 | Strict `sorry` | **0** | `scripts/build_lean.py` hygiene gate |
 | Axioms beyond stock Lean | **0** | hygiene gate |
@@ -427,7 +427,7 @@ or this table.
 | `thm_6_4` | Theorem 7.4 | `Geometry.entangledFamily_eGeodesic` | forwarder |
 | `prop_6_5` | Proposition 7.5 | `Geometry.dualFlat_pythagorean_witness` | witness |
 | `prop_7_1` | Proposition 8.1 | `Spectral.Bipartite.isBipartiteMeanField_factors` | proved |
-| `prop_7_2` | Proposition 8.2 | `SpectralWitnesses.schmidtRank_upperSemicontinuous_witness` | witness |
+| `prop_7_2` | Proposition 8.2 | `SpectralWitnesses.schmidtRank_lowerSemicontinuous_witness` | witness |
 | `thm_7_3` | Theorem 8.3 | `SpectralWitnesses.sparsityRank_tradeoff_witness` | witness |
 | `thm_8_1` | Theorem 9.1 | `Heterogeneous.couplingTax_quadratic_bound` | witness |
 | `cor_8_2` | Corollary 9.2 | `Heterogeneous.couplingTax_small_lambda_tolerance` | witness |
@@ -447,7 +447,7 @@ the actual source line-by-line at render time. **Zero theorems remain
 
 | Registry | Manuscript | Boundary witness (NEW round 3) |
 |---|---|---|
-| `prop_7_2` | Proposition 8.2 — Schmidt rank upper-semicontinuous in λ | `SpectralWitnesses.schmidtRank_upperSemicontinuous_witness` (+ `UpperSemicontinuousRankWitness` structure) |
+| `prop_7_2` | Proposition 8.2 — Schmidt rank lower-semicontinuous in λ | `SpectralWitnesses.schmidtRank_lowerSemicontinuous_witness` (+ `LowerSemicontinuousRankWitness` structure) |
 | `thm_7_3` | Theorem 8.3 — Sparsity-rank tradeoff | `SpectralWitnesses.sparsityRank_tradeoff_witness` (+ `SparsityRankEnvelope` structure) |
 | `thm_11_1` | Theorem 17.1 — Hierarchical AIF as λ → ∞ limit | `ConnectionsWitnesses.hierarchicalAIF_lambda_limit_witness` (+ `HierarchicalConcentrationWitness` structure) |
 | `prop_11_2` | Proposition 17.2 — Sophisticated inference embedding | `ConnectionsWitnesses.sophisticatedInference_embedding_witness` (+ `SophisticatedInferenceEmbedding` structure) |

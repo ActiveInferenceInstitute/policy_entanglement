@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+import cProfile
+from dataclasses import replace
+
 import numpy as np
 import pytest
 
 from simulation import hyperparameters as H
-from simulation.agents import pymdp_available
+from simulation.agents import Agent, pymdp_available
+from simulation.inference import per_stream_policy_posterior
 from simulation.long_horizon import LongHorizonResult
 from simulation.metrics import half_saturation_lambda as _half_saturation
 from simulation.robustness import (
@@ -32,6 +36,7 @@ from simulation.robustness import (
     summarize_robustness_rows,
     wilson_score_interval,
 )
+from simulation.robustness_core import _ScenarioPosteriors
 
 
 def test_robustness_scenarios_are_one_axis_at_a_time() -> None:
@@ -334,3 +339,24 @@ def test_facade_all_names_resolve() -> None:
 
     for name in facade.__all__:
         assert hasattr(facade, name), name
+
+
+@pytest.mark.requires_pymdp
+@pytest.mark.skipif(not pymdp_available(), reason="pymdp/JAX runtime unavailable (uv sync --group sim)")
+def test_scenario_reuse_tracks_static_inputs_and_survives_in_place_changes() -> None:
+    ensemble = coupling_ablation_spec("aligned")
+    posteriors = _ScenarioPosteriors()
+    with cProfile.Profile() as profile:
+        first = posteriors.marginals(ensemble, [0, 0])
+        first[0][:] = 0
+        same = posteriors.marginals(coupling_ablation_spec("heterogeneous_kc"), [0, 0])
+        other_obs = posteriors.marginals(ensemble, [0, 1])
+        other_gamma = posteriors.marginals(replace(ensemble, gamma=0.5), [0, 0])
+        ensemble.streams[0].C[1] = 2.0
+        changed = posteriors.marginals(ensemble, [0, 0])
+    calls = sum(entry.callcount for entry in profile.getstats() if entry.code is Agent.infer_policies.__code__)
+    assert calls == 4
+    np.testing.assert_array_equal(same[0], first[1])
+    assert not np.allclose(other_obs[1], same[1])
+    assert not np.allclose(other_gamma[1], same[1])
+    np.testing.assert_array_equal(changed, per_stream_policy_posterior(ensemble, [0, 0]))

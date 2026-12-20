@@ -275,8 +275,8 @@ $F = \log Z_E - \log Z$ ([[EQREF:closed_form_F]]).
 | Symbol | Meaning | LaTeX | Python | Lean |
 |---|---|---|---|---|
 | $\mathrm{tax}(\lambda)$ | Coupling tax (KL between fully-adaptive and pinned posteriors) | `\mathrm{tax}(\lambda)` | `coupling_tax(mf, G, J, K_c, gamma, lam, modes)` | `couplingTax` (witness form) |
-| $\|\Phi\|_\infty$ | Coupling magnitude (sup-norm) | `norm_inf(Phi)` | (sup over coupling-log-weight) | `couplingNormSq` |
-| $C \geq 0$ | Structural curvature constant in [[THMREF:thm_8_1]]. Live rendered value: `manuscript_variables.json[coupling_tax_curvature_C]`. | `C` | `quadratic_bound_curvature(...)` | (boundary witness) |
+| $R$ | Range of $J-\gamma K_c$ on the prior support | `R` | `coupling_tax_bound(...)` uses $R^2/8$ | `BoundedQuadraticTax.C` is supplied by the caller |
+| $\mathrm{tax}(p)/p^2$ | Observed ratio at the figure probe | `coupling_tax_curvature_C` | `coupling_tax_example(p)` supplies the numerator | (no Lean) |
 
 ## KL-control, copula, and product-of-experts symbols
 

@@ -12,7 +12,7 @@ from lean.joint_dist import joint_marginals
 
 from . import hyperparameters as H  # noqa: N812
 from .metrics import aligned_hypercube_mass as _aligned_mass
-from .robustness_core import rows_for_spec
+from .robustness_core import _ScenarioPosteriors, rows_for_spec
 from .robustness_scenarios import (
     CouplingAblationRow,
     MarginalNullControlRow,
@@ -29,12 +29,14 @@ def run_coupling_ablation(lams: FloatGrid | None = None) -> list[CouplingAblatio
     grid = [float(x) for x in (H.ROBUSTNESS_SWEEP_LAMBDAS.values() if lams is None else lams)]
     rows: list[CouplingAblationRow] = []
     observations = tuple(int(x) for x in H.PYMDP_SWEEP_OBSERVATIONS)
+    posteriors = _ScenarioPosteriors()
     for variant in H.COUPLING_ABLATION_VARIANTS:
         spec = coupling_ablation_spec(variant)
         for lam, q, tc, joint_h, marg_h, coupling_term, lhs, rhs, residual in rows_for_spec(
             spec,
             observations,
             grid,
+            _posteriors=posteriors,
         ):
             rows.append(
                 CouplingAblationRow(

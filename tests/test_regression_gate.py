@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import json
 import subprocess
@@ -34,6 +35,11 @@ def test_parse_pytest_counts_handles_all_summary_kinds() -> None:
     assert counts["skipped"] == 2
     assert counts["xfailed"] == 1
     assert counts["xpassed"] == 1
+
+
+def test_missing_pytest_summary_cannot_report_passing_tests() -> None:
+    counts = rg._parse_pytest_counts("1 passed the filter\ncollection interrupted in 1s\n")
+    assert not any(counts.values())
 
 
 def test_critical_module_coverage_issues_detect_missing_and_low_modules(tmp_path: Path) -> None:
@@ -104,104 +110,171 @@ def test_regression_gate_library_helpers(tmp_path: Path) -> None:
     cov.write_text(json.dumps({"totals": {"percent_covered": 91.5}}), encoding="utf-8")
     assert rg._coverage_percent_from_json(cov) == pytest.approx(91.5)
 
-    cache = tmp_path / "pkg"
-    cache.mkdir()
-    pycache = cache / "__pycache__"
-    pycache.mkdir()
-    (pycache / "mod.pyc").write_bytes(b"x")
-    assert rg._clear_bytecode_cache(tmp_path) >= 1
+
+def test_cache_purge_preserves_dependency_bytecode(tmp_path: Path) -> None:
+    dependency = tmp_path / ".venv/pkg/__pycache__/mod.pyc"
+    dependency.parent.mkdir(parents=True)
+    dependency.write_bytes(b"retained")
+    local = tmp_path / "src/__pycache__/mod.pyc"
+    local.parent.mkdir(parents=True)
+    local.touch()
+    loose = tmp_path / "src/legacy.pyc"
+    loose.touch()
+    assert rg._clear_bytecode_cache(tmp_path) == 2
+    assert not local.exists() and not loose.exists()
+    assert dependency.read_bytes() == b"retained"
 
 
-def test_regression_gate_uses_existing_report_when_env_set(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.fixture
+def gate_root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Coherent on-disk inputs for a small project with two dashboard checks."""
     reports = tmp_path / "output" / "reports"
     reports.mkdir(parents=True)
-    baseline = tmp_path / "baseline.json"
-    baseline.write_text(
-        json.dumps(
-            {
-                "test_count_min": 1,
-                "test_failed_max": 0,
-                "coverage_percent_min": 80.0,
-                "invariant_count_min": 1,
-                "lean_lake_jobs_min": 0,
-                "lean_sorry_max": 0,
-                "lean_axiom_max": 0,
-                "lean_unsafe_max": 0,
-                "tolerance": {"test_count_drop_max": 0, "coverage_drop_pct_max": 1.0},
-            }
-        ),
-        encoding="utf-8",
-    )
-    (reports / "test_results.json").write_text(
-        json.dumps(
-            {
-                "pytest_returncode": 0,
-                "summary": {"total_tests": 10, "total_failed": 0, "project_coverage": 90.0},
-                "project": {"total": 10, "failed": 0, "coverage_percent": 90.0},
-            }
-        ),
-        encoding="utf-8",
-    )
-    (reports / "dashboard_invariants.txt").write_text("summary:      2/2 passed, 0 failed\n", encoding="utf-8")
-    (reports / "coverage.json").write_text(
-        json.dumps(
-            {
-                "totals": {"percent_covered": 90.0},
-                "files": {
-                    "src/manuscript/status.py": {"summary": {"percent_covered": 96.0}},
-                    "src/manuscript/pdf_validation.py": {"summary": {"percent_covered": 96.0}},
-                    "src/visualizations/metadata.py": {"summary": {"percent_covered": 96.0}},
-                    "src/simulation/parameter_sweep.py": {"summary": {"percent_covered": 96.0}},
-                    "src/visualizations/btai_plots.py": {"summary": {"percent_covered": 96.0}},
-                },
-            }
-        ),
-        encoding="utf-8",
+    baseline = {
+        "test_count_min": 10,
+        "test_failed_max": 0,
+        "coverage_percent_min": 95.0,
+        "invariant_count_min": 2,
+        "lean_lake_jobs_min": 5,
+        "tolerance": {"test_count_drop_max": 0, "coverage_drop_pct_max": 1.0},
+    }
+    (tmp_path / "regression_baseline.json").write_text(json.dumps(baseline))
+    report = {
+        "pytest_returncode": 0,
+        "summary": {"total_tests": 10, "total_failed": 0, "project_coverage": 96.0},
+        "project": {"total": 10, "failed": 0, "coverage_percent": 96.0},
+    }
+    coverage = {
+        "totals": {"percent_covered": 96.0},
+        "files": {name: {"summary": {"percent_covered": 96.0}} for name in rg.CRITICAL_COVERAGE_MODULES},
+    }
+    (reports / "coverage.json").write_text(json.dumps(coverage))
+    report["coverage_sha256"] = hashlib.sha256((reports / "coverage.json").read_bytes()).hexdigest()
+    report["python_inputs_sha256"] = rg._source_digest(tmp_path)
+    (reports / "test_results.json").write_text(json.dumps(report))
+    (reports / "dashboard_invariants.txt").write_text("summary:      2/2 passed, 0 failed\n")
+    (tmp_path / "build_lean.py").write_text(
+        "print('OK  lake build succeeded · 5 lake jobs · 0 sorries · 0 axioms · 0 unsafe')\n"
     )
     monkeypatch.setenv("REGRESSION_GATE_USE_EXISTING_TEST_REPORT", "1")
-    monkeypatch.setattr(rg, "_lean_budget_snapshot", lambda **_: None)
-    code = rg.gate(project_root=tmp_path, scripts_dir=tmp_path, baseline_path=baseline)
-    assert code == 0
+    return tmp_path
 
 
-def test_regression_gate_fails_on_test_regression(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    reports = tmp_path / "output" / "reports"
-    reports.mkdir(parents=True)
-    baseline = tmp_path / "baseline.json"
-    baseline.write_text(
-        json.dumps(
-            {
-                "test_count_min": 100,
-                "test_failed_max": 0,
-                "coverage_percent_min": 95.0,
-                "invariant_count_min": 1,
-                "lean_lake_jobs_min": 0,
-                "lean_sorry_max": 0,
-                "lean_axiom_max": 0,
-                "lean_unsafe_max": 0,
-                "tolerance": {"test_count_drop_max": 0, "coverage_drop_pct_max": 0.5},
-            }
-        ),
-        encoding="utf-8",
-    )
-    (reports / "test_results.json").write_text(
-        json.dumps(
-            {
-                "pytest_returncode": 0,
-                "summary": {"total_tests": 50, "total_failed": 0, "project_coverage": 94.0},
-                "project": {"total": 50, "failed": 0, "coverage_percent": 94.0},
-            }
-        ),
-        encoding="utf-8",
-    )
-    (reports / "dashboard_invariants.txt").write_text("summary:      1/1 passed, 0 failed\n", encoding="utf-8")
-    (reports / "coverage.json").write_text(
-        json.dumps({"totals": {"percent_covered": 94.0}, "files": {}}),
-        encoding="utf-8",
-    )
-    monkeypatch.setenv("REGRESSION_GATE_USE_EXISTING_TEST_REPORT", "1")
-    monkeypatch.setattr(rg, "_lean_budget_snapshot", lambda **_: None)
-    assert rg.gate(project_root=tmp_path, scripts_dir=tmp_path, baseline_path=baseline) == 1
+def test_regression_gate_uses_existing_report_when_env_set(gate_root: Path) -> None:
+    assert rg.gate(project_root=gate_root, scripts_dir=gate_root) == 0
+
+
+@pytest.mark.parametrize(
+    ("section", "field", "value", "reason"),
+    [
+        ("summary", "total_tests", 9, "test count regressed"),
+        ("summary", "total_failed", 1, "test failures"),
+        ("summary", "total_failed", -1, "invalid or missing test counts"),
+        ("summary", "project_coverage", float("nan"), "invalid or missing test coverage"),
+        ("project", "total", 9, "disagrees with test summary"),
+        ("project", "failed", 1, "disagrees with test summary"),
+        ("project", "passed", 9, "outcomes disagree"),
+        ("project", "skipped", -1, "outcomes disagree"),
+        ("project", "xfailed", "10", "outcomes disagree"),
+        ("", "summary", [], "malformed test summary"),
+        ("", "pytest_returncode", None, "expected pytest_returncode 0"),
+        ("", "coverage_sha256", None, "did not produce fresh coverage"),
+        ("", "coverage_sha256", "0" * 64, "digest does not match"),
+    ],
+)
+def test_regression_gate_rejects_bad_report(
+    gate_root: Path, section: str, field: str, value: object, reason: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    report_path = gate_root / "output/reports/test_results.json"
+    report = json.loads(report_path.read_text())
+    if section == "summary":
+        # Exercise the metric itself without a contradictory second copy.
+        del report["project"]
+    target = report[section] if section else report
+    target[field] = value
+    report_path.write_text(json.dumps(report))
+    assert rg.gate(project_root=gate_root, scripts_dir=gate_root) == 1
+    assert reason in capsys.readouterr().err
+
+
+def test_reused_test_report_must_match_checkout_and_coverage(gate_root: Path) -> None:
+    reports = gate_root / "output/reports"
+    report = json.loads((reports / "test_results.json").read_text())
+    coverage = reports / "coverage.json"
+    report["coverage_sha256"] = hashlib.sha256(coverage.read_bytes()).hexdigest()
+    report["python_inputs_sha256"] = rg._source_digest(PROJECT)
+    report["git_rev"] = rg._current_short_head(PROJECT)
+    assert rg._test_metrics(report, project_root=PROJECT, coverage_path=coverage) == (10, 0, 96.0)
+    report["git_rev"] = "other-revision"
+    with pytest.raises(ValueError, match="does not match HEAD"):
+        rg._test_metrics(report, project_root=PROJECT, coverage_path=coverage)
+
+
+@pytest.mark.parametrize(
+    ("percent", "reason"),
+    [(94.9, "coverage regressed"), (97.0, "total disagrees"), (float("inf"), "invalid total coverage")],
+)
+def test_reused_coverage_respects_project_floor_and_reported_total(
+    gate_root: Path, percent: float, reason: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    coverage = gate_root / "output/reports/coverage.json"
+    payload = json.loads(coverage.read_text())
+    payload["totals"]["percent_covered"] = percent
+    coverage.write_text(json.dumps(payload))
+    path = gate_root / "output/reports/test_results.json"
+    report = json.loads(path.read_text())
+    report["coverage_sha256"] = hashlib.sha256(coverage.read_bytes()).hexdigest()
+    if percent < 95:
+        report["summary"]["project_coverage"] = report["project"]["coverage_percent"] = percent
+    path.write_text(json.dumps(report))
+    assert rg.gate(project_root=gate_root, scripts_dir=gate_root) == 1
+    assert reason in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("percent", [float("nan"), -1, 101, None, "100", True])
+def test_bad_critical_module_coverage_is_an_issue(tmp_path: Path, percent: object) -> None:
+    coverage = tmp_path / "coverage.json"
+    coverage.write_text(json.dumps({"files": {"a.py": {"summary": {"percent_covered": percent}}}}))
+    assert rg._critical_module_coverage_issues(coverage, {"a.py": 95.0}) == ["a.py: invalid coverage percentage"]
+
+
+@pytest.mark.parametrize("filename", ["test_results.json", "coverage.json", "dashboard_invariants.txt"])
+def test_missing_evidence_prevents_baseline_update(gate_root: Path, filename: str) -> None:
+    (gate_root / "output/reports" / filename).unlink()
+    baseline = gate_root / "regression_baseline.json"
+    original = baseline.read_bytes()
+    assert rg.gate(project_root=gate_root, scripts_dir=gate_root, update_baseline=True) == 1
+    assert baseline.read_bytes() == original
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "summary: 2/3 passed, 1 failed",
+        "summary: 2/2 passed, 1 failed",
+        "summary: 2/2 passed, 0 failed\nsummary: 2/2 passed, 0 failed",
+        "summary: 2/2 passed, 0 failed\n [PASS] first\n [FAIL] second",
+        "summary: 2/2 passed, 0 failed\n [PASS] first",
+        "summary: 1/1 passed, 0 failed",
+    ],
+)
+def test_regression_gate_requires_all_dashboard_checks_to_pass(gate_root: Path, text: str) -> None:
+    (gate_root / "output/reports/dashboard_invariants.txt").write_text(text)
+    assert rg.gate(project_root=gate_root, scripts_dir=gate_root) == 1
+
+
+@pytest.mark.parametrize(
+    "script",
+    [
+        "raise SystemExit(1)",
+        "print('unrecognized budget format')",
+        "print('4 lake jobs · 0 sorries · 0 axioms · 0 unsafe')",
+        "print('5 lake jobs · 1 sorry · 0 axioms · 0 unsafe')",
+    ],
+)
+def test_regression_gate_requires_a_successful_lean_snapshot(gate_root: Path, script: str) -> None:
+    (gate_root / "build_lean.py").write_text(script)
+    assert rg.gate(project_root=gate_root, scripts_dir=gate_root) == 1
 
 
 def test_count_invariants_returns_none_for_missing_file(tmp_path: Path) -> None:
@@ -358,152 +431,99 @@ def test_invariants_stale_rev_guards_against_stale_report(tmp_path: Path) -> Non
     assert rg._invariants_stale_rev(inv, PROJECT) is None
 
 
-def test_regression_gate_fails_on_stale_invariant_report(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The gate must fail-closed when the invariants report carries a stale git
-    rev (a stored PASSING can no longer certify a changed tree)."""
-    reports = tmp_path / "output" / "reports"
-    reports.mkdir(parents=True)
-    baseline = tmp_path / "baseline.json"
-    baseline.write_text(
-        json.dumps(
-            {
-                "test_count_min": 1,
-                "test_failed_max": 0,
-                "coverage_percent_min": 80.0,
-                "invariant_count_min": 1,
-                "lean_lake_jobs_min": 0,
-                "lean_sorry_max": 0,
-                "lean_axiom_max": 0,
-                "lean_unsafe_max": 0,
-            }
-        ),
-        encoding="utf-8",
-    )
-    (reports / "dashboard_invariants.txt").write_text(
-        "git rev:      deadbeef\nsummary:      5/5 passed, 0 failed\n",
-        encoding="utf-8",
-    )
-    # The stale-rev check shells to `git`; pin HEAD so the embedded `deadbeef`
-    # is seen as stale and the rest of the gate is deterministic.  The helper
-    # lives in gates.regression_pytest, so patch it there (the `rg.` re-export
-    # alone does not affect the helper-internal call).
-    monkeypatch.setattr(rg, "_write_fresh_test_results", lambda **_: None)
-    monkeypatch.setattr(rg, "_lean_budget_snapshot", lambda **_: None)
-    import gates.regression_pytest as _rp
-
-    monkeypatch.setattr(_rp, "current_short_head", lambda _root: "currenthead")
-    rc = rg.gate(
-        project_root=tmp_path,
-        scripts_dir=PROJECT / "scripts",
-        baseline_path=baseline,
-    )
-    assert rc == 1
-
-
-def test_regression_gate_fails_closed_on_missing_invariant_report(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+def test_regression_gate_fails_on_stale_invariant_report(
+    gate_root: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    reports = tmp_path / "output" / "reports"
-    reports.mkdir(parents=True)
-    baseline = tmp_path / "baseline.json"
-    baseline.write_text(
-        json.dumps(
-            {
-                "test_count_min": 1,
-                "test_failed_max": 0,
-                "coverage_percent_min": 80.0,
-                "invariant_count_min": 1,
-                "lean_lake_jobs_min": 0,
-                "lean_sorry_max": 0,
-                "lean_axiom_max": 0,
-                "lean_unsafe_max": 0,
-                "tolerance": {"test_count_drop_max": 0, "coverage_drop_pct_max": 1.0},
-            }
-        ),
-        encoding="utf-8",
+    git_dir = subprocess.check_output(["git", "rev-parse", "--absolute-git-dir"], cwd=PROJECT, text=True)
+    monkeypatch.setenv("GIT_DIR", git_dir.strip())
+    report = gate_root / "output/reports/test_results.json"
+    report.write_text(json.dumps({**json.loads(report.read_text()), "git_rev": rg._current_short_head(PROJECT)}))
+    (gate_root / "output/reports/dashboard_invariants.txt").write_text(
+        "git rev:      stale-revision\nsummary:      2/2 passed, 0 failed\n",
     )
-    (reports / "test_results.json").write_text(
-        json.dumps(
-            {
-                "pytest_returncode": 0,
-                "summary": {"total_tests": 10, "total_failed": 0, "project_coverage": 90.0},
-                "project": {"total": 10, "failed": 0, "coverage_percent": 90.0},
-            }
-        ),
-        encoding="utf-8",
-    )
-    (reports / "coverage.json").write_text(
-        json.dumps(
-            {
-                "totals": {"percent_covered": 90.0},
-                "files": {
-                    "src/manuscript/status.py": {"summary": {"percent_covered": 96.0}},
-                    "src/manuscript/pdf_validation.py": {"summary": {"percent_covered": 96.0}},
-                    "src/visualizations/metadata.py": {"summary": {"percent_covered": 96.0}},
-                    "src/simulation/parameter_sweep.py": {"summary": {"percent_covered": 96.0}},
-                    "src/visualizations/btai_plots.py": {"summary": {"percent_covered": 96.0}},
-                },
-            }
-        ),
-        encoding="utf-8",
-    )
-    monkeypatch.setenv("REGRESSION_GATE_USE_EXISTING_TEST_REPORT", "1")
-    monkeypatch.setattr(
-        rg, "_lean_budget_snapshot", lambda **_: {"lake_jobs": 5, "sorries": 0, "axioms": 0, "unsafe": 0}
-    )
-    assert rg.gate(project_root=tmp_path, scripts_dir=tmp_path, baseline_path=baseline) == 1
+    assert rg.gate(project_root=gate_root, scripts_dir=gate_root) == 1
+    assert "invariants file is stale" in capsys.readouterr().err
 
 
 def test_load_baseline_and_test_results(tmp_path: Path) -> None:
     baseline = tmp_path / "baseline.json"
     baseline.write_text('{"test_count_min": 1}\n', encoding="utf-8")
+    with pytest.raises(SystemExit, match="baseline missing"):
+        rg._load_baseline(tmp_path / "absent.json")
     loaded = rg._load_baseline(baseline)
     assert loaded["test_count_min"] == 1
     missing = rg._load_test_results(tmp_path / "nope.json")
     assert missing is None
 
 
-def test_regression_gate_fails_on_lean_sorry_regression(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    reports = tmp_path / "output" / "reports"
-    scripts = tmp_path / "scripts"
+@pytest.mark.parametrize(("expected", "addopts", "rc"), [(4, "", 0), (5, "", 1), (4, "--no-cov", 0)])
+def test_fresh_snapshot_cannot_reuse_old_coverage(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, expected: int, addopts: str, rc: int
+) -> None:
+    """Exercise a real pytest-cov subprocess on an independent miniature project."""
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src/__init__.py").touch()
+    (tmp_path / "src/example.py").write_text("def square(x):\n    return x * x\n")
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests/test_example.py").write_text(
+        f"from src.example import square\ndef test_square():\n    assert square(2) == {expected}\n"
+    )
+    monkeypatch.setenv("PYTEST_ADDOPTS", addopts)
+    monkeypatch.setenv("COVERAGE_FILE", str(tmp_path / ".coverage"))
+    reports = tmp_path / "output/reports"
     reports.mkdir(parents=True)
-    scripts.mkdir()
-    baseline = scripts / "regression_baseline.json"
-    baseline.write_text(
-        json.dumps(
-            {
-                "test_count_min": 1,
-                "test_failed_max": 0,
-                "coverage_percent_min": 80.0,
-                "invariant_count_min": 0,
-                "lean_lake_jobs_min": 0,
-                "lean_sorry_max": 0,
-                "lean_axiom_max": 0,
-                "lean_unsafe_max": 0,
-                "tolerance": {"test_count_drop_max": 0, "coverage_drop_pct_max": 1.0},
-            }
-        ),
-        encoding="utf-8",
+    coverage = reports / "coverage.json"
+    previous = b'{"totals": {"percent_covered": 96.0}}'
+    coverage.write_bytes(previous)
+    report = rg._write_fresh_test_results(
+        project_root=tmp_path,
+        test_results_path=reports / "test_results.json",
+        pytest_log_path=reports / "pytest.log",
+        coverage_json_path=coverage,
     )
-    (reports / "test_results.json").write_text(
-        json.dumps(
-            {
-                "pytest_returncode": 0,
-                "summary": {"total_tests": 10, "total_failed": 0, "project_coverage": 95.0},
-                "project": {"total": 10, "failed": 0, "coverage_percent": 95.0},
-            }
-        ),
-        encoding="utf-8",
-    )
-    (reports / "coverage.json").write_text(
-        json.dumps({"totals": {"percent_covered": 95.0}, "files": {}}),
-        encoding="utf-8",
-    )
-    (reports / "dashboard_invariants.txt").write_text("summary:      1/1 passed, 0 failed\n", encoding="utf-8")
+    assert report == json.loads((reports / "test_results.json").read_text())
+    assert report["pytest_returncode"] == rc, (reports / "pytest.log").read_text()
+    assert report["project"]["total"] == 1
+    assert report["project"]["failed"] == rc
+    if addopts:
+        assert coverage.read_bytes() == previous
+        with pytest.raises(ValueError, match="did not produce fresh coverage"):
+            rg._test_metrics(report, project_root=tmp_path, coverage_path=coverage)
+    else:
+        assert report["project"]["coverage_percent"] == 100.0
+        assert report["coverage_sha256"] == hashlib.sha256(coverage.read_bytes()).hexdigest()
 
-    def _bad_lean(**_kwargs: object) -> dict[str, int]:
-        return {"lake_jobs": 10, "sorries": 1, "axioms": 0, "unsafe": 0}
 
-    monkeypatch.setenv("REGRESSION_GATE_USE_EXISTING_TEST_REPORT", "1")
-    monkeypatch.setattr(rg, "_lean_budget_snapshot", _bad_lean)
-    assert rg.gate(project_root=tmp_path, scripts_dir=scripts, baseline_path=baseline) == 1
+def test_reused_report_requires_digest_and_matches_all_outcomes(gate_root: Path) -> None:
+    reports = gate_root / "output/reports"
+    path = reports / "test_results.json"
+    report = json.loads(path.read_text())
+    report["project"].update(passed=5, skipped=2, xfailed=2, xpassed=1)
+    path.write_text(json.dumps(report))
+    assert rg.gate(project_root=gate_root, scripts_dir=gate_root) == 0
+    del report["coverage_sha256"]
+    path.write_text(json.dumps(report))
+    assert rg.gate(project_root=gate_root, scripts_dir=gate_root) == 1
+
+
+def test_reused_results_follow_local_python_content(gate_root: Path) -> None:
+    source = gate_root / "src/example.py"
+    source.parent.mkdir()
+    source.write_text("value = 1\n")
+    path = gate_root / "output/reports/test_results.json"
+    report = json.loads(path.read_text())
+    report["python_inputs_sha256"] = rg._source_digest(gate_root)
+    path.write_text(json.dumps(report))
+    (gate_root / "output/reports/diagnostics.py").touch()
+    assert rg.gate(project_root=gate_root, scripts_dir=gate_root) == 0
+    source.write_text("value = 2\n")
+    assert rg.gate(project_root=gate_root, scripts_dir=gate_root) == 1
+
+
+@pytest.mark.parametrize("linked_path", ["src", "conftest.py"])
+def test_fingerprint_refuses_linked_inputs(tmp_path: Path, linked_path: str) -> None:
+    root = tmp_path / "project"
+    root.mkdir()
+    (root / linked_path).symlink_to(tmp_path / "elsewhere")
+    with pytest.raises(ValueError, match="cannot verify linked"):
+        rg._source_digest(root)

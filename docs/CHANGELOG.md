@@ -7,7 +7,29 @@ internal review cadence; each round closes with a green
 authoritative — this file is the human-readable explanation of *why*
 those counts moved between rounds.
 
-*Last reviewed: 2026-05-27.*
+## Unreleased — analytical and simulation corrections
+
+- The posterior and free energy now respect zero prior support and use log
+  weights. The new `entangled_posterior_limit` preserves relative weights
+  across tied maximizers. `free_energy_slopes` gives the initial and limiting
+  slopes. The historical `coupling_pays_for_itself` compares dependence only.
+- The mixed-ensemble tax bound now uses the range of the effective score
+  on the prior support. Use `coupling_tax_bound` for the envelope and
+  `coupling_tax_lambda_limit` for a sufficient coupling limit.
+- `tensor_train_rank_bounds` uses additive factor scopes. `mps_marginals`
+  contracts site marginals directly from tensor-train cores.
+- **Lean migration.** Replace `UpperSemicontinuousRankWitness.usc` with
+  `LowerSemicontinuousRankWitness.lsc` and use
+  `schmidtRank_lowerSemicontinuous_witness`. The new obligation gives
+  a local rank floor. Internal cuts use `Fin (K - 1)`.
+  `HierarchicalConcentrationWitness.concentrate` evaluates KL from the
+  limiting distribution to the finite-coupling distribution.
+- The rollout records pre-action state distributions. The historical
+  `habit_accumulation` flag measures a tail-window threshold with fixed
+  model parameters. Repeated deterministic policy inference is shared
+  within each run. Sampling still follows the seeded trajectory.
+- Regression checks now verify that tests, coverage and dashboard evidence
+  agree. A failed stage blocks the generation of a new readiness report.
 
 ---
 ## Unreleased — focused maintenance qualification (2026-11-13)

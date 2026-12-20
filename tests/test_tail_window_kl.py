@@ -1,19 +1,4 @@
-"""Pure-numpy convergence tests for :func:`simulation.long_horizon.tail_window_kl`.
-
-This file deliberately has **no pymdp dependency**: every test feeds
-the convergence helper synthetic marginal trajectories built from
-numpy alone, so the parameterized horizons ``T ∈ {25, 50, 100}`` run in
-the default ``uv sync`` environment without the ``sim`` group.
-
-The published numerical witness for **habit accumulation**
-(Manuscript §9.4) is the steady-state KL bounded by
-``H.LONG_HORIZON_STEADY_STATE_TOL`` at the full horizon
-``H.LONG_HORIZON_STEPS = 100``.  Until the round-4 helper extraction,
-the only test of this logic ran at the *short* horizon ``T = 25``;
-this file (round-5, P1-3) closes that gap by exercising convergence
-at the full horizon — and at intermediate horizons — without re-running
-pymdp.
-"""
+"""Pure NumPy tests of finite-window KL dispersion on synthetic trajectories."""
 
 from __future__ import annotations
 
@@ -172,3 +157,29 @@ def test_tail_window_kl_statistics_names_first_mean_max_semantics() -> None:
     assert first_kls[0] > 0.0
     assert max_kls[0] >= mean_kls[0] >= 0.0
     assert adjacent_max_kls[0] >= adjacent_mean_kls[0] > 0.0
+
+
+def test_tail_dispersion_is_order_invariant_while_adjacent_kl_changes() -> None:
+    """The same rows can describe one jump or repeated switching."""
+    blocked = np.array([[0.8, 0.2], [0.8, 0.2], [0.2, 0.8], [0.2, 0.8]])
+    alternating = blocked[[0, 2, 1, 3]]
+    _, _, mean, maximum, adjacent_mean, _ = tail_window_kl_statistics((blocked, alternating), 4)
+    assert mean[0] == pytest.approx(mean[1], abs=1e-12)
+    assert maximum[0] == pytest.approx(maximum[1], abs=1e-12)
+    assert adjacent_mean[1] == pytest.approx(3 * adjacent_mean[0], abs=1e-12)
+
+
+@pytest.mark.parametrize("reducer", [tail_window_kl, tail_window_kl_statistics])
+@pytest.mark.parametrize(
+    ("traj", "reason"),
+    [
+        (np.ones(2), "shape"),
+        (np.empty((2, 0)), "shape"),
+        (np.ones((3, 1)), "horizon"),
+        (np.array([[-0.1, 1.1], [0.4, 0.6]]), "probability"),
+        (np.zeros((2, 2)), "probability"),
+    ],
+)
+def test_tail_kl_rejects_malformed_streams(reducer, traj, reason: str) -> None:
+    with pytest.raises(ValueError, match=reason):
+        reducer((np.ones((2, 1)), traj), 1)

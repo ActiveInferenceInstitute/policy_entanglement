@@ -33,7 +33,7 @@ lemmas**, **11 structures**
 (round-1 `BoundedQuadraticTax`, `SmallLambdaTolerance`; round-2
 `FreeEnergyConvexityWitness`, `LocalConcavityAtZero`,
 `MarkovBlanketSeparationWitness`; round-3
-`UpperSemicontinuousRankWitness`, `SparsityRankEnvelope`,
+`LowerSemicontinuousRankWitness`, `SparsityRankEnvelope`,
 `HierarchicalConcentrationWitness`, `SophisticatedInferenceEmbedding`;
 round-5 `PythagoreanWitness`; Float↔ℝ scaffold `FloatRealResidualWitness`), **39 defs**, **126 total declarations** (76 + 39 + 11).  The hygiene budget is
 enforced by

@@ -15,27 +15,52 @@ from lean.decomposition import (
 from lean.free_energy import shannon_entropy, total_correlation
 from lean.joint_dist import joint_marginals
 
-from .inference import per_stream_policy_posterior
+from .agents import _infer_stream, build_pymdp_agent
+from .inference import _validate_observations
 from .specs import CoupledEnsembleSpec
 
 ArrayF = NDArray[np.float64]
+
+
+class _ScenarioPosteriors:
+    """Reuse only static inference outputs for the duration of one scenario suite."""
+
+    def __init__(self) -> None:
+        self._cache: dict[tuple[object, ...], ArrayF] = {}
+
+    def marginals(self, spec: CoupledEnsembleSpec, observations: Sequence[int]) -> list[ArrayF]:
+        spec.validate()
+        _validate_observations(spec, observations)
+        out = []
+        for stream, obs in zip(spec.streams, observations, strict=True):
+            # J, Kc and λ enter only after inference. Snapshot all agent inputs
+            # by value so an in-place array edit cannot reuse a stale posterior.
+            arrays = tuple((x.shape, x.dtype.str, x.tobytes()) for x in (stream.A, stream.B, stream.C, stream.D))
+            key = (spec.gamma, obs, arrays)
+            if key not in self._cache:
+                agent = build_pymdp_agent(stream, gamma=spec.gamma)
+                self._cache[key] = _infer_stream(agent, obs)[0]
+            out.append(self._cache[key].copy())
+        return out
 
 
 def rows_for_spec(
     spec: CoupledEnsembleSpec,
     observations: Sequence[int],
     lams: Sequence[float],
+    *,
+    _posteriors: _ScenarioPosteriors | None = None,
 ) -> list[tuple[float, ArrayF, float, float, float, float, float, float, float]]:
     """Shared λ-loop for robustness and ablation rows.
 
     Returns tuples of ``(λ, q, TC, H(q), sum H(q^k), λ<J>, lhs, rhs,
-    residual)``.  The per-stream pymdp posterior is computed once per
-    spec/observation pair; the decomposition uses zero per-stream G
+    residual)``. Each static stream model and observation is inferred
+    once within a suite. The decomposition uses zero per-stream G
     because pymdp has already baked EFE into that posterior.
     """
 
-    spec.validate()
-    mf = per_stream_policy_posterior(spec, observations)
+    posteriors = _posteriors if _posteriors is not None else _ScenarioPosteriors()
+    mf = posteriors.marginals(spec, observations)
     zero_g = [np.zeros_like(m, dtype=np.float64) for m in mf]
     out: list[tuple[float, ArrayF, float, float, float, float, float, float, float]] = []
     for lam_value in lams:

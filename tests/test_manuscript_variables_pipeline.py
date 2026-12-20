@@ -124,7 +124,7 @@ def test_lean_structure_count_is_eleven(
     BoundedQuadraticTax + SmallLambdaTolerance in `Heterogeneous.lean`,
     FreeEnergyConvexityWitness + LocalConcavityAtZero in `Convexity.lean`,
     MarkovBlanketSeparationWitness in `MarkovBlanket.lean`, plus the
-    round-3 witnesses UpperSemicontinuousRankWitness + SparsityRankEnvelope
+    round-3 witnesses LowerSemicontinuousRankWitness + SparsityRankEnvelope
     in `SpectralWitnesses.lean` and HierarchicalConcentrationWitness +
     SophisticatedInferenceEmbedding in `ConnectionsWitnesses.lean`, plus
     the round-5 PythagoreanWitness in `Geometry.lean`, plus

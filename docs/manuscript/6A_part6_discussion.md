@@ -6,7 +6,7 @@ chapters:
 
 * **[[SECREF:open_questions]]** — the live punch-list across five
   fronts: open *theoretical* questions (Mathlib4 analytic payloads for
-  convexity, spectral upper-semicontinuity, sparsity-rank); *identifiability*
+  convexity, spectral lower-semicontinuity, sparsity-rank); *identifiability*
   questions (when can $\lambda$ be recovered from behavior?);
   *empirical* questions (which regimes does the pymdp harness need
   to be stress-tested against?); *conceptual* questions (precision
