@@ -219,6 +219,26 @@ def test_numerical_gradient_collapse_is_not_a_boundary_optimum() -> None:
 @pytest.mark.parametrize(
     "overrides",
     [
+        {"mean_field_marginals": [[np.ma.array([0.5, 0.5], mask=[True, False]), [0.5, 0.5]]]},
+        {"coupling_j": np.ma.array(_PAIR["coupling_j"], mask=[[True, False], [False, False]])},
+        {"coupling_kc": [[0, 0], np.ma.array([0, 0], mask=[False, True])]},
+    ],
+)
+def test_masked_probabilities_and_scores_never_use_hidden_values(overrides) -> None:
+    inputs = dict(mean_field_marginals=[_UNIFORM], sampled_actions=[[0, 0]], **_PAIR)
+    with pytest.raises(ValueError, match="masked"):
+        fit_conditional_actions(**(inputs | overrides))
+
+
+def test_fully_observed_masked_array_is_accepted() -> None:
+    values = np.ma.array(_PAIR["coupling_j"], mask=False)
+    fit = fit_conditional_actions([_UNIFORM], [[0, 0]], coupling_j=values, coupling_kc=_PAIR["coupling_kc"])
+    assert fit == fit_conditional_actions([_UNIFORM], [[0, 0]], **_PAIR)
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
         {"mean_field_marginals": []},
         {"mean_field_marginals": [[[0.5, 0.5]]]},
         {"mean_field_marginals": [[[1, 0], [1.1, -0.1]]]},

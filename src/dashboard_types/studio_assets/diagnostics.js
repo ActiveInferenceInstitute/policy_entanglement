@@ -77,7 +77,7 @@ function actionPath(study, trace, fit, start) {
   $("detail").replaceChildren(
     element(
       "p",
-      "Each decision is scored using only preceding choices. Select a point to compare the latent states, observations and decisions.",
+      "Each prediction uses the current base probabilities and mixture weights learned from earlier actions. Select a point to compare the latent states, observations and decisions.",
     ),
     svg,
     control,

@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from dashboard_types.experiment import lab_presets, run_experiment
-from dashboard_types.portable import export_viewer, render_viewer
+from dashboard_types.portable import export_viewer, load_model, render_viewer
 
 
 def render_lab(bundle: dict[str, Any]) -> str:
@@ -30,7 +30,7 @@ def lab_main(argv: list[str] | None = None, *, output_dir: Path = Path("output")
     args = cli.parse_args(argv)
     try:
         if args.spec:
-            specs = {"custom": json.loads(args.spec.read_text(encoding="utf-8"))}
+            specs = {"custom": load_model(args.spec)}
         elif args.preset:
             specs = {args.preset: specs[args.preset]}
         if args.target_score is not None and len(specs) != 1:

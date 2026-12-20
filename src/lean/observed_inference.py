@@ -16,7 +16,7 @@ from typing import Literal
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
-from ._policy_samples import _compact_rows, _draw, _Observations, _summarize
+from ._policy_samples import _compact_rows, _draw, _Observations, _parts, _summarize
 from .factor_inference import (
     ArrayF,
     CouplingFactor,
@@ -27,6 +27,7 @@ from .factor_inference import (
     _infer,
     _Model,
     _prepare,
+    _Sum,
 )
 
 
@@ -168,37 +169,33 @@ class ObservedFit(LikelihoodPoint):
 @dataclass(frozen=True, slots=True)
 class _Evaluation:
     point: LikelihoodPoint
-    residual: float
+    parts: tuple[float, ...]
 
     def relative_to(self, reference: _Evaluation) -> float:
         """Cancel large parameter-independent terms before comparing likelihoods."""
-        return fsum((self.point.log_likelihood, -reference.point.log_likelihood, self.residual, -reference.residual))
+        return fsum((*self.parts, *(-x for x in reference.parts)))
 
 
 def _evaluate(model: _Model, gamma: float, lam: float, data: _Observations) -> _Evaluation:
     logs: list[float] = []
     gradients: list[float] = []
 
-    def observe(i: int, log_probability: ArrayF, gradient: ArrayF) -> None:
+    def observe(i: int, log_probability: _Sum, gradient: ArrayF) -> None:
         hist = data.histograms[i]
-        logs.append(hist.total(log_probability))
+        logs.extend(hist.log_parts(log_probability))
         gradients.append(hist.total(gradient))
 
     post = _eliminate(model, gamma, lam, keep_conditionals=False, observe=observe)
-    total = fsum(logs)
+    parts = _parts(logs)
     point = LikelihoodPoint(
         lam=lam,
-        log_likelihood=total,
+        log_likelihood=parts[0],
         expected_score=fsum(post.mean_terms),
         score_variance=post.variance,
         gradient=fsum(gradients),
         fisher_information=float(np.multiply(data.n_samples, post.variance)),
     )
-    # A rare policy in an unrelated stream can contribute e.g. −1e22
-    # to every log likelihood. Keep the loss from the final rounding so
-    # the relative likelihood still resolves the informative streams.
-    logs.append(-total)
-    return _Evaluation(point, fsum(logs))
+    return _Evaluation(point, parts)
 
 
 def _maximize(
@@ -345,7 +342,7 @@ class PreparedFactorModel:
             @cache
             def evaluate(lam: float) -> _Evaluation:
                 if flat:
-                    return _Evaluation(replace(representative.point, lam=lam), representative.residual)
+                    return _Evaluation(replace(representative.point, lam=lam), representative.parts)
                 return _evaluate(model, gamma, lam, data)
 
             status: _Status
@@ -386,8 +383,8 @@ class PreparedFactorModel:
             observed_mean_score=data.mean_score,
             alpha=alpha,
             confidence_interval=interval,
-            log_mixture=fsum((point.log_likelihood, reference.residual, mixture)),
-            log_threshold=fsum((point.log_likelihood, reference.residual, threshold)),
+            log_mixture=fsum((*reference.parts, mixture)),
+            log_threshold=fsum((*reference.parts, threshold)),
             profile=profile,
             relative_profile=relative_profile,
             relative_log_mixture=mixture,

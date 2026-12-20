@@ -44,7 +44,7 @@ function update(next, trial = null) {
       flat: "No identifying variation",
     }[f.status],
   );
-  put("level", pct(1 - grid.alpha) + " confidence set");
+  put("level", (grid.alpha < 0.0001 ? "α = " + grid.alpha : pct(1 - grid.alpha)) + " confidence set");
   put("bounds", fmt(low) + " – " + fmt(high));
   put("span", "Width " + fmt(high - low) + " · within [0, " + fmt(max) + "]");
   put("info", fmt(f.information));
@@ -64,8 +64,8 @@ function update(next, trial = null) {
             " "
           : "") +
           (f.profile[0].relative >= f.relative_log_threshold
-            ? "These data still admit independent streams at λ = 0."
-            : "This set excludes independent streams at λ = 0.") +
+            ? "The set still includes λ = 0 for this model."
+            : "The set excludes λ = 0 for this model.") +
           (f.status === "upper" ? " The peak reaches the upper search limit." : ""),
   );
   document.querySelectorAll(".truth").forEach((e) => (e.hidden = truth === null || truth > max));

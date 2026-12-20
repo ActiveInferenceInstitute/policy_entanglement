@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
+from itertools import chain
 from math import fsum, prod
 from numbers import Integral
 
@@ -96,6 +97,18 @@ def _compact_rows(model: _Model, observations: ArrayLike) -> _Indices | None:
     return None if np.any(compact < 0) else compact
 
 
+def _parts(*terms: Iterable[float]) -> tuple[float, ...]:
+    """Expand a sum of replayable arrays into successive rounding residuals.
+
+    A repeated rare cell can have a multiplication residual much larger
+    than its tilt. Keep extracting lower-order parts until none remain.
+    """
+    parts = [fsum(chain(*terms))]
+    while residual := fsum(chain(*terms, (-x for x in parts))):
+        parts.append(residual)
+    return tuple(parts)
+
+
 @dataclass(frozen=True, slots=True)
 class _Histogram:
     cells: NDArray[np.intp]
@@ -103,6 +116,22 @@ class _Histogram:
 
     def total(self, values: ArrayF) -> float:
         return float(np.sum(values.ravel()[self.cells] * self.counts))
+
+    def log_parts(self, table: _Sum) -> tuple[float, ...]:
+        """Accumulate observed log probabilities without dropping small tilts.
+
+        Split the large term before multiplying by an integer count. With
+        at most 10^6 rows, each product then needs at most 32 + 20 bits.
+        Retain the summation residual even when cells share a clique.
+        """
+        values = table.value.ravel()[self.cells]
+        mantissa, exponent = np.frexp(values)
+        high = np.ldexp(np.trunc(mantissa * 2**32), exponent - 32)
+        return _parts(
+            high * self.counts,
+            (values - high) * self.counts,
+            table.correction.ravel()[self.cells] * self.counts,
+        )
 
 
 @dataclass(frozen=True, slots=True)

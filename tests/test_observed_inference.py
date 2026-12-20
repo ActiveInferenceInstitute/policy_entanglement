@@ -400,3 +400,28 @@ def test_final_correction_preserves_tight_bracket_near_endpoint(offset, left, ri
     assert fit.status == "interior"
     assert fit.bracket[0] < fit.lam < fit.bracket[1]
     assert_allclose(fit.lam, truth, rtol=0, atol=1e-4)
+
+
+@pytest.mark.parametrize("order", [(0, 1), (1, 0)])
+@pytest.mark.parametrize("cost, copies, upper", [(1e18, 1, 8.0), (1e18, 7, 160.0), (1e100, 19, 8.0)])
+def test_rare_policy_in_the_informative_stream_preserves_tilt_and_interval(order, cost, copies, upper):
+    # P(x0=1) = expit(λ − cost). Its normalizer correction is smaller than
+    # any representable float, so the relative log likelihood is linear.
+    factor = CouplingFactor((0, 1), np.array([[0.0, 0.0], [1.0, 1.0]]))
+    fit = fit_observed_coupling(
+        [np.full(2, 0.5)] * 2,
+        [np.array([0.0, cost]), np.zeros(2)],
+        [factor],
+        1.0,
+        [[1, 0]] * copies + [[0, 1]],
+        bracket=(0, upper),
+        profile_points=5,
+        elimination_order=order,
+    )
+    relative = copies * (np.linspace(0, upper, 5) - upper)
+    threshold = logsumexp(relative) - log(5) + log(0.05)
+    assert fit.status == "upper"
+    assert_allclose(fit.gradient, copies, rtol=0, atol=1e-12)
+    assert_allclose(fit.relative_profile, relative, rtol=0, atol=1e-12)
+    assert_allclose(fit.relative_log_threshold, threshold, rtol=0, atol=1e-12)
+    assert_allclose(fit.confidence_interval, [upper + threshold / copies, upper], rtol=0, atol=1e-9)

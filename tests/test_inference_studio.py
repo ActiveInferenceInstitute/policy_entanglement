@@ -13,6 +13,7 @@ import pytest
 
 from dashboard_types.experiment import lab_presets
 from dashboard_types.observations import StudioGrid, independent_case, trajectory_case
+from dashboard_types.portable import load_model
 from dashboard_types.studio import render_studio, studio_main
 
 
@@ -155,3 +156,15 @@ def test_trajectory_prefix_fits_match_sequential_evidence(tmp_path: Path) -> Non
         assert fit["mixture_log_gain"] == pytest.approx(evidence, abs=1e-10)
         assert fit["relative_log_threshold"] == pytest.approx(math.log(0.05) + evidence - fit["fitted_log_gain"])
         assert fit["profile"][0]["relative"] == pytest.approx(-fit["fitted_log_gain"], abs=1e-10)
+
+
+@pytest.mark.parametrize(
+    "source",
+    ['{"x":{"j":1,"j":2}}', '{"w":NaN}', r'{"label":"\ud800"}', "[]", "[" * 2000 + "]" * 2000],
+    ids=["duplicate", "nonfinite", "unicode", "array", "recursive"],
+)
+def test_ambiguous_model_is_rejected(tmp_path: Path, source: str) -> None:
+    file = tmp_path / "spec.json"
+    file.write_text(source)
+    with pytest.raises(ValueError):
+        load_model(file)

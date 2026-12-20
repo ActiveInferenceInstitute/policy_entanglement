@@ -131,6 +131,7 @@ set, returning ``None`` (CDN fallback) otherwise.
 - `lab_main(argv=None, *, output_dir=Path("output"))` handles CLI input, validation and export. The source launcher uses the project output directory. The installed module uses the working directory.
 
 - `dashboard_types.experiment.model_inputs(spec)` validates a pairwise model and returns `ModelInputs` with priors, costs, factors and precision.
+- `dashboard_types.portable.load_model(path)` reads one finite JSON object up to 16 MiB and rejects duplicate fields before validation.
 - `dashboard_types.portable.render_viewer(bundle, *, assets, modules)` embeds trusted package resources and escaped JSON. `export_viewer(output_dir, name, bundle, html, *, inputs)` writes the page and sidecar, checking input path aliases first.
 
 See the [experiment guide](../guides/policy_lab.md) for a complete model and replay instructions.

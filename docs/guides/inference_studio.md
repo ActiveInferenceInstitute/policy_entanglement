@@ -26,7 +26,7 @@ The peak is inside the bracket.
 - **Probe λ** reads an actual stored grid evaluation. The fit and confidence endpoints come from continuous optimization. A narrow confidence set can lie between grid points. **Near fit** moves to the nearest stored alternative.
 - **Predictive gain** compares one fixed mixture of laws with λ = 0. A positive value means the mixture assigned more probability to the observed sequence. The fitted maximum uses the whole selected prefix and can look optimistic.
 - Choose the **Frustrated triangle** and inspect each stream pair. Counts are empirical. Fitted frequencies come from the exact factor marginals. Total variation is half the sum of the absolute cell differences.
-- Switch to **Noisy trajectory** with the `sim` group installed. Move through individual decisions. At each step compare latent state, emitted observation, filtered belief and sampled action. Only the actions enter the conditional likelihood. Each predictive gain uses mixture weights updated by the preceding decisions.
+- Switch to **Noisy trajectory** with the `sim` group installed. Move through individual decisions. At each step compare latent state, emitted observation, filtered belief and sampled action. Only the actions enter the conditional likelihood. Each prediction uses the current base policies and mixture weights updated by the preceding decisions.
 
 Use arrow keys on either slider. Buttons and rows work by keyboard.
 The URL fragment stores the data set, checkpoint, probe, mode and stream
@@ -48,7 +48,7 @@ uv run --no-sync python scripts/inference_studio.py \
 The viewer opens from `work/study/web/inference_studio.html`. The JSON
 sidecar is `work/study/data/inference_studio.json`. For a different model,
 replace `--preset pair` with `--spec model.json` using a
-[Policy Lab input](policy_lab.md). The model fixes all priors, costs,
+[Policy Lab input](policy_lab.md). Duplicate fields and nonfinite numbers are rejected. The model fixes all priors, costs,
 factors and precision. For generated data use `--seed` with a nonnegative
 32-bit integer and omit `--observations`.
 
@@ -110,7 +110,7 @@ The real-number proofs cover [identifiability](../../lean/MathlibProofs/MathlibP
 and [finite-horizon coverage](../../lean/MathlibProofs/MathlibProofs/FiniteConfidence.lean).
 The numerical implementation uses floating point and bisection.
 A flat likelihood gives the whole bracket. Any reported representative
-of a flat maximum is arbitrary. With unknown score scale, inverse
+of a flat maximum is arbitrary. Excluding zero is evidence against this fixed baseline. An additive score can change marginal choices without inducing dependence. With unknown score scale, inverse
 rescaling of λ leaves the law unchanged.
 
 ## Export and verify
