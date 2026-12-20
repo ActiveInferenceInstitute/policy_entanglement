@@ -20,7 +20,11 @@ from lean.factor_inference import CouplingFactor
 from lean.observed_inference import fit_observed_coupling
 from simulation import decode_sampled_trace, fit_conditional_actions, fit_sampled_trace, sampled_report
 from simulation.agents import pymdp_available
+from simulation.builders import make_ising_ensemble
+from simulation.inference import coupled_policy_posterior
+from simulation.long_horizon import long_horizon_rollout
 from simulation.long_horizon_pipeline import run_long_horizon_cli
+from simulation.sweep import lambda_sweep
 
 _PAIR = {"coupling_j": [[1, -1], [-1, 1]], "coupling_kc": np.zeros((2, 2))}
 _UNIFORM = [[0.5, 0.5], [0.5, 0.5]]
@@ -268,6 +272,129 @@ def test_rare_extreme_score_has_finite_information_when_its_square_overflows() -
         decay = math.exp(-point["lam"] * 1e160)
         assert point["score"] == pytest.approx(decay * 1e-10, rel=1e-12, abs=0)
         assert point["information"] == pytest.approx(decay * 1e150, rel=1e-12, abs=0)
+
+
+def test_observed_rare_cell_contributes_to_variance_even_at_zero_contrast() -> None:
+    # Its base probability underflows at 1e-340. The contrast to itself
+    # vanishes, but the difference from the model mean is about 1e170.
+    fit = fit_conditional_actions(
+        [[[1e-170, 1.0], [1e-170, 1.0]]],
+        [[0, 0]],
+        coupling_j=[[0, 1e170], [1e170, 1e170]],
+        coupling_kc=np.zeros((2, 2)),
+        max_lambda=2e-170,
+        profile_points=3,
+    )
+    assert fit["information"] == pytest.approx(1.0, rel=1e-12)
+    assert fit["steps"][0]["information"] == fit["information"]
+    for point in fit["profile"]:
+        assert point["information"] == pytest.approx(math.exp(-point["lam"] * 1e170), rel=1e-12)
+
+
+def test_extreme_observation_does_not_erase_information_among_likely_alternatives() -> None:
+    fit = fit_conditional_actions(
+        [[[0.5, 0.25, 0.25]]],
+        [[0]],
+        coupling_j=[-(2**53), 0, 1],
+        coupling_kc=[0, 0, 0],
+        max_lambda=1.0,
+        profile_points=3,
+    )
+    for point in fit["profile"][1:]:
+        # The observed cell has negligible probability at these λ values.
+        weight = math.exp(point["lam"])
+        assert point["information"] == pytest.approx(weight / (1 + weight) ** 2, abs=1e-12)
+
+
+@pytest.mark.parametrize("scale", [1.0, 1e16])
+def test_opposing_observations_preserve_the_interior_maximum(scale) -> None:
+    q = [1e-40, 1e-40, 0.5, 0.5]
+    fit = fit_conditional_actions(
+        [[q], [q]],
+        [[0], [1]],
+        coupling_j=[-scale, scale, 0, -1e-16 * scale],
+        coupling_kc=np.zeros(4),
+        max_lambda=100 / scale,
+        profile_points=3,
+    )
+    # The opposing observed scores cancel. With z = scale * λ, solve
+    # 2e-40 sinh z = 0.5e-16 exp(-1e-16 z). The exponential correction
+    # changes z by less than 1e-14.
+    assert fit["status"] == "interior"
+    assert fit["fitted_lambda"] * scale == pytest.approx(math.asinh(0.25e24), abs=1e-12)
+    assert fit["profile"][0]["score"] == pytest.approx(1e-16 * scale, rel=1e-12, abs=0)
+    assert fit["profile"][0]["information"] == pytest.approx(5.0000004e-33 * scale**2, rel=1e-12, abs=0)
+
+
+def test_step_score_retains_a_small_mean_under_cancellation() -> None:
+    fit = fit_conditional_actions(
+        [[[0.25] * 4]], [[3]], coupling_j=[1e16, 1, -1e16, 0], coupling_kc=np.zeros(4), max_lambda=1.0, profile_points=3
+    )
+    step = fit["steps"][0]
+    assert step["score"] == fit["score"] == -0.25
+    assert step["expected_score"] == 0.25
+
+
+def test_conditional_fit_keeps_exact_null_ties_with_unequal_dyadic_weights() -> None:
+    fit = fit_conditional_actions(
+        [[[0.375, 0.625]]] * 8, [[0]] * 3 + [[1]] * 5, coupling_j=[0.0, 0.1], coupling_kc=[0, 0], profile_points=3
+    )
+    assert fit["status"] == "lower"
+    assert fit["score"] == 0.0
+
+
+@pytest.mark.parametrize(
+    ("q", "j", "mean"),
+    [
+        ([0.375, 0.125, 0.25, 0.25], [1e16, 1, -1.5e16, 0], 0.125),
+        ([0.4, 0.2, 0.2, 0.2], [1e16, 1, -2e16, 0], 0.2),
+    ],
+)
+def test_conditional_fit_preserves_cancellation_away_from_the_modal_policy(q, j, mean) -> None:
+    fit = fit_conditional_actions(
+        [[q]],
+        [[3]],
+        coupling_j=j,
+        coupling_kc=np.zeros(4),
+        max_lambda=1.0,
+        profile_points=3,
+    )
+    assert fit["status"] == "lower"
+    assert fit["score"] == -mean
+    assert fit["steps"][0]["expected_score"] == mean
+
+
+@pytest.mark.parametrize("lam", [True, "2.5", 2**53 + 1])
+def test_precomputed_adapter_does_not_cast_away_invalid_parameters(lam) -> None:
+    spec = make_ising_ensemble(coupling_amplitude=1.0)
+    with pytest.raises(ValueError, match="lam"):
+        coupled_policy_posterior(spec, [0, 0], lam=lam, precomputed_mf=_UNIFORM)
+
+
+@pytest.mark.requires_pymdp
+def test_sweep_preserves_invalid_coupling_until_validation() -> None:
+    if not pymdp_available():
+        pytest.skip("requires pymdp")
+    spec = make_ising_ensemble(coupling_amplitude=1.0)
+    with pytest.raises(ValueError, match="lam"):
+        lambda_sweep(spec, [0, 0], [2**53 + 1])
+
+
+@pytest.mark.requires_pymdp
+def test_long_horizon_preserves_invalid_coupling_until_validation() -> None:
+    if not pymdp_available():
+        pytest.skip("requires pymdp")
+    with pytest.raises(ValueError, match="lam"):
+        long_horizon_rollout(
+            coupling_lambda_gen=1.0,
+            gamma=1.0,
+            num_streams=2,
+            horizon=2,
+            lam=2**53 + 1,
+            seed=0,
+            tail_window=1,
+            steady_state_tol=0.01,
+        )
 
 
 def test_quantized_subnormal_competing_tails_cannot_certify_a_boundary() -> None:

@@ -260,6 +260,8 @@ def axiom_audit(
             "theorems": {n: dependencies[n] for n in names},
             "sweep": {n: dependencies[n] for n in samples},
         }
+        # Retain the prover's own dependency statements for offline comparison.
+        report.with_suffix(".txt").write_text(out, encoding="utf-8")
         report.with_name("IsingSweep.lean").write_text("import MathlibProofs\n" + sweep, encoding="utf-8")
         report.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
     return violations

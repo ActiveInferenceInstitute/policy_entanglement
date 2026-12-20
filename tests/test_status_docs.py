@@ -646,3 +646,10 @@ def test_status_collection_is_distinct_from_selected_outcomes(tmp_path: Path) ->
     report.write_text(json.dumps({"project": {"total": 3, "coverage_percent": 95.5}, "selection": {"selected": 2}}))
     with pytest.raises(RuntimeError, match="pytest selection"):
         load_project_status(tmp_path)
+
+
+def test_documentation_requires_consistent_selected_and_deselected_counts() -> None:
+    live = ProjectStatus(2478, 2468, 10, 0, 96.4, 161, 14829839, 2480)
+    text = "Pytest: 2480 collected, 1000 deselected, 1470 selected, 2468 passed + 10 skipped"
+    assert len(live_status_line_issues("README.md", 1, text, live)) == 2
+    assert not live_status_line_issues("README.md", 1, text.replace("1000", "2").replace("1470", "2478"), live)

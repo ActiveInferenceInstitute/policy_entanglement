@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import os
+import stat
 from importlib.resources import files
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -73,6 +75,18 @@ def render_viewer(bundle: dict[str, Any], *, assets: str, modules: tuple[str, ..
     return page.replace("<!--BUNDLE-->", data)
 
 
+def _write_stage(path: Path, destination: Path, text: str) -> None:
+    """Keep imported data private from creation through replacement."""
+    mode = 0o600
+    if destination.exists():
+        mode &= stat.S_IMODE(destination.stat().st_mode)
+    # Opening the private stage for writing also works with a final 0400
+    # mode. The process umask can further restrict access, never widen it.
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode)
+    with os.fdopen(fd, "w", encoding="utf-8") as stream:
+        stream.write(text)
+
+
 def _replace_pair(data: Path, web: Path, staged_data: Path, staged_web: Path) -> None:
     """Publish completed files, rolling back the sidecar if the page cannot be replaced."""
     saved = staged_data.with_name("previous")
@@ -110,8 +124,8 @@ def export_viewer(
     with TemporaryDirectory(dir=data.parent) as d, TemporaryDirectory(dir=web.parent) as w:
         staged_data = Path(d) / data.name
         staged_web = Path(w) / web.name
-        staged_data.write_text(json.dumps(bundle, separators=(",", ":"), allow_nan=False) + "\n", encoding="utf-8")
-        staged_web.write_text(html, encoding="utf-8")
+        _write_stage(staged_data, data, json.dumps(bundle, separators=(",", ":"), allow_nan=False) + "\n")
+        _write_stage(staged_web, web, html)
         _replace_pair(data, web, staged_data, staged_web)
     print(data)
     print(web)

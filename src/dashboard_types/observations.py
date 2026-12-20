@@ -77,7 +77,7 @@ def independent_case(spec: _Record, grid: StudioGrid, *, observations: Path | No
     rows = _read_rows(observations, streams) if observations else None
     size = 256 if rows is None else len(rows)
     looks = _looks(size)
-    evaluations = len(looks) * (grid.profile_points + 3 * 82 + 1)
+    evaluations = len(looks) * (grid.profile_points + 3 * 82 + 2)
     model = PreparedFactorModel(
         inputs.priors,
         inputs.costs,
@@ -89,10 +89,22 @@ def independent_case(spec: _Record, grid: StudioGrid, *, observations: Path | No
     truth = min(0.75, grid.max_lambda / 2) if rows is None else None
     sample = model.sample(truth, n_samples=size, seed=seed) if truth is not None else np.asarray(rows, dtype=np.int64)
     checkpoints = []
+    decisions = []
     for n in looks:
         fit = model.fit(
             sample[:n], bracket=(0.0, grid.max_lambda), profile_points=grid.profile_points, alpha=grid.alpha
         )
+        # The confidence bounds are an outer enclosure. A generating
+        # value very near a crossing needs its actual likelihood test.
+        truth_accepted = None
+        if truth is not None:
+            index = next((i for i, point in enumerate(fit.profile) if point.lam == truth), None)
+            truth_accepted = (
+                fit.relative_profile[index] >= fit.relative_log_threshold
+                if index is not None
+                else model.log_likelihood(truth, sample[:n]) >= fit.log_threshold
+            )
+        decisions.append(truth_accepted)
         checkpoints.append(
             {
                 "horizon": n,
@@ -132,7 +144,9 @@ def independent_case(spec: _Record, grid: StudioGrid, *, observations: Path | No
         "csv": csv_text,
         "csv_sha256": _digest(csv_text),
         "seed": seed if observations is None else None,
+        "seed_text": str(seed) if observations is None else None,
         "true_lambda": truth,
+        "truth_accepted": decisions,
         "checkpoints": checkpoints,
     }
 
@@ -169,10 +183,17 @@ def trajectory_case(trace: _Record, grid: StudioGrid, *, verify_agent: bool = Fa
         checkpoints.append(prefix)
     evidence = full.pop("steps")
     checkpoints.append(full)
+    decisions = []
     for checkpoint in checkpoints:
         profile = checkpoint["profile"]
         cutoff = checkpoint["mixture_log_gain"] + math.log(checkpoint["alpha"])
         checkpoint["endpoint_accepted"] = tuple(profile[i]["log_gain"] >= cutoff for i in (0, -1))
+        truth = full["true_lambda"]
+        truth_gain = next(
+            (point["log_gain"] for point in profile if point["lam"] == truth),
+            evidence[checkpoint["horizon"] - 1]["cumulative_true_log_gain"],
+        )
+        decisions.append(0 <= truth <= grid.max_lambda and truth_gain >= cutoff)
         peak = checkpoint["fitted_log_gain"]
         checkpoint["relative_log_threshold"] = cutoff - peak
         for point in profile:
@@ -183,8 +204,10 @@ def trajectory_case(trace: _Record, grid: StudioGrid, *, verify_agent: bool = Fa
         "input_json": _canonical_input(trace),
         "sha256": full["trace_sha256"],
         "seed": full["seed"],
+        "seed_text": str(full["seed"]),
         "true_lambda": full["true_lambda"],
         "agent_verified": full["agent_verified"],
+        "truth_accepted": decisions,
         "checkpoints": checkpoints,
         "evidence": evidence,
     }

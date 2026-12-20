@@ -51,7 +51,7 @@ def lambda_sweep(
     mf = per_stream_policy_posterior(spec, observations)
     out: list[LambdaSweepResult] = []
     for lam in lams:
-        q = coupled_policy_posterior(spec, observations, float(lam), precomputed_mf=mf)
+        q = coupled_policy_posterior(spec, observations, lam, precomputed_mf=mf)
         margs = tuple(joint_marginal(q, k) for k in range(q.ndim))
         out.append(
             LambdaSweepResult(

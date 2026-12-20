@@ -23,11 +23,13 @@ from gates.regression_pytest import (
     critical_module_coverage_issues,
     embedded_git_rev,
     parse_pytest_counts,
+    validate_recorded_pytest,
 )
 from manuscript.meta_files import manuscript_bodies, require_current_bodies
 
 from .build_pdf import _combined_markdown, _discover_manuscript_files
 from .manifest import _STUDIO_OUTPUTS, _check_release_seal, _VerifiedManifest, _verify_inventory
+from .release_documents import verify_pdf, verify_rendered_sections, verify_reviewer_reports
 
 # These tracked documents are products of this very run. Their own freshness
 # tests compare them with the generators during regression.
@@ -36,6 +38,11 @@ _PDF = "output/pdf/actinf_policy_entanglement_lean_combined.pdf"
 _FIXED_OUTPUTS = (
     _PDF,
     "output/pdf/_combined_manuscript.md",
+    "output/pdf/_combined_manuscript.pdf",
+    "output/pdf/_preamble.tex",
+    "output/pdf/references.bib",
+    "output/manuscript/config.yaml",
+    "output/manuscript/preamble.md",
     "output/pdf/_combined_manuscript.tex",
     "output/pdf/_combined_manuscript.log",
     "output/pdf/_xelatex_stdout.log",
@@ -71,6 +78,7 @@ _FIXED_OUTPUTS = (
     "output/reports/dashboard_invariants.txt",
     "output/reports/IsingSweep.lean",
     "output/reports/mathlib_axioms.json",
+    "output/reports/mathlib_axioms.txt",
     "output/reports/float_real_residual.json",
     "output/reports/pytest_regression_gate.log",
     "output/reports/test_results.json",
@@ -244,6 +252,7 @@ def _verify_regression(root: Path, commit: str) -> tuple[dict[str, int], float]:
     streams = (capture / "stdout.txt", capture / "stderr.txt")
     if not all(path.is_file() for path in streams) or _captured_output(capture) != log:
         raise ValueError("pytest log disagrees with raw capture")
+    validate_recorded_pytest(tests, log, percent)
     report = reports / "dashboard_invariants.txt"
     pair = count_invariants(report)
     if not pair or pair[0] != pair[1] or pair[0] < int(baseline["invariant_count_min"]):
@@ -261,12 +270,17 @@ def _verify_regression(root: Path, commit: str) -> tuple[dict[str, int], float]:
         or any(row["passed"] is not True for row in invariants)
     ):
         raise ValueError("dashboard payload disagrees with the invariant report")
+    html = (root / "output/web/dashboard.html").read_bytes()
+    bundle = (root / "output/data/dashboard_payload.json").read_bytes()
+    if html.count(b"const BUNDLE = ") != 1 or b"const BUNDLE = " + bundle + b";" not in html:
+        raise ValueError("dashboard HTML does not embed the saved payload")
     return counts, percent
 
 
 def _verify_mathlib(root: Path) -> None:
     """Check the saved axiom ledger against the current source declarations."""
-    from lean.mathlib_proofs_gate import ALLOWED_AXIOMS, _sweep_certificate, audit_targets
+    from lean.mathlib_proofs_gate import ALLOWED_AXIOMS, _dependencies, _sweep_certificate, audit_targets
+    from manuscript.variables import build_float_real_residual
 
     reports = root / "output/reports"
     ledger = _object(reports / "mathlib_axioms.json")
@@ -275,12 +289,23 @@ def _verify_mathlib(root: Path) -> None:
     if (reports / "IsingSweep.lean").read_bytes() != expected or ledger.get("allowed") != sorted(ALLOWED_AXIOMS):
         raise ValueError("invalid Mathlib axiom policy or incomplete Ising sweep")
     required = {"theorems": audit_targets(root / "lean/MathlibProofs"), "sweep": samples}
+    transcript = (reports / "mathlib_axioms.txt").read_text(encoding="utf-8")
     for group, names in required.items():
         dependencies = ledger.get(group)
         if not isinstance(dependencies, dict) or sorted(dependencies) != sorted(names):
             raise ValueError(f"incomplete Mathlib {group} ledger")
         if any(not isinstance(values, list) or not set(values) <= ALLOWED_AXIOMS for values in dependencies.values()):
             raise ValueError(f"unexpected Mathlib axiom in {group} ledger")
+        for name in names:
+            if _dependencies(name, transcript) != dependencies[name]:
+                raise ValueError(f"Mathlib axiom transcript disagrees for {name}")
+
+    # This is the empirical companion to the dyadic sweep, not an extra Lean proof.
+    residual = _object(reports / "float_real_residual.json")
+    if residual.get("decomposition_invariant_within_interval") is not True or json.dumps(
+        residual, sort_keys=True
+    ) != json.dumps(build_float_real_residual(), sort_keys=True):
+        raise ValueError("float residual certificate disagrees with the measured sweep")
 
 
 def _verify_viewers(root: Path) -> None:
@@ -357,11 +382,14 @@ def _verify_readiness(root: Path, snapshot: _VerifiedManifest, counts: dict[str,
     ):
         raise ValueError("readiness PDF evidence is incomplete")
 
-    # Repeat the file-based audits from the sealed inputs, without invoking pdfinfo or Lean.
+    if snapshot.inventory[_PDF].digest != snapshot.inventory["output/pdf/_combined_manuscript.pdf"].digest:
+        raise ValueError("readiness PDF differs from the TeX output")
+    # Compare the document, both engine logs and the status recorded at release time.
     try:
         pages, size = _parse_latex_pdf_log(root / _PDF)
     except RuntimeError as exc:
         raise ValueError("readiness PDF page count missing from LaTeX log") from exc
+    verify_pdf(root / _PDF, pages, size)
     status = ProjectStatus(
         tests_total=counts["total"],
         tests_passed=counts["passed"],
@@ -373,7 +401,15 @@ def _verify_readiness(root: Path, snapshot: _VerifiedManifest, counts: dict[str,
         tests_collected=collected,
     )
     pngs = sorted((root / "output/figures").glob("*.png"))
-    observed = ReadinessSnapshot.capture(root, status, pngs, runtime_budget=payload["runtime_budget"])
+    observed = ReadinessSnapshot.capture(
+        root,
+        status,
+        pngs,
+        runtime_budget=payload["runtime_budget"],
+        test_evidence="verified",
+        xfailed=counts["xfailed"],
+        xpassed=counts["xpassed"],
+    )
     expected = {
         "artifacts": {
             "pipeline_manifest_present": True,
@@ -391,6 +427,7 @@ def _verify_readiness(root: Path, snapshot: _VerifiedManifest, counts: dict[str,
     for key, value in expected.items():
         if json.dumps(payload[key], sort_keys=True) != json.dumps(value, sort_keys=True):
             raise ValueError(f"readiness {key} disagrees with release artifacts")
+    verify_reviewer_reports(root, payload, status, observed, pngs)
 
 
 def _verify_manuscript(root: Path) -> None:
@@ -398,6 +435,7 @@ def _verify_manuscript(root: Path) -> None:
     sources = _discover_manuscript_files(root / "output/manuscript")
     if _combined_markdown(sources) != (root / "output/pdf/_combined_manuscript.md").read_bytes():
         raise ValueError("rendered manuscript bodies do not reproduce combined Markdown")
+    verify_rendered_sections(root)
 
 
 def _verify_release(root: Path, scripts: tuple[str, ...]) -> dict[str, object]:

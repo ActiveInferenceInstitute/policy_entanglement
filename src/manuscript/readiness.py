@@ -62,7 +62,7 @@ from manuscript.readiness_emit import (
     _write_release_index,
     _write_release_note,
 )
-from manuscript.status import load_project_status
+from manuscript.status import ProjectStatus, load_project_status
 
 
 def write_release_readiness(project_root: Path, *, runtime_budget: dict[str, object] | None = None) -> Path:
@@ -109,6 +109,7 @@ def write_release_readiness(project_root: Path, *, runtime_budget: dict[str, obj
     )
     readiness_json = _write_readiness_json(
         project_root,
+        worktree_counts=counts,
         status=status,
         figures=figures,
         generated_manuscript=generated_manuscript,
@@ -124,6 +125,37 @@ def write_release_readiness(project_root: Path, *, runtime_budget: dict[str, obj
         manifest_present=manifest_present,
         generated_at=snapshot.generated_at,
     )
+    out.write_text(
+        render_readiness_report(
+            project_root,
+            status,
+            figures,
+            generated_manuscript,
+            snapshot,
+            counts,
+            release_note,
+            readiness_json,
+            release_index,
+        ),
+        encoding="utf-8",
+    )
+    return out
+
+
+def render_readiness_report(
+    project_root: Path,
+    status: ProjectStatus,
+    figures: list[Path],
+    generated_manuscript: list[Path],
+    snapshot: ReadinessSnapshot,
+    counts: dict[str, int],
+    release_note: Path,
+    readiness_json: Path,
+    release_index: Path,
+) -> str:
+    """Render portable evidence, retaining the originating worktree's recorded counts."""
+    runtime_budget = snapshot.runtime_budget
+    manifest_present = bool(runtime_budget["manifest_present"])
     mathlib_status = snapshot.mathlib
     figure_audit = snapshot.figure_audit
     missing_figures = figure_audit.get("missing_registered_figures", [])
@@ -203,8 +235,7 @@ def write_release_readiness(project_root: Path, *, runtime_budget: dict[str, obj
             "",
         ]
     )
-    out.write_text("\n".join(lines), encoding="utf-8")
-    return out
+    return "\n".join(lines)
 
 
 __all__ = [

@@ -227,7 +227,7 @@ def entangled_posterior(
     later rounds to zero.
     """
     log_base, score = _posterior_components(
-        mf_prior, per_stream_G, coupling_j, coupling_kc, gamma, lam, strict_positive_marginals
+        mf_prior, per_stream_G, coupling_j, coupling_kc, gamma, lam, strict_positive_marginals, joint_origin=True
     )
     return _normalize_log_weights(log_base + lam * score)
 
@@ -256,6 +256,8 @@ def _posterior_components(
     gamma: float,
     lam: float,
     strict_positive_marginals: bool = False,
+    *,
+    joint_origin: bool = False,
 ) -> tuple[ArrayF, ArrayF]:
     """Separate the log reference law from the support-centered score."""
     gamma = _scalar(gamma, "gamma")
@@ -265,11 +267,25 @@ def _posterior_components(
         raise ValueError(f"coupling K_c shape {Kc.shape} != joint shape {J.shape}")
     support = np.isfinite(base)
     score = _centered_score(J, Kc, support, gamma, lam)
-    log_weights = base
-    for k, G in enumerate(_stream_costs(per_stream_G, base.shape)):
+    log_weights = base.copy()
+    costs = list(_stream_costs(per_stream_G, base.shape))
+    for k, G in enumerate(costs):
         centered = _center(G, np.asarray(mf_prior[k]) > 0, -gamma)
         shape = (1,) * k + (-1,) + (1,) * (base.ndim - k - 1)
         log_weights -= gamma * centered.reshape(shape)
+    if joint_origin:
+        # Separate score and cost extrema may both be far from every
+        # competitive policy. Recenter both terms at a common supported
+        # policy before adding the log priors in that case.
+        combined = log_weights + lam * score
+        reference = int(np.argmax(combined))
+        if combined.flat[reference] < -4096 and np.isfinite(combined.flat[reference]):
+            score = _centered_score(J, Kc, support, gamma, lam, reference=reference)
+            coordinate = np.unravel_index(reference, base.shape)
+            log_weights = base
+            for k, G in enumerate(costs):
+                shape = (1,) * k + (-1,) + (1,) * (base.ndim - k - 1)
+                log_weights -= gamma * (G - G[coordinate[k]]).reshape(shape)
     return log_weights, score
 
 

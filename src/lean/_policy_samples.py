@@ -128,6 +128,7 @@ class _Histogram:
             high * self.counts,
             (values - high) * self.counts,
             table.correction.ravel()[self.cells] * self.counts,
+            () if table.remainder is None else table.remainder.ravel()[self.cells] * self.counts,
         )
 
 
@@ -151,9 +152,27 @@ def _summarize(model: _Model, gamma: float, rows: _Indices) -> _Observations:
         histograms.append(_Histogram(occupied, counts[occupied]))
         local = _bucket_score(model, bucket, gamma, offsets)
         score.add(local.value.ravel()[cells])
-        score.add(local.correction.ravel()[cells])
-    mean = fsum((*offsets, fsum(score.value / n), fsum(score.correction / n)))
-    return _Observations(n, mean, histograms)
+        score.correct(local.correction.ravel()[cells])
+        if local.remainder is not None:
+            score.correct(local.remainder.ravel()[cells])
+    # Divide after cancellation: individually rounded x/n terms need not
+    # sum to zero, even when the original integer observations do.
+    # A common product residual can cancel an equally large per-row
+    # correction. Restore it before rounding the sample mean.
+    for offset in offsets:
+        score.correct(np.asarray(offset))
+    parts = [score.value, score.correction]
+    if score.remainder is not None:
+        parts.append(score.remainder)
+    try:
+        average = fsum(chain.from_iterable(parts)) / n
+    except OverflowError:
+        # The total can overflow even when its mean is representable.
+        # A common power-of-two shift keeps cancellation exact.
+        shift = (2 * n).bit_length()
+        scaled = fsum(chain.from_iterable(np.ldexp(a, -shift) for a in parts))
+        average = scaled * (2**shift / n)
+    return _Observations(n, average, histograms)
 
 
 def _score_extreme(model: _Model, gamma: float, data: _Observations, *, maximum: bool) -> tuple[list[float], bool]:
@@ -172,13 +191,30 @@ def _score_extreme(model: _Model, gamma: float, data: _Observations, *, maximum:
         for child in bucket.children:
             score.merge(messages.pop(child), model.plan[child].scope[1:], bucket.scope)
         reference = extreme(score.value, axis=0)
-        shifted = (score.value - reference) + score.correction
-        best = extreme(shifted, axis=0)
+        if score.remainder is None:
+            shifted = (score.value - reference) + score.correction
+            best = extreme(shifted, axis=0)
+            message = _Sum(reference, best)
+        else:
+            # Keep the winning expansion intact when a parent can cancel
+            # the leading score and its product residual.
+            choose = np.argmax if maximum else np.argmin
+            anchor = choose(score.value, axis=0, keepdims=True)
+            origin = np.take_along_axis(score.correction, anchor, axis=0)[0]
+            shifted = (score.value - reference) + (score.correction - origin) + score.remainder
+            winner = choose(shifted, axis=0, keepdims=True)
+            best = np.take_along_axis(shifted, winner, axis=0)[0]
+            message = _Sum(
+                np.take_along_axis(score.value, winner, axis=0)[0],
+                np.take_along_axis(score.correction, winner, axis=0)[0],
+                np.take_along_axis(score.remainder, winner, axis=0)[0],
+            )
         attained = attained and bool(np.all((shifted == best).ravel()[data.histograms[i].cells]))
         if bucket.parent is None:
-            terms.extend((float(reference), float(best)))
+            terms.extend((float(message.value), float(message.correction)))
+            if message.remainder is not None:
+                terms.append(float(message.remainder))
         else:
-            message = _Sum(reference, best)
             message.center(terms)
             messages[i] = message
     return terms, attained
