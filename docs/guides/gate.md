@@ -58,20 +58,37 @@ through `PYTEST_ADDOPTS` (unless the caller already set it); the pipeline's
 first stage already runs `scripts/build_lean.py`, so the Lean build is enforced
 without running the toolchain probe a second time.
 
+## Recheck saved regression results
+
+After a successful pipeline run, use
+`REGRESSION_GATE_USE_EXISTING_TEST_REPORT=1 make regression` to compare the
+saved pytest and coverage results against the current gate. This still
+runs the Lean budget check and reads the dashboard invariant report.
+
+The gate checks test counts against the detailed outcomes, verifies the
+SHA-256 of `output/reports/coverage.json`, and matches the recorded Git
+revision when available. It fingerprints the paths and contents of Python
+files under `src/`, `scripts/` and `tests/`, plus `conftest.py`, `pyproject.toml`
+and `uv.lock`. Uncommitted changes are allowed when those inputs match the
+recorded run. This check excludes generated outputs, the environment,
+manuscript sources, and other non-Python inputs.
+
+Run `make pipeline` again after changes to any experimental inputs or
+dependencies, or when an older report lacks the required digests.
+
 ## CI mapping
 
 | Workflow job key | Display name | Arms |
 |---|---|---|
 | `ci` | "Pipeline gates, lint, and Lean budget" | `lock`, `lint`, `format`, `types`, `pipeline` |
+| `tests` | "tests (3.13)", "tests (3.14)" | `test-fast` using validated artifacts from `ci` |
 | `gnn-conformance` | "gnn conformance (pinned)" | `gnn` |
 
-Both jobs install `uv` with `astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2`
-(v10.3.3). The workflow does not use the estate composite action
-`ActiveInferenceInstitute/.github/.github/actions/setup-python-uv`.
-
-`ci` syncs `uv --frozen --group sim`; `gnn-conformance` syncs `uv --frozen`
-(default groups only), because the conformance test needs `numpy` and the
-project's own `policy_entanglement_gnn` package, not the pymdp/JAX stack.
+The [workflow](../../.github/workflows/ci.yml) pins the actions and uv.
+The Python 3.12 pipeline includes the `sim` group. The other jobs use
+the default groups. Each fast job restores the same run's validated
+test inputs to `output/` before pytest starts. This preserves strict
+CI bootstrap without repeating the simulation pipeline per interpreter.
 
 ## GNN conformance arm
 

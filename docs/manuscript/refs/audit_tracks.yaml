@@ -33,7 +33,7 @@ tracks:
     public_surface: docs/manuscript/2D_decomposition.md; docs/reference/methods_and_assumptions.md
     generating_source: scripts/build_mathlib_proofs.py
     config_or_var_key: labels.yaml::thm_4_1::mathlib_analytic_proof
-    artifact_or_sidecar: lean/MathlibProofs/MathlibProofs.lean
+    artifact_or_sidecar: lean/MathlibProofs/MathlibProofs/PolicyEnergy.lean
     verification_gate: tests/test_mathlib_proofs_integrity.py; tests/test_mathlib_axiom_audit.py
     verdict: proved-in-R
     remediation: none

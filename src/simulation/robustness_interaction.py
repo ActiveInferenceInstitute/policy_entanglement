@@ -9,7 +9,7 @@ from numpy.typing import NDArray
 
 from . import hyperparameters as H  # noqa: N812
 from .metrics import aligned_hypercube_mass as _aligned_mass
-from .robustness_core import rows_for_spec
+from .robustness_core import _ScenarioPosteriors, rows_for_spec
 from .robustness_scenarios import (
     InteractionRobustnessRow,
     InteractionRobustnessScenario,
@@ -31,6 +31,7 @@ def run_interaction_robustness_suite(
     grid = [float(x) for x in (H.ROBUSTNESS_SWEEP_LAMBDAS.values() if lams is None else lams)]
     scenarios = interaction_robustness_scenarios()
     rows: list[InteractionRobustnessRow] = []
+    posteriors = _ScenarioPosteriors()
     for idx, scenario in enumerate(scenarios, start=1):
         if progress_callback is not None:
             progress_callback(idx, len(scenarios), scenario)
@@ -44,6 +45,7 @@ def run_interaction_robustness_suite(
             spec,
             scenario.observations,
             grid,
+            _posteriors=posteriors,
         ):
             rows.append(
                 InteractionRobustnessRow(

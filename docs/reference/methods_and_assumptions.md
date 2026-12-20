@@ -32,84 +32,45 @@ numerical witness never upgrades the formal tier.
 
 ## 2 — The headline result: Theorem 5.1 (entanglement decomposition)
 
-**Tier T1 — machine-checked in ℝ.** *(2026-05-19: the FULL S01
-free-energy identity `F=Σ F[qᵏ]+γλ⟨K_c⟩+log Z_E−λ⟨J⟩+I(q)` is now
-machine-checked in ℝ by `MathlibProofs.free_energy_decomposition_full`
-— genuine `entangledPosterior`, `logZE` the definitional normalizer,
-`I(q)` discharged via the kernel below; foundational-only axioms; two
-independent negative controls; enforced by `build_mathlib_proofs.py`.
-The earlier "kernel-only, full identity is residual (i)" framing is
-retired — the sole residual is now the Float↔ℝ bridge.)*
-`MathlibProofs.entanglement_decomposition_generalK` (the kernel the
-full identity composes) proves, for
-**general `K`** and a **general entangled joint `q`** — only strict
-positivity (`∀ i, 0 < q i`) and normalization (`∑ q = 1`) assumed; `q`
-is *never* assumed to factorize — with `m := ∏ₛ streamMarginal q s`
-(the m-projection) and product reference `p`:
+**Tier T1 — machine-checked in ℝ.** The finite argument starts with
+a strictly positive normalized joint law on a common finite alphabet.
+`MathlibProofs.entanglement_decomposition_generalK` proves the KL split
+and optimality of the product of the marginals. The product equals
+the original law exactly in the independent case, as proved by
+`Information.zero_iff_product`. The projection itself need never be
+assumed equal to the original law.
 
-1. multi-information non-negativity `0 ≤ D(q‖m)` (Gibbs);
-2. KL chain-rule decomposition `D(q‖p) = D(q‖m) + Σᵢ qᵢ·log(mᵢ/pᵢ)`;
-3. m-projection minimality `D(q‖m) ≤ D(q‖p)`.
+`MathlibProofs.free_energy_decomposition_at` proves the full S01 identity
+for this trial law. `MathlibProofs.free_energy_decomposition_full` sets
+the trial law to the normalized tilted prior.
+`MathlibProofs.PolicyEnergy.posterior_decomposition` uses the Gibbs
+posterior with the stream costs and both coupling potentials.
+The prior and posterior partitions generally differ.
 
-`#print axioms` → `[propext, Classical.choice, Quot.sound]` only;
-`lake build` green (8249 jobs); file is `0 sorry/admit/axiom/native_decide`.
-The previously ~5×-deferred core — the product-marginalization identity
-`streamMarginal (∏ₜ factorₜ) s = factorₛ` — is discharged
-unconditionally as `streamMarginal_productDist` and is **non-vacuous**:
-forcing the marginal-matching step to reflexivity (the degenerate
-`m := q` shortcut) makes the build fail, proving `m ≠ q` and that the
-lemma is genuinely load-bearing. Locked by
-`tests/test_mathlib_proofs_integrity.py` (presence + hygiene +
-anti-degeneracy).
+**Verification.** The release command `make pipeline-release` runs
+`scripts/build_mathlib_proofs.py`. It builds the package and checks
+`#print axioms` for public theorems, required results and individual
+grid certificates. The only permitted dependencies are `propext`,
+`Classical.choice` and `Quot.sound`. Missing declarations, unparseable
+responses and unexpected axioms fail the gate. The report is
+`output/reports/mathlib_axioms.json`. The [theorem map](_theorem_map.md)
+records the hypotheses by manuscript claim.
 
-**Enforcement (no longer maintainer-attested).** The Tier-T1 claim is
-gated by `scripts/build_mathlib_proofs.py` — `lake build` + grep
-hygiene + a **`#print axioms` audit that fail-closes** if any keystone
-theorem depends on a non-foundational axiom (`sorryAx`, a project/
-Mathlib `axiom`, `native_decide`) — run on the `--with-mathlib` /
-release path. The fast suite carries the grep-level tripwire
-(`tests/test_mathlib_proofs_integrity.py`). "Machine-checked in ℝ"
-therefore rests on a reproducible enforced command, not an assertion.
+**Float↔ℝ.** On the zero-cost binary Ising grid, the exact optimum
+is zero because the two partition functions coincide. The release gate
+converts each measured binary64 coupling and both computed sides to
+exact fractions using `as_integer_ratio()`. For each triple Lean
+checks that each side differs from the exact energy by at most
+`1e-9` and that the two sides agree within the same tolerance.
+Replay `output/reports/IsingSweep.lean` from the built Mathlib package
+using `lake env lean ../../output/reports/IsingSweep.lean`.
 
-**The honest residual — Float↔ℝ (precisely scoped open problem).** The
-`ℝ` layer certifies the *exact-arithmetic* mathematics. The Float
-boundary companion `Decomposition.entanglement_decomposition` (Tier
-T3, a typed `hWitness ↦ hWitness` contract) is its
-**numerically-corroborated computational shadow**, corroborated by four independent existing
-mechanisms: dashboard invariant `decomposition_lhs_eq_rhs_max_residual`
-(worst-case `5.55e-16`), conservative interval brackets on the K=2
-decomposition sweep grid
-(`src/manuscript/float_real_interval.py` →
-`output/reports/float_real_residual.json`; Tier **N** corroboration
-only — not route (b) discharged; the exported
-`decomposition_invariant_within_interval` flag cross-checks the
-invariants-path max residual against a Decimal outward margin from
-`decomposition_sweep_points`), the seeded Monte-Carlo MI concentration /
-√N-convergence tests (§4), and the K=2 numerical witness of the ℝ
-capstone (`tests/test_theorem_map_content.py`, all three capstone
-conjuncts to `1e-9`). This is corroboration, **not** a proof that the
-Float pipeline realises the ℝ theorem.
-
-*The precise obstruction (so this is a crisp research task, not a
-hand-wave):* Lean 4's `Float` is opaque IEEE-754 binary64 exposed via
-`@[extern]` compiler intrinsics; Mathlib has **no rounding model /
-no lemmas** relating `Float` operations to their `ℝ` values. A
-*verified* bridge therefore requires one of two known, sound routes,
-each genuine multi-week formalization work, neither attempted here:
-(a) a Flocq-style formal IEEE-754 model with per-operation
-`|fl(x∘y) − (x∘y)| ≤ ½ ulp` lemmas, error-propagated through the
-decomposition's `∑`/`log`/`exp` graph; or (b) an interval-arithmetic
-re-implementation of the pipeline whose intervals provably bracket the
-ℝ values. This is **scoped future work — not a defect and not an
-impossibility**; it is the single thing standing between "analytic
-content machine-checked in ℝ" and "the shipped Float numbers are
-machine-checked". It is dishonest to relabel it closed; it is honest
-to state it this precisely, corroborate it numerically as strongly as
-possible (§4), and name the two sound routes. (Essentially all
-formalized analysis lives in `ℝ`/`ℚ`; the strict-positivity hypothesis
-*is* the project's S06 ambient strictly-positive simplex `M`, audited
-as faithful, not a weakening — but that does **not** itself bridge
-Float.)
+The certificate trusts the extraction of the measurements. It covers
+the reported outputs only. The separate Decimal margin in
+`output/reports/float_real_residual.json` is a numerical diagnostic.
+Proving a uniform error bound for arbitrary inputs would also require
+a verified model of arithmetic, logarithms, exponentials and reductions,
+or an independently certified interval implementation.
 
 ---
 

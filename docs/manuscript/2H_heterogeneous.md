@@ -5,7 +5,7 @@
 The framework induces a natural three-level hierarchy of online updates:
 
 1. **Level 1 (within-stream).** Update $q^k_\lambda$ for each stream, holding $J, K_c, \lambda$ fixed.
-2. **Level 2 (coupling structure).** Update $J, K_c$ as parameters of a generative model (e.g., Dirichlet-coupling for $J$, gradient on free energy of free energy for $K_c$).
+2. **Level 2 (coupling structure).** Adjust the habit and preference potentials $J, K_c$ across trials.
 3. **Level 3 (coupling precision).** Update $\lambda$ by gradient on $F[q_\lambda]$.
 
 Each level has a clean interpretation:
@@ -15,66 +15,79 @@ Each level has a clean interpretation:
 
 ## Coupled marginal updates
 
-For stream $k \in \mathcal{P}$ (planning), the coordinate-descent update on $q^k_\lambda$ is the standard fixed-point:
+For pairwise interactions, a product approximation $m=\prod_j m^j$
+can update one factor at a time. Minimizing the coupled variational
+free energy over $m^k$ while holding the other factors fixed gives
 
 [[EQ:heterogeneous_marginal]]
 
-where $\Phi_{kj}(\pi^k,\pi^j) = \exp(\lambda J_{kj}(\pi^k,\pi^j) - \gamma\lambda K_{c,kj}(\pi^k,\pi^j))$. This is exactly *belief propagation on a coupled factor graph* with the coupling potentials $\Phi_{kj}$ as factors.
+where $\log\Phi_{kj}=\lambda(J_{kj}-\gamma K_{c,kj})$. This
+mean-field update uses the expectation of a log factor. An exact
+joint marginal instead sums the joint weights over the other
+streams. At zero coupling both give the isolated stream posterior
+used in factorized inference [@heins-2022].
 
-This recovers `pymdp`-style factorized inference [@heins-2022] as the $\lambda = 0$ limit, and generalizes it to coupled structure.
+## The pinned-product coupling tax
 
-## The VFE-only suboptimality bound
+Consider an ensemble with both reflexive streams $\mathcal V$ and
+planning streams $\mathcal P$. Write $q_\lambda$ for the full
+posterior. Construct a product law $r_\lambda$ by pinning reflexive
+marginals at $q_0^k$ and retaining the full posterior marginals
+$q_\lambda^k$ for planners. The coupling tax measures the information
+discarded by this approximation in nats. A free-energy gap at fixed
+model parameters would use the reverse KL direction.
 
-For $k \in \mathcal{V}$ (VFE-only, reflexive), the stream takes a one-step gradient on its marginal free energy without iterative message passing. We compare to the coordinate-descent step taken by the full coupled inference.
-
-**[[THMREF:thm_8_1]] (Heterogeneous coupling tax).** Let $q^k_*$ be the coordinate-descent step for stream $k$ in the coupled ensemble at coupling $\lambda$, and $q^k_\circ$ be the one-step VFE gradient step ignoring couplings. Define the coupling magnitude $\|\Phi\|_\infty = \max_{j,k,\pi^k,\pi^j}|\log \Phi_{kj}(\pi^k,\pi^j)|$. Then:
+**[[THMREF:thm_8_1]] (Heterogeneous coupling tax).** Assume a finite
+product support, finite fixed stream costs and potentials, and fixed
+precision $\gamma$. Let $R$ be the maximum minus the minimum of
+$S=J-\gamma K_c$ on this support. For every $\lambda\geq 0$,
 
 [[EQ:coupling_tax_bound]]
 
-for a constant $C$ depending only on $|\Pi^k|$ and the curvature of $G_k$.
+**Proof.** For any product reference $r$ positive on the support,
+expanding the logarithm gives
+$D_{\mathrm{KL}}(q_\lambda\|r)=I(q_\lambda)+
+\sum_k D_{\mathrm{KL}}(q_\lambda^k\|r^k)$.
+With $r=r_\lambda$ the planning terms vanish. Substituting $q_0$
+for $r$ adds only nonnegative terms, giving the first upper bound.
+This also exhibits the two sources of the tax, dependence and shifts
+in reflexive marginals. Even unchanged marginals can incur a cost
+when the joint law becomes dependent.
 
-**Proof sketch.** Taylor-expand the coordinate-descent fixed-point
-equation in $\lambda$ around the mean-field point $q^k_\circ$. The
-zeroth-order term is the single-stream MF posterior; the first-order
-correction is the linear coupling-message contribution; the second-order
-term involves cross-coupling between messages from different streams.
-KL divergence is locally a Bregman divergence with Hessian equal to the
-Fisher information,
-$D_{\mathrm{KL}}(p\,\|\,q) \;=\; \tfrac{1}{2}\,\|\nabla\!\log p - \nabla\!\log q\|_{F^{-1}}^{2} + O(\|\nabla\!\log p - \nabla\!\log q\|^{3})$,
-so the leading correction is $O(\lambda^2)$ with prefactor controlled by
-$\|\Phi\|_\infty^2$. Higher-order terms are absorbed in $O(\lambda^3)$
-under the standing assumption that $J$ and $K_c$ are bounded.
+Set $A(t)=\log\sum_\pi q_0(\pi)\exp(tS(\pi))$. The tilt satisfies
+$D_{\mathrm{KL}}(q_\lambda\|q_0)=\lambda A'(\lambda)-A(\lambda)$.
+This expression vanishes at zero and has derivative
+$\lambda A''(\lambda)=\lambda\,\mathrm{Var}_{q_\lambda}(S)$
+by finite-sum differentiation. The variance is at most the expected
+squared deviation from the midpoint of the supported score range,
+hence at most $R^2/4$. Integrating from zero to $\lambda$ gives
+the result. A habit interaction alone can produce positive tax
+even when $K_c$ vanishes.
 
-**Cognitive interpretation.** Reflexive controllers can sit inside a coupled ensemble and pay only a *quadratic* cost (in coupling strength) for not running the full message-passing inference. For small-to-moderate $\lambda$, this is a negligible tax; for large $\lambda$, the reflexive controller becomes systematically suboptimal. This gives a quantitative answer to the engineering question: *how reactive can my low-level controllers be without losing the benefits of higher-level planning?* Answer: reactive is fine until $\lambda^2 \|\Phi\|_\infty^2$ becomes comparable to the per-step free-energy budget.
+**[[THMREF:cor_8_2]] (Reflexive-stream tolerance).** For $\varepsilon>0$
+and $R>0$, any coupling up to $\sqrt{8\varepsilon}/R$ guarantees a
+tax of at most $\varepsilon$. This sufficient threshold follows by
+inverting [[EQREF:coupling_tax_bound]]. When $R=0$ the posterior is
+constant and every finite coupling satisfies the tolerance.
 
-The $O(\lambda^2)$ envelope (see [[EQREF:coupling_tax_bound]]) is
-verified empirically by the companion code in
-[`src/lean/heterogeneous.py`](../../src/lean/heterogeneous.py)
-(`coupling_tax_within_quadratic_bound`) and gated against the analytic
-prediction in
-[`tests/test_heterogeneous.py`](../../tests/test_heterogeneous.py); for
-the symmetric K=2 Ising toy with the standard `(J, K_c, γ, modes)`
-of `make_ising_ensemble` the fitted curvature is
-$C \approx [[VAR:coupling_tax_curvature_C:.4f]]$ (visualized below).
+The [Python implementation](../../src/lean/heterogeneous.py) uses the
+product-reference identity to evaluate the tax. The
+[tests](../../tests/test_heterogeneous.py) compare it against a direct
+joint KL and check the bound on restricted support. For homogeneous
+ensembles the software reports zero by convention. The figure shows
+the mixed ensemble, with the dashed curve calculated from $R$.
 
 [[FIG:coupling_tax_quadratic]]
 
-The Lean companion is the current boundary statement for the quadratic
-tax witness. The genuine analytic discharge is the Bregman / KL Taylor
-expansion, scoped to the Mathlib4 layer:
+The [Lean boundary](../../lean/ActinfPolicyEntanglement/Heterogeneous.lean)
+accepts the quadratic envelope and tolerance as hypotheses through
+the witnesses consumed by `couplingTax_quadratic_bound` and
+`couplingTax_small_lambda_tolerance`. The real proofs
+`CouplingTax.pinned_product_supported_range` and
+`CouplingTax.pinned_product_tolerance` allow structural zeros, any
+subset of pinned streams and either sign of the coupling.
 
 [[LEAN:thm_8_1]]
-
-The reflexive-stream tolerance corollary [[THMREF:cor_8_2]] then
-inverts the bound to deliver a tolerance-explicit `lam_max`: from
-[[EQREF:coupling_tax_bound]], setting
-$C\,\lambda^2\,\|\Phi\|_\infty^{2} = \varepsilon$ gives
-$\lambda_{\max}(\varepsilon) = \sqrt{\varepsilon \,/\,(C\,\|\Phi\|_\infty^{2})}$,
-which is the closed form the Lean witness `SmallLambdaTolerance`
-packages. Higher-order corrections from the $O(\lambda^{3})$ remainder
-shrink $\lambda_{\max}$ by a multiplicative factor that approaches $1$
-as $\varepsilon \downarrow 0$, so the small-tolerance asymptotic
-$\lambda_{\max} \sim \sqrt{\varepsilon}$ is exact.
 
 [[LEAN:cor_8_2]]
 
@@ -104,17 +117,16 @@ Holding $q$ frozen at its current iterate gives the *explicit* partial
 
 [[EQ:frozen_energy_derivative]]
 
-while the implicit chain rule along $q_\lambda$ contributes the
-multi-information's $\lambda$-sensitivity
+At $q=q_\lambda$, this partial derivative already equals the
+total derivative. The objective's gradient with respect to the
+trial law is constant across the support at the optimum, while the
+derivatives of the probabilities sum to zero. Individual terms in
+the decomposition can still change through $q_\lambda$. For
+example, differentiating the entropy difference yields
 
 [[EQ:information_covariance]]
 
-This Fisher-style covariance has the same algebraic form as the term
-that drives standard precision learning, and the two paths agree
-term-by-term: when
-$q_\lambda$ minimizes $F$ at each $\lambda$ along the family, the
-explicit and implicit pieces collapse to the closed-form gradient
-above.
+The implicit contributions from all terms cancel in the sum.
 
 Updating $\lambda$ by a step of $-\eta \cdot \mathrm{d}F/\mathrm{d}\lambda$ is therefore
 **precision-like learning on coupling** — formally analogous to
@@ -127,28 +139,32 @@ is a hypothesis that would need direct joint-action measurements.
 
 ## Habit accumulation and revertibility
 
-Habit learning under coupled $E$ is straightforward Bayesian updating on $J$ as a Dirichlet-distributed parameter [@friston-2017]:
+Inspired by habit learning in active inference [@friston-2017], we propose a success-weighted update to the log potential $J$ under coupled $E$.
 
 [[EQ:prior_learning_update]]
 
-Over learning, $J$ accumulates structure shaped by which joint policy regions repeatedly minimize $G_\lambda$. This is a formal analog of AIF habit learning [@friston-2017] in which the updated prior is joint rather than single-stream: the manuscript claims a coupled-prior update rule and numerical habit-accumulation sidecar, not a direct biological implementation of habit formation.
+This rule increases the log potential for joint policies that receive high posterior mass and a positive success signal. It updates a real-valued score directly. A Bayesian Dirichlet model would require a separate specification of probability parameters and counts. The fixed-model rollout in [[SECREF:empirical]] provides a baseline for a future learning experiment.
 
-**Revertibility.** The framework distinguishes *coupling-rich* habit from *coupling-poor* (mean-field) habit. To revert a coupling-rich habit to its mean-field component, take the m-projection: $E_k^{\mathrm{MF}}(\pi^k) = \sum_{\pi^{-k}} E(\pi)$. The coupling structure $J$ is recoverable via $J = \log E - \sum_k \log E_k^{\mathrm{MF}}$ (up to the normalizer). This yields an analytic decomposition of any habit into its marginal and coupled components, establishing revertibility as a structural property of the framework rather than a contingent feature.
+**Revertibility.** The product of the marginals preserves each
+stream's frequencies while discarding dependence. If the original
+joint $E$ is strictly positive, its log density ratio
+$\log E-\sum_k\log E_k^{\mathrm{MF}}$ represents the residual
+interaction relative to this product. Recovering the joint requires
+retaining that interaction as well. Different joint laws can share
+the same marginals, and this representation need not reproduce the
+original parameterization of $J$.
 
 ## Takeaways
 
-> **1. Reflexive controllers can ride along with planners — for a
-> bounded price.**
-> The coupling tax a VFE-only stream pays for joining an EFE
-> ensemble is $O(\lambda^2)$, not $O(\lambda)$
-> ([[THMREF:thm_8_1]]) — second-order small for small couplings.
+> **1. The tax measures a joint approximation.**
+> Pinning reflexive marginals and imposing independence loses
+> information through both operations. The combined score range
+> controls the quadratic bound ([[THMREF:thm_8_1]]).
 >
-> **2. The tolerance corollary makes the bound actionable.**
-> [[THMREF:cor_8_2]] gives a concrete coupling-norm threshold
-> below which a reflexive stream is *guaranteed* to remain within
-> a chosen tolerance of optimal — answering "how reflexive can my
-> low-level controllers be while still benefiting from high-level
-> planning?"
+> **2. A tolerance gives a sufficient coupling window.**
+> [[THMREF:cor_8_2]] converts an information budget in nats into
+> an interval of couplings. Task performance requires its own
+> evaluation.
 >
 > **3. $\lambda$ is a precision-like coupling weight, learnable from
 > free energy.**

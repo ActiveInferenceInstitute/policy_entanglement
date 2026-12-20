@@ -77,7 +77,7 @@ idiom, and see how to discharge a payload via Mathlib.
 5. [`modules/convexity.md`](modules/convexity.md) — round-2 witnesses
    (`FreeEnergyConvexityWitness`, `LocalConcavityAtZero`).
 6. [`modules/spectral_witnesses.md`](modules/spectral_witnesses.md) —
-   round-3 witnesses (`UpperSemicontinuousRankWitness`,
+   round-3 witnesses (`LowerSemicontinuousRankWitness`,
    `SparsityRankEnvelope`).
 7. [`modules/connections_witnesses.md`](modules/connections_witnesses.md)
    — round-3 witnesses (`HierarchicalConcentrationWitness`,

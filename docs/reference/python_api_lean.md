@@ -16,7 +16,7 @@ one-dimensional `schmidt_gap` proxy) are stable.
 `scripts/`): `simulate_multi_k.py` (configured multi-K Ising sweep),
 `simulate_long_horizon.py` (configured `LONG_HORIZON_STEPS` coupled rollout),
 `simulate_revertibility.py` (m-projection KL identity sweep).  These
-exercise the new witnesses `schmidtRank_upperSemicontinuous_witness`,
+exercise the new witnesses `schmidtRank_lowerSemicontinuous_witness`,
 `sparsityRank_tradeoff_witness`, `hierarchicalAIF_lambda_limit_witness`,
 and `sophisticatedInference_embedding_witness` numerically; see
 [`python_api_simulation.md`](python_api_simulation.md) for the
@@ -57,6 +57,7 @@ def entangled_posterior(mf_prior: Sequence[ArrayF],
                          per_stream_G: Sequence[ArrayF],
                          coupling_j: ArrayF, coupling_kc: ArrayF,
                          gamma: float, lam: float) -> ArrayF
+def entangled_posterior_limit(mf_prior, per_stream_G, coupling_j, coupling_kc, gamma) -> ArrayF
 def expected_value(q: ArrayF, f: ArrayF) -> float
 def entangled_log_weight_affine_in_lambda(coupling_j, coupling_kc,
                                            gamma, pi_index) -> tuple[float, float]
@@ -72,6 +73,8 @@ def joint_entropy(q: ArrayF) -> float
 def marginal_entropy(q: ArrayF, k: int) -> float
 def total_correlation(q: ArrayF) -> float
 def total_correlation_via_kl(q: ArrayF) -> float
+def policy_blanket_leakage(q: ArrayF) -> float  # I/H, positive entropy required
+def policy_separation(q: ArrayF) -> float  # 1 − I/H, may be negative
 def total_correlation_lean_companion(q: ArrayF, sum_stream_entropies: float) -> float  # Lean-boundary-shaped 2-arg form for parity testing; mirrors ActinfPolicyEntanglement.totalCorrelation
 def free_energy(q: ArrayF, prior: ArrayF, G: ArrayF, gamma: float) -> float
 def marginal_free_energy(q, mf_prior, per_stream_G, gamma, k) -> float
@@ -80,6 +83,7 @@ def marginal_free_energy(q, mf_prior, per_stream_G, gamma, k) -> float
 ### `geometry.py`
 
 ```python
+def exponential_interpolation(p: ArrayF, r: ArrayF, t: float) -> ArrayF
 def is_in_mean_field_submanifold(q: ArrayF, atol: float = 1e-9) -> bool
 def m_projection_minimises_kl(q: ArrayF,
                                candidate_marginals: Sequence[ArrayF],
@@ -113,6 +117,8 @@ def archetype_marginal_pattern(arch: Archetype, atol: float = 1e-12)
         -> tuple[ArrayF, ArrayF]
 def entanglement_entropy_per_cut(q: ArrayF, k: int,
                                  atol: float = 1e-12) -> float        # per-cut TT bond entropy
+def tensor_train_rank_bounds(shape: Sequence[int], scopes: Sequence[Sequence[int]]) -> list[int]
+def mps_marginals(factors: Sequence[ArrayF]) -> list[ArrayF]  # preserves input mass
 def mps_decomposition(q: ArrayF, atol: float = 1e-12) -> list[ArrayF]  # left-canonical TT-SVD factors
 ```
 
@@ -151,14 +157,29 @@ def fixed_reflexive_posterior(mf_prior, per_stream_G, coupling_j,
                                coupling_kc, gamma, lam, modes) -> ArrayF
 def coupling_tax(mf_prior, per_stream_G, coupling_j, coupling_kc,
                   gamma, lam, modes) -> float
+def coupling_tax_bound(mf_prior, coupling_j, coupling_kc, gamma, lam) -> float
+def coupling_tax_lambda_limit(mf_prior, coupling_j, coupling_kc, gamma, epsilon) -> float
+def coupling_tax_example(lam: float) -> tuple[float, float]
 def quadratic_bound_curvature(mf_prior, per_stream_G, coupling_j,
                                coupling_kc, gamma, modes,
                                lam_probe: float = 1e-2) -> float
 def coupling_tax_within_quadratic_bound(mf_prior, per_stream_G, coupling_j,
                                          coupling_kc, gamma, lam, modes,
-                                         safety_factor: float = 4.0,
-                                         lam_probe: float = 1e-2) -> bool
+                                         safety_factor: float = 1.0,
+                                         lam_probe: float | None = None) -> bool
 ```
+
+For mixed ensembles the tax is KL from the full posterior to a product
+with reflexive marginals fixed at zero coupling. Homogeneous ensembles
+report zero by convention. The upper bound uses the supported range of
+$J-\gamma K_c$. The limit gives a sufficient coupling for a positive
+tolerance and is infinite for a constant supported score. The binary
+example returns the measured tax and its upper bound.
+
+The legacy `quadratic_bound_curvature` returns a one-point probe ratio
+normalized by the squared preference norm, or zero if that norm vanishes.
+The bound check accepts `lam_probe` for compatibility and computes the
+bound independently of the probe.
 
 ### `decomposition.py`
 
@@ -187,6 +208,9 @@ def decomposition_at_zero(q, mf_prior, per_stream_G,
                            gamma) -> DecompositionTerms        # Cor 4.3 mirror
 def free_energy_against_entangled_prior(q, mf_prior, per_stream_G, coupling_j,
                                          coupling_kc, gamma, lam) -> float
+def free_energy_slopes(mf_prior, per_stream_G, coupling_j, coupling_kc, gamma) -> tuple[float, float]
+def coupling_verdict(gain: float, tax: float) -> bool    # strict tax < gain
+# Legacy total-correlation diagnostic
 def coupling_pays_for_itself(q_lam, q_zero, atol: float = 1e-12) -> bool
 ```
 
@@ -256,15 +280,20 @@ def count_mathlib_imports(lean_dir: Path, *, exclude_subtree: Path) -> int
 ### `mathlib_proofs_gate.py`
 
 The MathlibProofs build in `scripts/build_mathlib_proofs.py` audits
-the root declarations in `KEYSTONE_THEOREMS` and the imported results
-in `ATTAINMENT_THEOREMS`. Each name must resolve through the package
+all named public theorems plus the required `KEYSTONE_THEOREMS`,
+`ATTAINMENT_THEOREMS` and `ANALYTIC_THEOREMS`. The exact rational
+sweep measurements are checked by the generated Lean predicate
+`Sweep.matchesEnergy` against the real Ising energy. Each name must resolve through the package
 and pass Lean’s `#print axioms` check against `ALLOWED_AXIOMS`.
 
 ```python
 ALLOWED_AXIOMS: set[str]
 KEYSTONE_THEOREMS: tuple[str, ...]
 ATTAINMENT_THEOREMS: tuple[str, ...]
+ANALYTIC_THEOREMS: tuple[str, ...]
 FORBIDDEN_LOCAL_TOKENS: tuple[str, ...]
+def proof_sources(root: Path) -> list[Path]
+def audit_targets(root: Path) -> list[str]
 def declared_keystones(mathlib_src: Path) -> list[str]
 def axiom_audit(
     mathlib_dir: Path,

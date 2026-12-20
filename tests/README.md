@@ -114,13 +114,16 @@ which the CI workflow calls directly.
 | log-weight is affine in λ (Theorem 7.4) | `test_log_weight_affine_in_lambda_recovers_slope`, `test_coupling_log_weight_is_affine_in_lambda`, `test_is_e_geodesic_for_ising_K2` |
 | Pythagorean residual ≈ 0 (Prop 7.5) | `test_pythagorean_residual_zero_for_any_reference` |
 | Schmidt rank 1 ⇔ mean-field (Prop 8.1) | `test_schmidt_rank_one_for_outer_product`, `test_schmidt_rank_two_for_correlated_joint`, `test_schmidt_rank_one_iff_mean_field_holds_for_*` |
+| Support, finite attainment and the strict verdict | `test_decomposition_agrees_on_structural_zeros`, `test_free_energy_slopes_ignore_forbidden_maximizers_and_detect_interior_minimum`, `test_verdict_is_strict_and_finite` |
+| Curvature, local Taylor bound and chord orientation | `test_thm_4_3_curvature_matches_variance_gap`, `test_prop_10_1_zero_coupling_taylor_bound`, `test_prop_10_1_chord_reverses_with_variance_gap` |
+| Lower semicontinuity and crossing-factor bounds | `test_rank_can_drop_at_an_interior_coupling`, `test_rank_one_score_can_give_full_rank_after_exponentiation`, `test_rank_bounds_track_crossing_factors_and_stream_order` |
 | Coupling tax ≥ 0; = 0 for pure-mode ensembles | `test_coupling_tax_zero_for_purely_reflexive`, `test_coupling_tax_zero_for_purely_planning`, `test_coupling_tax_positive_for_heterogeneous_at_nonzero_lambda` |
 | O(λ²) coupling-tax bound (Theorem 9.1) | `test_coupling_tax_within_quadratic_bound_holds_for_small_lambda` |
 | Expected free energy as risk plus ambiguity, or preference cost minus information | `test_efe_risk_and_ambiguity_match_preference_cost_minus_information`, `test_efe_registry_uses_predictive_bayes_and_expected_log_preference` |
 | Agreement in the binary toy sums the two diagonal cell probabilities | `test_alignment_probability_sums_both_diagonal_atoms`, `test_bernoulli_registry_distinguishes_atoms_from_the_agreement_event` |
 | Closed-form vs empirical MI of K=2 Ising | `test_empirical_mi_matches_closed_form` |
 | pymdp λ=0 free-energy baseline (TC=0, coupling=0, H(q)=ΣH(q^k)) | `test_free_energy_bundle_lambda_zero_baseline` |
-| pymdp total correlation monotone in λ (Prop 7.3 inside POMDP) | `test_total_correlation_monotone_under_symmetric_coupling` |
+| Total correlation monotone in the symmetric pymdp example | `test_total_correlation_monotone_under_symmetric_coupling` |
 | Joint-entropy sub-additivity at every λ | `test_joint_entropy_le_sum_marginal_entropies` |
 | Bundle ↔ standalone helpers consistency | `test_efe_under_posterior_matches_explicit_helper`, `test_coupling_energy_matches_bundle_term` |
 | Equation auto-numbering: source eq count = rendered tag count per section | `test_rendered_section_has_no_unnumbered_display_math`, `test_rendered_section_tags_match_section_number` |

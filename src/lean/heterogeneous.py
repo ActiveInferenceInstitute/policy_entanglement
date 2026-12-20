@@ -1,15 +1,10 @@
-"""Heterogeneous VFE/EFE ensembles and the O(lambda^2) coupling tax.
+"""The KL cost of pinning reflexive marginals in a mixed ensemble.
 
-For mixed-mode ensembles where some streams use one-step VFE descent
-and others perform EFE counterfactual planning, this module quantifies
-the suboptimality a reflexive stream incurs by being yoked to a
-planning ensemble: ``coupling_tax(...)`` returns the KL between the
-fully-adaptive posterior and one in which the reflexive stream is
-"pinned" to its mean-field marginal.
-
-Theorem 9.1 bounds the tax by ``C · λ² · ‖K_c‖²`` for small ``λ`` —
-a second-order, not first-order, price.  Corollary 9.2 gives a usable
-tolerance threshold.
+A pinned product discards dependence among all streams and holds
+reflexive marginals at zero coupling. Its forward KL from the full
+posterior is at most the forward KL to the zero-coupling product.
+Theorem 9.1 bounds both by λ² times one eighth of the squared range
+of J − γ K_c on the prior support. Corollary 9.2 inverts this bound.
 
 Example::
 
@@ -30,13 +25,15 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from enum import Enum
+from math import sqrt
 
 import numpy as np
 from numpy.typing import NDArray
+from scipy.special import log_softmax
 
-from .coupling import entangled_posterior
-from .free_energy import kl_divergence
-from .joint_dist import joint_marginal, mean_field_to_joint
+from .coupling import _center, _centered_score, _finite_array, entangled_posterior
+from .free_energy import total_correlation
+from .joint_dist import _log_product, joint_marginal, mean_field_to_joint
 
 ArrayF = NDArray[np.float64]
 
@@ -117,6 +114,11 @@ def coupling_norm_sq(coupling_kc: ArrayF) -> float:
     return float(np.sum(Kc * Kc))
 
 
+def _validate_modes(mf_prior: Sequence[ArrayF], modes: Sequence[InferenceMode]) -> None:
+    if not modes or len(modes) != len(mf_prior) or any(not isinstance(mode, InferenceMode) for mode in modes):
+        raise ValueError("modes must be non-empty with one InferenceMode per stream")
+
+
 def fixed_reflexive_posterior(
     mf_prior: Sequence[ArrayF],
     per_stream_G: Sequence[ArrayF],
@@ -134,9 +136,7 @@ def fixed_reflexive_posterior(
     `lam`.  The returned joint is the outer product (independent across
     streams) of these per-stream marginals.
     """
-    K = len(modes)
-    if K == 0:
-        raise ValueError("modes must be non-empty")
+    _validate_modes(mf_prior, modes)
     q_zero = entangled_posterior(mf_prior, per_stream_G, coupling_j, coupling_kc, gamma, 0.0)
     q_lam = entangled_posterior(mf_prior, per_stream_G, coupling_j, coupling_kc, gamma, lam)
     used_marginals: list[ArrayF] = []
@@ -161,15 +161,59 @@ def coupling_tax(
     ``q_full = q_lam`` is the fully-adaptive entangled posterior and
     ``q_pinned`` holds VFE streams at their lam=0 marginals.
 
-    Mirrors ``ActinfPolicyEntanglement.couplingTax``.  Always
-    non-negative; equal to 0 for purely reflexive or purely planning
-    ensembles.
+    By convention this diagnostic is zero for homogeneous ensembles.
+    For mixed modes, use the product-reference KL chain rule to avoid
+    constructing a second joint or underflowing a tiny pinned mass.
     """
-    if is_purely_reflexive(modes) or is_purely_planning(modes):
+    _validate_modes(mf_prior, modes)
+    if not is_heterogeneous(modes):
         return 0.0
     q_full = entangled_posterior(mf_prior, per_stream_G, coupling_j, coupling_kc, gamma, lam)
-    q_pinned = fixed_reflexive_posterior(mf_prior, per_stream_G, coupling_j, coupling_kc, gamma, lam, modes)
-    return kl_divergence(q_full, q_pinned)
+    tax = total_correlation(q_full)
+    for k, mode in enumerate(modes):
+        if is_reflexive_stream(mode):
+            # q0 factorizes, so its marginal log mass is available directly.
+            prior = np.asarray(mf_prior[k], dtype=np.float64)
+            costs = np.asarray(per_stream_G[k], dtype=np.float64)
+            support = prior > 0
+            logits = np.log(prior[support]) - gamma * _center(costs, support, -gamma)[support]
+            marginal = joint_marginal(q_full, k)[support]
+            positive = marginal > 0
+            tax += float(np.dot(marginal[positive], np.log(marginal[positive]) - log_softmax(logits)[positive]))
+    return max(tax, 0.0)  # Roundoff near independence can give a tiny negative value.
+
+
+def _score_range(mf_prior: Sequence[ArrayF], coupling_j: ArrayF, coupling_kc: ArrayF, gamma: float) -> float:
+    """Use the mathematical product support, even when its masses underflow."""
+    support = np.isfinite(_log_product(mf_prior))
+    J = _finite_array(coupling_j, "J")
+    Kc = _finite_array(coupling_kc, "K_c")
+    if J.shape != support.shape or Kc.shape != support.shape:
+        raise ValueError("J and K_c must share the joint shape with one axis per stream")
+    if not np.isfinite(gamma):
+        raise ValueError("gamma must be finite")
+    score = _centered_score(J, Kc, support, gamma, 1.0)
+    return float(np.ptp(score[support]))
+
+
+def coupling_tax_bound(
+    mf_prior: Sequence[ArrayF], coupling_j: ArrayF, coupling_kc: ArrayF, gamma: float, lam: float
+) -> float:
+    """Upper bound λ² range(J − γ K_c)² / 8 for finite stream costs."""
+    if not np.isfinite(lam):
+        raise ValueError("lam must be finite")
+    width = lam * _score_range(mf_prior, coupling_j, coupling_kc, gamma)
+    return float((width / 8.0) * width)
+
+
+def coupling_tax_lambda_limit(
+    mf_prior: Sequence[ArrayF], coupling_j: ArrayF, coupling_kc: ArrayF, gamma: float, epsilon: float
+) -> float:
+    """Sufficient |λ| limit for tax ≤ epsilon, infinite for a constant score."""
+    if not np.isfinite(epsilon) or epsilon <= 0.0:
+        raise ValueError("epsilon must be finite and positive")
+    width = _score_range(mf_prior, coupling_j, coupling_kc, gamma)
+    return sqrt(8.0) * sqrt(epsilon) / width if width else float("inf")
 
 
 def quadratic_bound_curvature(
@@ -181,22 +225,18 @@ def quadratic_bound_curvature(
     modes: Sequence[InferenceMode],
     lam_probe: float = 1e-2,
 ) -> float:
-    """Estimate the structural curvature constant ``C`` such that
+    """Legacy probe ratio tax(p) / (p² ‖K_c‖²), with zero for zero norm.
 
-        couplingTax(lam) ≤ C · lam² · ‖K_c‖²
-
-    by running the coupling tax at a small probe `lam_probe` and
-    dividing by ``lam_probe² · ‖K_c‖²``.  Returns 0.0 when the coupling
-    norm is 0 or the ensemble is non-heterogeneous.
-
-    The estimate is then used by :func:`coupling_tax_within_quadratic_bound`.
+    This diagnostic can be zero even for positive tax driven by J.
+    Use coupling_tax_bound for the analytic envelope.
     """
+    _validate_modes(mf_prior, modes)
     if not is_heterogeneous(modes):
         return 0.0
     norm_sq = coupling_norm_sq(coupling_kc)
     if norm_sq <= 0.0:
         return 0.0
-    if abs(lam_probe) <= 0.0:
+    if not np.isfinite(lam_probe) or lam_probe == 0.0:
         raise ValueError("lam_probe must be non-zero")
     tax = coupling_tax(mf_prior, per_stream_G, coupling_j, coupling_kc, gamma, lam_probe, modes)
     return float(tax / (lam_probe * lam_probe * norm_sq))
@@ -210,16 +250,29 @@ def coupling_tax_within_quadratic_bound(
     gamma: float,
     lam: float,
     modes: Sequence[InferenceMode],
-    safety_factor: float = 4.0,
-    lam_probe: float = 1e-2,
+    safety_factor: float = 1.0,
+    lam_probe: float | None = None,
 ) -> bool:
-    """Verify Theorem 9.1 numerically at the given `lam`: the coupling tax
-    is within ``safety_factor · C · lam² · ‖K_c‖²`` for the curvature `C`
-    estimated at `lam_probe`.  The factor relaxes the bound to absorb
-    higher-order corrections at non-tiny `lam`.
+    """Compare the numerical tax with the score-range bound at this λ.
+
+    The default uses the analytic coefficient. An explicit safety factor
+    relaxes the test. The legacy lam_probe argument is accepted for
+    compatibility but no probe enters the bound.
     """
-    norm_sq = coupling_norm_sq(coupling_kc)
-    C = quadratic_bound_curvature(mf_prior, per_stream_G, coupling_j, coupling_kc, gamma, modes, lam_probe)
+    if not np.isfinite(safety_factor) or safety_factor < 1.0:
+        raise ValueError("safety_factor must be finite and at least one")
+    if lam_probe is not None and (not np.isfinite(lam_probe) or lam_probe == 0.0):
+        raise ValueError("lam_probe must be finite and non-zero")
+    bound = coupling_tax_bound(mf_prior, coupling_j, coupling_kc, gamma, lam)
     actual = coupling_tax(mf_prior, per_stream_G, coupling_j, coupling_kc, gamma, lam, modes)
-    bound = safety_factor * C * lam * lam * norm_sq
-    return bool(actual <= bound + 1e-12)
+    return bool(np.isfinite(actual) and actual <= safety_factor * bound + 1e-12)
+
+
+def coupling_tax_example(lam: float) -> tuple[float, float]:
+    """Return the manuscript's binary mixed-mode tax and analytic bound."""
+    mf = [np.array([0.5, 0.5]), np.array([0.5, 0.5])]
+    G = [np.array([0.0, 0.5]), np.array([0.0, 0.5])]
+    J = np.array([[0.5, -0.5], [-0.5, 0.5]])
+    Kc = np.array([[0.2, -0.1], [-0.1, 0.2]])
+    modes = [InferenceMode.VFE, InferenceMode.EFE]
+    return coupling_tax(mf, G, J, Kc, 1.0, lam, modes), coupling_tax_bound(mf, J, Kc, 1.0, lam)

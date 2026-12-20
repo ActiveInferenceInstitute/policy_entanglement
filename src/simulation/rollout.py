@@ -9,9 +9,10 @@ import numpy as np
 from numpy.typing import NDArray
 
 from lean.free_energy import total_correlation
+from lean.joint_dist import normalize
 
-from .agents import _require_pymdp
-from .inference import coupled_policy_posterior, per_stream_policy_posterior
+from .agents import _infer_stream, _require_pymdp, build_pymdp_agents
+from .inference import _validate_observations, coupled_policy_posterior
 from .specs import CoupledEnsembleSpec
 
 ArrayF = NDArray[np.float64]
@@ -27,11 +28,13 @@ class RolloutStep:
     coupled_joint: ArrayF
     sampled_actions: tuple[int, ...]
     total_correlation: float
+    # Per-stream state distributions before applying sampled_actions.
+    state_distributions: tuple[ArrayF, ...] = ()
 
 
 @dataclass(frozen=True)
 class Rollout:
-    """A deterministic coupled-ensemble rollout."""
+    """A seeded, reproducible realization of a stochastic rollout."""
 
     steps: tuple[RolloutStep, ...]
     spec: CoupledEnsembleSpec
@@ -62,54 +65,56 @@ def simulate_coupled_rollout(
     initial_observations: Sequence[int] | None = None,
     on_step: Callable[[RolloutStep], None] | None = None,
 ) -> Rollout:
-    """Drive `spec` for `horizon` steps under coupling `lam`, deterministically
-    sampling actions at each step.
+    """Sample a coupled action and per-stream observations with a local RNG.
 
-    The rollout protocol per step:
-
-      1. Each stream sees its own observation.
-      2. We compute the λ-coupled joint policy posterior via
-         :func:`coupled_policy_posterior`.
-      3. We sample one joint action from that posterior with `rng`.
-      4. The next observation per stream is determined by simulating
-         each stream's `B` matrix one step under its sampled action,
-         then sampling from the resulting `A·s` likelihood.
+    Each policy inference starts from the stream's fixed D and the current
+    observation. Separately, the environment propagates state distributions
+    via B[action] and samples observations from A @ distribution. There is
+    no sampled latent-state path, recursive filtering, or parameter learning.
+    The first observations are fixed by the caller (zero by default).
     """
     _require_pymdp()
     spec.validate()
+    if isinstance(horizon, bool) or not isinstance(horizon, (int, np.integer)) or horizon < 1:
+        raise ValueError(f"horizon must be a positive integer, got {horizon!r}")
     rng = np.random.default_rng(int(seed))
     n_streams = spec.num_streams()
     if initial_observations is None:
         initial_observations = tuple(0 for _ in range(n_streams))
     if len(initial_observations) != n_streams:
         raise ValueError(f"initial_observations length {len(initial_observations)} != num_streams={n_streams}")
+    _validate_observations(spec, initial_observations)
     obs = list(initial_observations)
+    agents = build_pymdp_agents(spec)
+    # Under the static-D protocol a given stream and observation always
+    # have the same posterior. Keep this cache local to one fixed ensemble.
+    posteriors: list[dict[int, ArrayF]] = [{} for _ in agents]
     states: list[ArrayF] = [s.D.copy() for s in spec.streams]
 
     steps: list[RolloutStep] = []
     for t in range(horizon):
-        mf = per_stream_policy_posterior(spec, obs)
-        # RedTeam Methods C6 (2026-05-20): pass the precomputed `mf` to
-        # avoid pymdp re-inference inside `coupled_policy_posterior`
-        # (used to be 2× pymdp calls per rollout step; now 1×).
+        mf: list[ArrayF] = []
+        for agent, observed, cache in zip(agents, obs, posteriors, strict=True):
+            if observed not in cache:
+                cache[observed] = _infer_stream(agent, observed)[0]
+            mf.append(cache[observed].copy())
         q_joint = coupled_policy_posterior(spec, obs, lam=lam, precomputed_mf=mf)
         action = _sample_from_joint(q_joint, rng)
         new_states: list[ArrayF] = []
         new_obs: list[int] = []
         for k in range(n_streams):
             s_kernel = spec.streams[k]
-            s_next = s_kernel.B[:, :, int(action[k])] @ states[k]
-            s_next = s_next / s_next.sum()
+            s_next = normalize(s_kernel.B[:, :, action[k]] @ states[k])
             new_states.append(s_next)
-            obs_dist = s_kernel.A @ s_next
-            obs_dist = obs_dist / obs_dist.sum()
+            obs_dist = normalize(s_kernel.A @ s_next)
             new_obs.append(int(rng.choice(obs_dist.size, p=obs_dist)))
         step = RolloutStep(
             t=t,
             observations=tuple(obs),
             mean_field_marginals=tuple(mf),
             coupled_joint=q_joint,
-            sampled_actions=tuple(int(a) for a in action),
+            sampled_actions=action,
+            state_distributions=tuple(states),
             total_correlation=total_correlation(q_joint),
         )
         steps.append(step)

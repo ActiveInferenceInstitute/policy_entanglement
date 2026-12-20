@@ -33,14 +33,13 @@ The Lean fragment is currently:
 - **`unsafe` / `partial` / `noncomputable`-free** — every declaration
   is total and constructive
 
-The Mathlib4 analytic payload (KL chain rule, matrix SVD, Bregman
-Taylor expansion) sits behind the witness boundary; a separate
-`MathlibProofs` library can discharge those payloads without touching
-the boundary fragment. The current `lean/MathlibProofs/` tree now
-discharges the headline real-valued free-energy decomposition through
-`free_energy_decomposition_full` and the general-$K$ finite-KL kernel,
-while the remaining witness-form rows still require row-specific
-payload proofs before promotion. See
+Keep analytic results in `lean/MathlibProofs/`. The Gibbs posterior
+theorem `PolicyEnergy.posterior_decomposition` uses the general-$K$
+finite-KL kernel and includes the stream and preference costs.
+The release gate audits named public theorems, a pinned list of
+required results and the exact dyadic observations in the Ising sweep.
+Keep new public theorem declarations at the start of a line inside
+one namespace per module. Update the generated theorem map and see
 [`lean/ActinfPolicyEntanglement/MathlibRefinementRoadmap.md`](lean/ActinfPolicyEntanglement/MathlibRefinementRoadmap.md)
 for the witness-payload-discharge plan.
 
@@ -180,7 +179,7 @@ revision history.)
 
 - **Two new Lean submodules.**
   [`SpectralWitnesses.lean`](lean/ActinfPolicyEntanglement/SpectralWitnesses.lean)
-  with `schmidtRank_upperSemicontinuous_witness` (Prop 8.2) and
+  with `schmidtRank_lowerSemicontinuous_witness` (Prop 8.2) and
   `sparsityRank_tradeoff_witness` (Thm 8.3); and
   [`ConnectionsWitnesses.lean`](lean/ActinfPolicyEntanglement/ConnectionsWitnesses.lean)
   with `hierarchicalAIF_lambda_limit_witness` (Thm 17.1) and
@@ -307,7 +306,7 @@ the other so the two stay in sync.
 | Free energies, entropies, total correlation | [`FreeEnergy`](lean/ActinfPolicyEntanglement/FreeEnergy.lean) | [`src/lean/free_energy.py`](src/lean/free_energy.py) |
 | e/m-flatness, m-projection, Pythagorean | [`Geometry`](lean/ActinfPolicyEntanglement/Geometry.lean) | [`src/lean/geometry.py`](src/lean/geometry.py) |
 | Bipartite mean-field factorization, archetypes | [`Spectral`](lean/ActinfPolicyEntanglement/Spectral.lean) | [`src/lean/spectral.py`](src/lean/spectral.py) |
-| Schmidt rank upper-semicontinuity, sparsity-rank envelope | [`SpectralWitnesses`](lean/ActinfPolicyEntanglement/SpectralWitnesses.lean) | (round-3 witness payload) |
+| Schmidt rank lower-semicontinuity, sparsity-rank envelope | [`SpectralWitnesses`](lean/ActinfPolicyEntanglement/SpectralWitnesses.lean) | (round-3 witness payload) |
 | Hierarchical AIF λ-limit, sophisticated-inference embedding | [`ConnectionsWitnesses`](lean/ActinfPolicyEntanglement/ConnectionsWitnesses.lean) | (round-3 witness payload) |
 | Heterogeneous VFE / EFE, coupling tax (Thm 9.1) | [`Heterogeneous`](lean/ActinfPolicyEntanglement/Heterogeneous.lean) | [`src/lean/heterogeneous.py`](src/lean/heterogeneous.py) |
 | K=2 Bernoulli toy | [`BernoulliToy`](lean/ActinfPolicyEntanglement/BernoulliToy.lean) | [`src/lean/bernoulli_toy.py`](src/lean/bernoulli_toy.py) |

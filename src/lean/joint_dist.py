@@ -30,13 +30,41 @@ def is_pmf(q: ArrayF, atol: float = 1e-9) -> bool:
     return bool(np.all(qa >= -atol)) and bool(abs(qa.sum() - 1.0) <= atol)
 
 
-def normalize(q: ArrayF) -> ArrayF:
-    """Divide by the total mass; raises if `q` sums to zero."""
+def _nonnegative_mass(q: ArrayF, name: str) -> ArrayF:
+    """Check individual masses without silently rescaling the input."""
     qa = _as_float64(q)
-    s = qa.sum()
-    if s <= 0.0:
-        raise ValueError(f"cannot normalize a non-positive mass: total={s}")
-    return np.asarray(qa / s, dtype=np.float64)
+    if not np.all(np.isfinite(qa)) or np.any(qa < 0):
+        raise ValueError(f"{name} must contain finite, non-negative masses")
+    return qa
+
+
+def normalize(q: ArrayF) -> ArrayF:
+    """Normalize finite non-negative weights without overflowing the sum."""
+    qa = _nonnegative_mass(q, "q")
+    peak = qa.max(initial=0.0)
+    if peak == 0.0:
+        raise ValueError("cannot normalize a non-positive mass: total=0.0")
+    scaled = qa / peak
+    return np.asarray(scaled / scaled.sum(), dtype=np.float64)
+
+
+def _log_product(marginals: Sequence[ArrayF], *, strict_positive: bool = False) -> ArrayF:
+    """Log of a product measure. Structural zeros stay at negative infinity."""
+    if not marginals:
+        raise ValueError("a product measure requires at least one stream")
+    logs: list[ArrayF] = []
+    for k, marginal in enumerate(marginals):
+        m = _nonnegative_mass(marginal, f"stream {k} marginal")
+        if m.ndim != 1 or not np.any(m > 0):
+            raise ValueError(f"stream {k}: expected a vector with positive total mass")
+        if strict_positive and np.any(m == 0):
+            raise ValueError(f"stream {k}: zero prior mass violates strict_positive_marginals=True")
+        with np.errstate(divide="ignore"):
+            logs.append(np.log(m))
+    joint = logs[0]
+    for vector in logs[1:]:
+        joint = np.add.outer(joint, vector)
+    return joint
 
 
 def mean_field_to_joint(marginals: Sequence[ArrayF]) -> ArrayF:
@@ -79,8 +107,8 @@ def is_mean_field(q: ArrayF, atol: float = 1e-9) -> bool:
     """Predicate: `q` factorizes as the outer product of its marginals.
 
     Mirrors ``ActinfPolicyEntanglement.IsMeanField``.  Numerically: a
-    joint is mean-field iff the L1 distance from the m-projection product
-    is zero.
+    joint is mean-field iff the maximum absolute entrywise difference
+    from its m-projection is at most `atol`.
     """
     qa = _as_float64(q)
     proj = mean_field_to_joint(joint_marginals(qa))

@@ -31,13 +31,13 @@ Bare imports (`from coupling import …`) are no longer supported.
 | Module | Mirrors Lean | Contents |
 |---|---|---|
 | [`lean/joint_dist.py`](lean/joint_dist.py) | `JointDist` | `is_pmf`, `is_non_negative`, `normalize`, `mean_field_to_joint`, `joint_marginal`, `joint_marginals`, `is_mean_field`, `m_projection` |
-| [`lean/coupling.py`](lean/coupling.py) | `Coupling` | `trivial_coupling`, `entangled_prior_unnormalised`, `entangled_prior`, `entangled_posterior`, `expected_value`, `entangled_log_weight_affine_in_lambda`, `coupling_log_weight` |
+| [`lean/coupling.py`](lean/coupling.py) | `Coupling` | `trivial_coupling`, `entangled_prior_unnormalised`, `entangled_prior`, `entangled_posterior`, `entangled_posterior_limit`, `expected_value`, `entangled_log_weight_affine_in_lambda`, `coupling_log_weight` |
 | [`lean/free_energy.py`](lean/free_energy.py) | `FreeEnergy` | `shannon_entropy`, `kl_divergence`, `joint_entropy`, `marginal_entropy`, `total_correlation`, `total_correlation_via_kl`, `free_energy`, `marginal_free_energy` |
 | [`lean/geometry.py`](lean/geometry.py) | `Geometry` | `is_in_mean_field_submanifold`, `m_projection_minimises_kl`, `pythagorean_residual`, `is_e_geodesic`, `revertibility`, `coupling_pays_off`, `coupling_log_weight_affine_check` |
-| [`lean/spectral.py`](lean/spectral.py) | `Spectral` | `Archetype`, `schmidt_rank`, `schmidt_decomposition`, `entanglement_entropy`, `schmidt_rank_one_iff_mean_field`, `tensor_train_ranks`, `entanglement_spectrum`, `archetype_marginal_pattern` |
+| [`lean/spectral.py`](lean/spectral.py) | `Spectral` | `Archetype`, `schmidt_rank`, `schmidt_decomposition`, `entanglement_entropy`, `schmidt_rank_one_iff_mean_field`, `tensor_train_ranks`, `tensor_train_rank_bounds`, `mps_decomposition`, `mps_marginals`, `entanglement_spectrum`, `archetype_marginal_pattern` |
 | [`lean/bernoulli_toy.py`](lean/bernoulli_toy.py) | `BernoulliToy` | `ising_coupling`, `symmetric_mean_field_prior`, `ising_mutual_information`, `ising_joint_posterior`, `empirical_mutual_information`, `optimal_lambda`, `ising_free_energy_curve`, `coupling_phase_at`, `is_mean_field_at_zero` |
-| [`lean/heterogeneous.py`](lean/heterogeneous.py) | `Heterogeneous` | `InferenceMode`, `is_planning_stream`, `is_reflexive_stream`, `is_purely_reflexive`, `is_purely_planning`, `is_heterogeneous`, `coupling_norm_sq`, `fixed_reflexive_posterior`, `coupling_tax`, `quadratic_bound_curvature`, `coupling_tax_within_quadratic_bound` |
-| [`lean/decomposition.py`](lean/decomposition.py) | `Decomposition` | `DecompositionTerms`, `sum_marginal_free_energies`, `coupling_cost_term`, `coupling_prior_term`, `multi_information_term`, `total_correlation_gain`, `entanglement_decomposition_rhs`, `free_energy_against_entangled_prior`, `decomposition_at_zero`, `coupling_pays_for_itself` |
+| [`lean/heterogeneous.py`](lean/heterogeneous.py) | `Heterogeneous` | `InferenceMode`, `is_planning_stream`, `is_reflexive_stream`, `is_purely_reflexive`, `is_purely_planning`, `is_heterogeneous`, `coupling_norm_sq`, `fixed_reflexive_posterior`, `coupling_tax`, `coupling_tax_bound`, `coupling_tax_lambda_limit`, `coupling_tax_example`, `quadratic_bound_curvature`, `coupling_tax_within_quadratic_bound` |
+| [`lean/decomposition.py`](lean/decomposition.py) | `Decomposition` | `DecompositionTerms`, `sum_marginal_free_energies`, `coupling_cost_term`, `coupling_prior_term`, `multi_information_term`, `total_correlation_gain`, `entanglement_decomposition_rhs`, `free_energy_against_entangled_prior`, `decomposition_at_zero`, `free_energy_slopes`, `coupling_verdict`, `coupling_pays_for_itself` |
 | [`lean/invariants.py`](lean/invariants.py) | (no Lean mirror — numerical-witness layer) | `SweepGrid`, `ising_invariants`, `free_energy_invariants`, `optimal_lambda_invariants`, `phase_invariants`, `marginal_invariants`, `decomposition_invariants`, `coupling_pays_invariants`, `affine_log_weight_invariants`, `all_invariants` (depends on project-local `reporting.interactive_dashboard.Invariant`) |
 
 ### [`simulation/`](simulation/) — pymdp POMDP harness
@@ -97,8 +97,8 @@ Bare imports (`from coupling import …`) are no longer supported.
   message; out-of-range indices raise `IndexError`.
 * **Determinism**: no module-level RNG; tests use
   `np.random.default_rng(seed=…)`.
-* **Numerical hygiene**: `_safe_log` in `lean/free_energy.py` floors at
-  `1e-300` so `q · log q` is stable at zero entries.
+* **Support**. Sum entropy over positive trial mass. KL and free energy
+  are infinite if the trial assigns mass outside the reference support.
 
 ## Coverage snapshot
 

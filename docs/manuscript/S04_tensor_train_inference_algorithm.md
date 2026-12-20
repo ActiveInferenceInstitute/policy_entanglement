@@ -1,111 +1,90 @@
 # Tensor-Train Inference Algorithm: Bond-Dimension Sweep, MPS Contraction, and Sparsity-Rank Tradeoff
 
-For coupling potentials representable as tensor trains (TT) with low
-bond rank $r$, the λ-entangled posterior admits efficient inference and
-sampling via standard matrix-product-state (MPS) machinery
-[@orus-2014; @schollwock-2011]. Throughout
-this appendix, $r$ denotes the maximal bond dimension of the TT
-contraction; $r$ is the parameter that controls the time / memory
-trade-off and corresponds to the Schmidt rank of the bipartite reshape
-of $q_\lambda$ across any cut along the train.  Companion code:
-[`src/lean/spectral.py`](../../src/lean/spectral.py) exposes the rank and
-entropy diagnostics used in the current figures; the dense empirical
-suite computes the small-$K$ witnesses directly, while the full TT
-contraction algorithm below is an engineering extension of that current
-rank evidence.
+The cost of marginalization depends on the ranks of the posterior
+tensor in the chosen stream order. We first bound these ranks using
+the interaction scopes. We then give a contraction algorithm for
+a supplied tensor train [@orus-2014; @schollwock-2011].
 
 ## Tensor-train representation of J
 
-Suppose $J(\pi) = J(\pi^1, \dots, \pi^K)$ admits a TT representation
-with bond dimension $r$:
+A score $J$ with a tensor-train representation has the form
 
 [[EQ:tensor_train_score]]
 
-with boundary indices $a_0 = a_K = 1$.  Each tensor $A^{(k)}$ has
-shape $(r,|\Pi^k|,r)$ except at the boundaries.
+with boundary indices $a_0=a_K=1$. Each interior index connects
+adjacent cores. A small index range can make the score inexpensive
+to represent, but entrywise exponentiation can increase rank.
+For example, take uniform priors, zero costs, and $J_{ij}=ij$ on
+consecutive indices starting at zero. The score has rank one.
+For positive coupling the weights $e^{\lambda ij}$ form a Vandermonde
+matrix with distinct bases $e^{\lambda i}$ and full rank.
 
 ## The exponential map
 
-The pointwise exponential of a TT is *not* itself low-rank in
-general, but for *additive-form* couplings $J = \sum_e J_e$ over a
-local interaction graph $e \in \mathcal{E}$ (the practically
-relevant case — pairwise / triplet couplings between adjacent
-streams), the factorization
+Suppose the effective score $J-\gamma K_c$ is a sum of local terms
+$S_e$, each depending on the streams in a scope $e$. Then
 
 [[EQ:edge_factor_product]]
 
-is a product of bond-dimension-bounded operators that contracts
-into a TT of bond dimension $r' = O(r^d)$ where $d$ is the maximum
-order of an interaction.  For pairwise couplings, $r' = O(r^2)$.
+At a cut with left and right stream sets $L,R$, define
+$d(U)=\prod_{k\in U}|\Pi^k|$ with $d(\varnothing)=1$.
+The unfolding of a local factor has at most $d(e\cap L)$ distinct
+rows and $d(e\cap R)$ distinct columns. Its rank is bounded by the
+smaller count. The product argument in [[THMREF:thm_7_3]] gives the
+following uniform ceiling for the posterior rank across this cut.
+
+[[EQ:crossing_rank_bound]]
+
+The [numerical companion](../../src/lean/spectral.py)
+`tensor_train_rank_bounds` computes this ceiling from the stream
+dimensions and scopes alone. For a chain ordered along its edges,
+a single pair factor crosses each cut. Reordering streams may leave
+many pair factors spanning the same cut. Interaction order alone
+therefore cannot predict contraction cost.
 
 ## Inference cost
 
-Per-pass cost of computing $q_\lambda$, its marginals, and its
-log-partition is
+Suppose the unnormalized posterior is available as a train of cores
+$B_k(i)$ with unit boundary ranks and largest internal rank $r'$.
+Summing each core over its policy index gives a transfer matrix
+$T_k=\sum_i B_k(i)$. Contracting the matrices in order gives the
+total mass. Computing all one-site marginals by the sweeps below
+has arithmetic cost
 
 [[EQ:tensor_inference_complexity]]
 
-where $|\Pi_{\max}| = \max_k |\Pi^k|$.  Compared to dense inference
-(which is $\mathcal{O}\!\big(\prod_k |\Pi^k|\big)$), this is
-exponentially cheaper whenever $r' \ll \prod_k |\Pi^k|^{1/2}$.
-
-## Sampling
-
-Standard MPS conditional sampling [@orus-2014; @han-2018]: draw $\pi^1$
-from its marginal, condition the remaining streams, draw $\pi^2$, and
-so on.  Each conditional draw is an $\mathcal{O}(|\Pi_{\max}|\,r'^2)$
-operation; total $\mathcal{O}(K\,|\Pi_{\max}|\,r'^2)$ per sample.
+where $|\Pi_{\max}|=\max_k|\Pi^k|$. This estimate starts with the
+cores. Constructing them by decomposing a dense posterior already
+requires storage proportional to its full policy space.
 
 ## Marginal extraction
 
-Marginals $q_\lambda^k$ are extracted by tracing out all other
-streams from the TT, an $\mathcal{O}(K\,|\Pi_{\max}|\,r'^2)$ operation.
-The Python companion implements this end-to-end for the dense (small
-$K$) case in `src/lean/joint_dist.py`; a sparse TT contraction version
-would extend the same interface rather than change the theorem statement.
+Store the suffix vectors $v_k=T_{k+1}\cdots T_K$ in a right-to-left
+sweep. Start the forward sweep with a unit prefix. At site $k$,
+the prefix $u_k=T_1\cdots T_{k-1}$ gives marginal mass
+$u_k B_k(i)v_k$ for policy $i$. Advance by setting $u_{k+1}=u_k T_k$.
+Every marginal sums to the same total mass. Divide by that mass if
+the train represents unnormalized weights.
 
-## Bond-dimension recursion
+The Python helper `mps_marginals` preserves the input mass so that
+normalization errors remain visible. It accepts signed cores, as
+produced by `mps_decomposition`. Individual entries of those cores
+need no probability interpretation. The empirical suite reports
+dense rank profiles in
+[`output/data/manuscript_variables.json`](../../output/data/manuscript_variables.json)
+and [[SECREF:spectral.multistream_tt]].
 
-The bond dimensions of the contracted TT for $q_\lambda$ obey a
-*compositional recursion* over the interaction graph.  Order the
-streams $1, 2, \dots, K$ along the train and define the *partial
-bond rank* $r_k(\lambda)$ as the Schmidt rank of the bipartite
-factorization $\{1,\ldots,k\} \mid \{k+1,\ldots,K\}$ of $q_\lambda$.
-Then:
+## Sampling
 
-* **Lower bound (rank-additivity at the boundary).**  $r_k(0) = 1$
-  for every $k$ (mean-field has rank one across every cut).
-* **Upper bound (sparsity ⟹ low rank).**  If $J$ has TT rank
-  $\leq r$ across the cut at $k$, then $r_k(\lambda) \leq r^2$ for
-  every $\lambda$ — pairwise interactions saturate at this bound; a
-  $d$-clique of streams pushes it to $r_k \leq r^d$.
-* **Monotone growth.**  $r_k(\lambda)$ is non-decreasing in $\lambda$
-  on every cut where $J$ is non-trivial — the symmetry-breaking
-  transitions of [[SECREF:spectral.births]] are the discrete jumps in
-  $r_k(\lambda)$.
-
-The recursion is exploited algorithmically in the *DMRG-style sweep*:
-fix all bonds except one, solve a local generalized-eigenvalue
-problem to update that bond, advance.  Each sweep is
-$\mathcal{O}(K\,|\Pi_{\max}|^2\,r_{\max}^3)$; convergence in
-$\mathcal{O}(\log(1/\varepsilon))$ sweeps for KL accuracy
-$\varepsilon$ is standard for log-concave coupling potentials
-[@verstraete-2008; @orus-2014; @han-2018].  The numerical companion records the
-empirical $r_k$ profile across stream counts $K \in \{2,3,4,5\}$ —
-see the `tt_ranks_K2`–`tt_ranks_K5` variables in
-[`output/data/manuscript_variables.json`](../../output/data/manuscript_variables.json),
-exposed in prose at [[SECREF:spectral.multistream_tt]].
+For a nonnegative joint law, retain the same suffix vectors. Replace
+the prefix by the product of the core slices for policies already
+sampled. Normalize the resulting vector of conditional masses before
+each draw. This describes a sampling extension. The implemented
+routine computes unconditional marginals.
 
 ## Approximate compression
 
-When the exact TT rank of $\exp(\lambda J)$ exceeds a budget $r_{\max}$,
-truncated SVD across each bond gives a rank-$r_{\max}$ approximation
-with controlled KL error.  This is the standard
-*matrix-product-operator* / *MPO-MPS* contraction trick.
-
-## Connection to the sparsity–rank tradeoff
-
-[[THMREF:thm_7_3]] (sparsity-rank tradeoff): a TT coupling potential of
-bond dim $r$ produces a posterior with TT rank bounded by $r'$ as
-above.  This is the formal counterpart of the practical observation
-that *low-rank couplings give cheap posteriors*.
+Truncating singular values controls a matrix norm. The reconstructed
+tensor can have negative entries or lose support, and forward KL can
+be infinite even for a small absolute error. Check positivity, total
+mass and support before interpreting a compressed train as a posterior.

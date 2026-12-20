@@ -83,13 +83,20 @@ multi-information
 
 [[EQ:normalized_correlation_ratio]]
 
-At $\lambda = 0$ we have $\eta(q_0) = 0$ (perfect factorization
-across streams; policy posteriors are conditionally independent given
-marginals); at $\lambda > 0$, $\eta(q_\lambda) > 0$ measures the
-leakage of cross-stream information that would be lost under a
-mean-field projection. We emphasize this is a policy-space analog,
-not a recovery of the state-space Markov-blanket construction; the
-two are formally distinct.
+Each stream is a projection of the joint policy, so $H(q^k)\le H(q)$.
+Summing over streams and subtracting $H(q)$ gives the upper bound.
+The bound is sharp. Take three streams that copy the same fair bit.
+Their joint entropy is $\log 2$, their total correlation is $2\log 2$,
+and their leakage is two. Thus the complementary separation $1-\eta(q)$
+can be negative. We leave both ratios undefined at zero joint entropy.
+
+Leakage vanishes exactly for a product law. In particular it vanishes at
+$\lambda=0$ under the product assumptions, and remains zero at positive
+coupling when the effective score is additive across streams. The
+`Information` module proves the entropy identity, bounds and equality
+case for strictly positive finite laws. The policy-space analogy alone
+does not supply the conditional independence relations of a state-space
+Markov blanket.
 
 ## CEREBRUM and case-grammar approaches
 

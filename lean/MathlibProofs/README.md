@@ -1,123 +1,98 @@
-# `MathlibProofs/` — Mathlib4 Scope Note
+# MathlibProofs
 
-This directory records the Mathlib4 scope for the policy-entanglement
-project. It now contains an independently buildable Lake package with
-the headline real-valued free-energy decomposition
-(`MathlibProofs.free_energy_decomposition_full`), the general-$K$
-finite-KL kernel (`MathlibProofs.entanglement_decomposition_generalK`),
-supporting KL / cross-term lemmas, and two small Mathlib rank-plumbing
-theorems (`MathlibProofs.vecMulVec_rank_le_one`,
-`MathlibProofs.rank_le_one_of_pointwise_factorization`).  The package
-builds with 0 `sorry` / `axiom` and is audited by
-`scripts/build_mathlib_proofs.py` for foundational-only `#print axioms`
-on the keystone declarations. This is the *real-ℝ idealization* of the
-headline decomposition; it is still **not** a verified
-Float$\leftrightarrow\mathbb{R}$ bridge, and it does not automatically
-promote the remaining witness-form rows. The stock-Lean boundary
-fragment in [`../ActinfPolicyEntanglement/`](../ActinfPolicyEntanglement/)
-remains the validated fast theorem surface; this package is the
-separate analytic discharge layer.
+[`MathlibProofs.lean`](MathlibProofs.lean) exports finite real-valued
+proofs of the policy identities, bounds and limits. This Lake package
+uses [Mathlib v4.35.0](lakefile.lean). The
+[stock Lean package](../ActinfPolicyEntanglement/) has its own build and
+manuscript registry. The [refinement roadmap](../ActinfPolicyEntanglement/MathlibRefinementRoadmap.md)
+maps those entries to the results here and records the remaining limits.
 
-## Current Contract
+## Build and audit
 
-The current boundary build uses stock Lean 4 v4.35.0 under
-[`../ActinfPolicyEntanglement/`](../ActinfPolicyEntanglement/) and enforces:
-
-* 0 strict `sorry`;
-* 0 `axiom`;
-* 0 `unsafe` / `partial` / `noncomputable`;
-* 0 `Mathlib` imports in the boundary fragment.
-
-Witness-form theorems expose their analytic payloads as typed `structure`
-fields. The boundary fragment checks the API shape and theorem wiring; it
-does not pretend that KL chain rules, Bregman expansions, SVD facts, or
-measure-tightness lemmas have already been derived inside Mathlib. The
-current MathlibProofs theorems prove the headline real-valued
-decomposition and validate the separate-package route for future
-row-specific witness payloads.
-
-From the repository root, check the complete real-valued package with
+Run the following from the repository root.
 
 ```bash
 uv run --locked --group sim python scripts/build_mathlib_proofs.py
 ```
 
-That command is separate from `scripts/build_lean.py`; it must not become a
-way to smuggle Mathlib imports into the boundary package.
+The [gate](../../src/lean/mathlib_proofs_gate.py) attempts to fetch the
+dependency cache, runs `lake build` and checks local warnings and forbidden
+tokens. It imports `MathlibProofs` in a fresh Lean file and runs
+`#print axioms` for required results and public theorem and lemma names
+discovered in the source. Missing results, unreadable responses and
+dependencies beyond `propext`, `Classical.choice` and `Quot.sound` fail
+the audit. A successful audit writes the dependencies by declaration to
+`output/reports/mathlib_axioms.json`.
 
-## Where Mathlib4 Belongs
+## What the Ising audit certifies
 
-Mathlib4 belongs in a **separate additive library** that imports the boundary
-fragment and constructs the existing witness structures from Mathlib lemmas.
-That separation is deliberate:
+For the symmetric two-stream Ising grid, both stream costs and the
+preference coupling vanish. `PolicyEnergy.zero_cost_energy` proves
+that the exact Gibbs free energy is then zero. The gate converts each
+observed binary64 coupling and both sides of the numerical decomposition
+to exact dyadic rationals. For each point Lean checks that the two
+values have absolute value at most `10⁻⁹` and differ by at most `10⁻⁹`.
+`PolicyEnergy.zero_cost_residual` transfers these bounds to the real
+objective.
 
-| Reason | Consequence |
-|---|---|
-| Boundary theorem names stay stable. | Manuscript `[[LEAN:<label>]]` tokens keep resolving to the same declarations. |
-| The stock-Lean hygiene gate remains fast and strict. | Accidental Mathlib imports cannot hide `sorry` / axiom regressions in the boundary. |
-| Analytic dependencies are explicit. | Each witness says exactly which KL, entropy, convexity, rank, or tightness fact is still external to the boundary. |
+The generated proofs appear in `output/reports/IsingSweep.lean`.
+The JSON report separates their dependencies (`sweep`) from those of
+the imported library (`theorems`). These pointwise certificates apply
+to the supplied outputs. A general rounding guarantee for the Python
+operations or Lean `Float` remains open.
 
-## Mathlib4 Target Map
+## Which distribution enters the identity?
 
-| Boundary witness payload | Mathlib4 area |
-|---|---|
-| finite KL / entropy chain rule | PMF / finite-measure probability, finite sums, logarithms, and KL-style entropy identities |
-| convexity and local Taylor behavior in `λ` | Convex analysis, differentiability / Taylor expansion, real logarithm and exponential facts |
-| Bregman / quadratic coupling-tax envelope | Taylor and local convex-analysis primitives; no current Mathlib Bregman module is assumed by the manuscript |
-| rank and spectral continuity | Matrix rank, semicontinuity, tensor-product and finite-dimensional linear-algebra infrastructure |
-| hierarchical concentration and recursive embedding | measure tightness, KL convergence, and recursive fixed-point infrastructure |
-
-## Implemented Slices
-
-The built slice is intentionally scoped:
-
-| Declaration | Source dependency | What it proves | What it does not prove |
-|---|---|---|---|
-| `MathlibProofs.free_energy_decomposition_full` | finite real PMFs, log/exp, normalization, general-K KL kernel, cross-term lemmas | the full S01 real-valued free-energy decomposition for the genuine entangled posterior | no Float bridge; no automatic promotion of other witness rows |
-| `MathlibProofs.entanglement_decomposition_generalK` | finite sums over strictly-positive normalized real distributions | multi-information non-negativity, KL chain-rule split, and m-projection minimality for general `K` | no Float bridge; no SVD / convexity / tightness payloads |
-| `MathlibProofs.klReal_split_via_intermediate` | finite KL algebra | KL split through an intermediate distribution | no standalone theorem-row promotion beyond the compiled headline discharge |
-| `MathlibProofs.crossTerm_matches_K2` / `MathlibProofs.crossTerm_matches_of_equal_marginals` | finite marginal algebra | the cross-term identities used by the capstone proof | no Float bridge |
-| `MathlibProofs.vecMulVec_rank_le_one` | `Mathlib.LinearAlgebra.Matrix.Rank` / `Matrix.rank_vecMulVec_le` | any matrix outer product has rank at most one | no Proposition 8.1 promotion by itself; no KL/entropy witness is discharged |
-| `MathlibProofs.rank_le_one_of_pointwise_factorization` | same rank API plus extensional equality to `Matrix.vecMulVec` | any pointwise-factorized matrix has rank at most one | still no Proposition 8.1 promotion; this is readiness plumbing, not the row-specific discharge |
-| `MathlibProofs.klReal_nonneg` | `Real.log_le_sub_one_of_pos`, finite sums over a `Fintype` | KL divergence is non-negative for strictly-positive real finite distributions with both sums equal to one | no Float bridge by itself |
-| `MathlibProofs.klReal_self_eq_zero` | real division/log simplification | KL self-distance is zero under strict positivity | no boundary theorem row is promoted |
-| `MathlibProofs.klReal_minimises_of_pythagorean` | `klReal_nonneg` plus a supplied Pythagorean identity | m-projection minimality follows from the Pythagorean decomposition and KL non-negativity | the Pythagorean identity itself remains a supplied hypothesis |
+* [FiniteKL](MathlibProofs/FiniteKL.lean) proves
+  `MathlibProofs.free_energy_decomposition_at` for any strictly positive,
+  normalized trial law on a finite product. The specialization
+  `free_energy_decomposition_full` uses `entangledPosterior`, the
+  normalized **coupled prior** obtained by tilting product priors by `J`.
+* [PolicyEnergy](MathlibProofs/PolicyEnergy.lean) includes the stream
+  costs and preference coupling. With positive normalized priors, the
+  **Gibbs posterior** tilts the cost-adjusted base by `S = J − γ Kc`.
+  `PolicyEnergy.posterior_decomposition` applies the identity to this
+  law. `freeEnergy_eq_logPartition_difference` identifies the resulting
+  objective with the prior log partition minus the posterior log partition.
+* [Curvature](MathlibProofs/Curvature.lean) proves the second derivative
+  and a quadratic Taylor expansion with cubic remainder on `[0,b]` for
+  `b > 0`. For the policy objective, curvature is the prior variance of
+  `J` minus the posterior variance of `S`. On a nontrivial interval,
+  convexity is equivalent to nonnegative curvature throughout. Negative
+  curvature at zero gives strict concavity on a right neighborhood.
 
 ## Finite attainment
 
-Let $F(x)$ be the log of a positive finite exponential sum with scores $f$
-minus the log of another with scores $g$. Weights must be strictly positive
-on each nonempty support. In the policy model take $f=J$ and
-$g=J-\gamma K_c$ on their respective supports. Write $d=\max f-\max g$.
+[FiniteCriterion](MathlibProofs/FiniteCriterion.lean) considers a
+difference of log partitions on `[0,∞)` with strictly positive weights
+on two nonempty finite supports. Write `Δ` for the first maximum score
+minus the second, each taken on its own support.
 
-| Module | What the proof supplies |
-| --- | --- |
-| [SupportMaxima](MathlibProofs/SupportMaxima.lean) | The derivative tends to $d$, including when scores tie. |
-| [TailCriterion](MathlibProofs/TailCriterion.lean) | Initial descent and $d>0$ imply a positive global minimizer, even without convexity. Analyticity prevents a convex descending function from flattening on an interval. |
-| [Stationarity](MathlibProofs/Stationarity.lean) | For a continuous nondecreasing derivative with initial descent and no interval of zeros, a positive limiting slope is necessary and sufficient for a unique positive minimum. |
-| [TopMass](MathlibProofs/TopMass.lean) | When $d=0$ the limit is the log ratio of the total weights of all maximizers on each side. |
-| [FiniteCriterion](MathlibProofs/FiniteCriterion.lean) | Assembles the results for finite positive sums and proves analyticity. Convexity on the nonnegative ray and initial descent imply uniqueness and attainment exactly when $d>0$. For equal maxima, attainment is equivalent to some finite value at or below the limit, even without convexity. |
-| [PolicyOptimumAudit](MathlibProofs/PolicyOptimumAudit.lean) | A strictly convex binary example starts with slope $-1/18$ and approaches $\log(18/5)$ from above. No finite minimizer exists. |
+* With `F′(0) < 0` and `Δ > 0`, `attained_of_max_gap` gives a positive
+  global minimizer even without convexity.
+* With initial descent and convexity, `unique_iff_max_gap` gives a unique
+  positive minimizer exactly when `Δ > 0`. For `Δ ≤ 0`,
+  `no_minimum_of_max_le` rules out every finite minimizer.
+* For equal maxima, `equal_maxima_criterion` needs neither convexity nor
+  initial descent. The minimum is attained exactly when a finite point
+  reaches or falls below the limiting log ratio of total weights on the
+  two maximizing sets.
 
-The gate checks nine imported results alongside the original nine declarations.
-The package proves statements over real numbers. Instantiating each policy
-model still requires establishing its supports, weights, initial slope and
-any convexity hypothesis. These proofs do not verify floating-point arithmetic.
+[SupportMaxima](MathlibProofs/SupportMaxima.lean) computes the limiting
+slope, [TopMass](MathlibProofs/TopMass.lean) handles ties, and
+[Stationarity](MathlibProofs/Stationarity.lean) and
+[TailCriterion](MathlibProofs/TailCriterion.lean) supply the calculus
+and analytic arguments. [PolicyOptimumAudit](MathlibProofs/PolicyOptimumAudit.lean)
+gives a strictly convex example with `F′(0) = −1/18` that decreases to
+`log(18/5)` without attaining it.
 
-## Next Integration Slice
+## Further finite results
 
-Connect these finite log-partition results to the policy-specific boundary
-witnesses. Keep each row at its recorded status until its hypotheses and
-translation to the boundary representation have been checked.
-
-The generated readiness table in
-[`../../docs/reference/_theorem_map.md`](../../docs/reference/_theorem_map.md#mathlib4-discharge-readiness)
-is the audit-facing checklist for this sequence. It is generated from
-the theorem registry and fails if a newly registered theorem lacks a
-Mathlib-readiness decision.
-
-Any additional theorem file added here must be a real `.lean` source file
-with a local Lake configuration, a Mathlib-compatible toolchain, and a green
-`lake build` before the manuscript may cite it as source for a boundary
-witness. Draft pseudo-code is not kept in this directory because it is too
-easy for readers to confuse it with validated Lean.
+| Module | Scope |
+|---|---|
+| [Geodesic](MathlibProofs/Geodesic.lean) | `meanField_eFlat` proves that normalized log interpolation preserves positive product laws on finite, possibly different alphabets. `posterior_log_affine` makes the log posterior affine in the coupling after adding back the log partition. |
+| [Information](MathlibProofs/Information.lean) | For a positive joint law, total correlation equals KL to the product of its marginals. The Pythagorean identity gives optimality among positive products. With positive joint entropy, `0 ≤ I/H ≤ K − 1` and separation is `1 − I/H`. |
+| [CouplingTax](MathlibProofs/CouplingTax.lean) | For a nonnegative normalized product base, pin selected factors to that base and take the remaining marginals from the tilted law. KL from the tilt to this product is at most KL to the base, hence at most `λ²R²/8` for score range `R` on the positive support. The bound includes structural zeros and either sign of `λ`. |
+| [Spectral](MathlibProofs/Spectral.lean) | On a finite table of mass one, product factorization, rank one and zero entropy of normalized squared singular values are equivalent. Exact rank is lower semicontinuous along continuous tables. Crossing factors bound rank at each cut after exponentiation. |
+| [Concentration](MathlibProofs/Concentration.lean) | For positive weights on a nonempty finite support, the tilt converges to the base renormalized over all maximizers. KL from this limit to the finite tilt tends to zero. With support loss, the reverse divergence is infinite at every finite coupling. |
+| [Lookahead](MathlibProofs/Lookahead.lean) | With finite actions and observations and positive conditional laws, `gibbs_minimizes` proves the one-step optimum. `value_eq_path_vfe` identifies the recursive value at any finite horizon with the path free energy of the Gibbs rollout. |

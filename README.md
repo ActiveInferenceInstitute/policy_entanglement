@@ -76,8 +76,8 @@ that `lake build` checks. **Reader: do not conflate** that count with
 |---|---:|---|
 | **Substantive algebraic proofs** (`Scalar`, `Coupling`, `Decomposition.entanglement_decomposition_four_terms_*`, `couplingVerdict_correct`, `Spectral.schmidtRankOne_iff_isBipartiteMeanField`, plus their forwarders) | ~15 | Genuine algebraic identities discharged via `CommScalar` typeclass + tactic chains. These would not type-check if false. |
 | **Definitional unfoldings via `rfl`** (`mfImage_isMeanField`, `totalCorrelation_def`, `BernoulliToy.*_total`, the two `Bipartite` corollaries) | ~10 | True by construction; locks definitions to their unfolded shapes. Cheap content but useful for downstream callers. |
-| **Witness extractors** (11 witness-form theorems: `entanglement_decomposition`, `freeEnergy_convex_in_lam_witness`, `dualFlat_pythagorean_witness`, `couplingTax_quadratic_bound`, `couplingTax_small_lambda_tolerance`, `freeEnergy_localConcavity_at_zero_witness`, `schmidtRank_upperSemicontinuous_witness`, `sparsityRank_tradeoff_witness`, `hierarchicalAIF_lambda_limit_witness`, `sophisticatedInference_embedding_witness`, `markovBlanket_separation_identity_witness`) | 11 | Typed-API contracts. The analytic identity is supplied by the caller as a `structure` field; the boundary fragment extracts and re-publishes it. **These are not stand-alone proofs of the underlying mathematical claims.** They commit any caller, including a separate Mathlib4 discharge layer, to a specific decomposition shape and parameter-threading discipline; the underlying claims are verified *numerically* by the Python companion in `src/lean/` and at 47 dashboard invariants. |
-|| **Filler / `Monotonicity` re-exports of Lean core** | ~20 | Re-named wrappers around `Nat.le_refl`, `Nat.zero_le`, etc.  Useful for naming consistency; not framework content. |
+| **Witness extractors** (11 witness-form theorems: `entanglement_decomposition`, `freeEnergy_convex_in_lam_witness`, `dualFlat_pythagorean_witness`, `couplingTax_quadratic_bound`, `couplingTax_small_lambda_tolerance`, `freeEnergy_localConcavity_at_zero_witness`, `schmidtRank_lowerSemicontinuous_witness`, `sparsityRank_tradeoff_witness`, `hierarchicalAIF_lambda_limit_witness`, `sophisticatedInference_embedding_witness`, `markovBlanket_separation_identity_witness`) | 11 | Typed-API contracts. The analytic identity is supplied by the caller as a `structure` field; the boundary fragment extracts and re-publishes it. **These are not stand-alone proofs of the underlying mathematical claims.** They commit any caller, including a separate Mathlib4 discharge layer, to a specific decomposition shape and parameter-threading discipline; the underlying claims are verified *numerically* by the Python companion in `src/lean/` and at 47 dashboard invariants. |
+| **Filler / `Monotonicity` re-exports of Lean core** | ~20 | Re-named wrappers around `Nat.le_refl`, `Nat.zero_le`, etc.  Useful for naming consistency; not framework content. |
 
 In short: ~15 of the 76 Lean theorems are *substantive proofs of
 framework algebraic identities*; ~11 are *typed-API contracts* that
@@ -103,34 +103,24 @@ A witness argument identifies a result the caller must supply. The
 identities directly, and the separate [Mathlib library](lean/MathlibProofs/)
 discharges specific analytic obligations.
 
-**The FULL S01 free-energy identity IS now machine-checked — in ℝ, in
-a separate Mathlib package.** `MathlibProofs.free_energy_decomposition_full`
-proves the literal manuscript S01 boxed identity
-`F[q_λ]=Σ_k F[q^k_λ]+γλ⟨K_c⟩+log Z_E(λ)−λ⟨J⟩+I(q_λ)` for the genuine
-entangled posterior (`log Z_E` the definitional log-normalizer, not an
-assumed scalar; positivity/unit-mass proved; `I(q)` discharged through
-the axiom-clean general-`K` kernel `entanglement_decomposition_generalK`),
-`#print axioms` → foundational only, `0 sorry/axiom`, two independent
-negative controls. (Its first delivery was a `sorryAx`-laundered fake
-caught by the axiom gate + a coherence audit and reverted — see
-CHANGELOG; only the independently re-verified third state was
-accepted.) **The single honest residual, stated here not buried:** it
-is an **ℝ** proof while this pipeline's numbers are **Float** — a
-*verified* error-bounded Float↔ℝ bridge is genuine, precisely-scoped
-**unbuilt** research work (Lean `Float` is opaque `@[extern]`; the two
-sound routes are a Flocq-style IEEE model or an interval
-re-implementation). **Enforcement, stated precisely (no over-claim):**
-this project is local-only/not-git-tracked so no CI runs it; the
-`#print axioms` foundational-only audit
-(`scripts/build_mathlib_proofs.py`) runs on the automatic pytest path
-via `tests/test_mathlib_axiom_audit.py` **when the Lean toolchain is
-available** (and *honestly xfails — never silently passes —* when it is
-not), and additionally on the opt-in `--with-mathlib` path; the fast
-`tests/test_mathlib_proofs_integrity.py` is a grep tripwire that
-does **not** by itself catch transitive `sorryAx`. The roadmap is
-[`lean/ActinfPolicyEntanglement/MathlibRefinementRoadmap.md`](lean/ActinfPolicyEntanglement/MathlibRefinementRoadmap.md);
-the normative tier ledger is
-[`docs/reference/methods_and_assumptions.md`](docs/reference/methods_and_assumptions.md).
+**Scope of the real-valued proof.** The identity is machine-checked in ℝ.
+The general Float↔ℝ roundoff problem remains open. For any strictly positive joint law
+on the finite product space, `MathlibProofs.free_energy_decomposition_at`
+proves the S01 identity. The general-$K$ kernel is
+`MathlibProofs.entanglement_decomposition_generalK`.
+`MathlibProofs.PolicyEnergy.posterior_decomposition` applies it to the
+normalized Gibbs posterior with stream costs and preference coupling.
+The earlier `MathlibProofs.free_energy_decomposition_full` specializes
+the trial law to the tilted prior.
+
+The [CI workflow](.github/workflows/ci.yml) checks the stock Lean
+boundary and runs the non-slow regression suite. The separate
+[Mathlib axiom audit](scripts/build_mathlib_proofs.py) inspects
+transitive dependencies using `#print axioms`. Run it with
+`make mathlib`, `make slow` or the release pipeline. The fast
+[source checks](tests/test_mathlib_proofs_integrity.py) alone cannot
+verify those dependencies. See the [proof roadmap](lean/ActinfPolicyEntanglement/MathlibRefinementRoadmap.md)
+and the [methods and assumptions](docs/reference/methods_and_assumptions.md).
 
 See [`docs/reference/veridical_status.md`](docs/reference/veridical_status.md)
 for the live ground-truth tally; this section and the abstract are
@@ -138,34 +128,19 @@ kept in agreement by `tests/test_h1_headline_invariant.py`.
 
 ### Mathlib4 integration readiness
 
-Mathlib4 integration is an additive proof-discharge layer, not a
-dependency smuggled into the current boundary package. The current
-boundary fragment remains stock Lean, defines the theorem names and
-witness structures, and keeps `lake build` fast. The separate
-`lean/MathlibProofs/` package now contains the headline
-`free_energy_decomposition_full` discharge, the general-$K$ finite-KL
-kernel (`entanglement_decomposition_generalK`), supporting KL /
-cross-term lemmas, and matrix-rank readiness plumbing. That is enough
-to support the manuscript's real-valued headline decomposition claim;
-remaining witness-form rows still require row-specific compiled
-Mathlib source and registry updates before promotion.
+The [theorem map](docs/reference/_theorem_map.md#mathlib4-discharge-readiness)
+links each finite-model result to its source and hypotheses.
+The [Mathlib package](lean/MathlibProofs/README.md) covers product
+projections, exponential interpolation, variance and attainment criteria,
+Schmidt entropy and rank, the supported coupling tax, concentration,
+observation-conditioned lookahead and policy separation. The stock
+Lean boundary keeps its caller-supplied witness contracts.
 
-| Integration slice | First targets | Why it comes here |
-|---|---|---|
-| Headline finite `ℝ` PMF + entropy/KL discharge | `thm_4_1` plus the S01 boxed identity | The general-K finite-sum, log, entropy, KL, and marginalization infrastructure now proves the real-valued decomposition under the MathlibProofs gate. |
-| Real log-partition and convexity/Taylor layer | `thm_4_2`, `thm_4_3`, `prop_10_1`, `thm_8_1`, `cor_8_2` | Once `F(λ)` is represented over `ℝ`, convexity, local Taylor behavior, and quadratic coupling-tax bounds can be discharged in a single proof family. |
-| Matrix/rank layer | `prop_7_1`, `prop_7_2`, `thm_7_3` | Bipartite rank-one facts are nearest to existing finite-dimensional linear algebra; tensor-train ranks require project-local definitions on top. |
-| Limit/recursive layer | `thm_11_1`, `prop_11_2` | These require concentration, filter/limit, and recursive-policy infrastructure, so they should follow the finite and convex foundations. |
-
-The generated theorem map now carries a per-theorem readiness table:
-[`docs/reference/_theorem_map.md`](docs/reference/_theorem_map.md#mathlib4-discharge-readiness).
-The implementation scope note is
-[`lean/MathlibProofs/README.md`](lean/MathlibProofs/README.md), and
-the boundary-level payload plan is
-[`lean/ActinfPolicyEntanglement/MathlibRefinementRoadmap.md`](lean/ActinfPolicyEntanglement/MathlibRefinementRoadmap.md).
-Exact import paths should be chosen against the Mathlib version pinned
-by that separate additive package; the current manuscript cites only
-compiled MathlibProofs declarations as validated code.
+The release gate writes `output/reports/mathlib_axioms.json` and a
+replayable `output/reports/IsingSweep.lean`. The latter checks the
+measured binary64 sides of the zero-cost decomposition as exact
+fractions against the real free energy. The certificate covers this
+finite grid. A general floating-point error analysis remains open.
 
 ## What it looks like in 20 lines
 
@@ -263,7 +238,7 @@ The canonical pipeline executed by
 4. `parameter_sweep.py` — configured `PARAMETER_SWEEP_LAMBDAS` sweep
 5. `simulate_pymdp.py` — pymdp POMDP harness + free-energy bundle
 6. `simulate_multi_k.py` — configured `MULTI_K_VALUES` ensemble experiments
-7. `simulate_long_horizon.py` — configured `LONG_HORIZON_STEPS` habit-accumulation rollout
+7. `simulate_long_horizon.py` — configured `LONG_HORIZON_STEPS` seeded rollout with tail-window diagnostics
 8. `simulate_revertibility.py` — m-projection back-to-mean-field witness
 9. `simulate_robustness.py` — robustness, ablation, and replicate sidecars
 10. `simulate_btai.py` — shipped BTAI baseline worked run

@@ -37,7 +37,7 @@ def test_run_mathlib_proofs_gate_without_lakefile(tmp_path: Path) -> None:
     mathlib_dir = tmp_path / "lean" / "MathlibProofs"
     mathlib_dir.mkdir(parents=True)
     (mathlib_dir / "MathlibProofs.lean").write_text("-- stub\n", encoding="utf-8")
-    assert mpg.run_mathlib_proofs_gate(tmp_path) == 0
+    assert mpg.run_mathlib_proofs_gate(tmp_path) == 1
 
 
 def test_axiom_audit_reports_missing_keystones(tmp_path: Path) -> None:
@@ -64,7 +64,9 @@ def test_lake_lock_serializes(tmp_path: Path) -> None:
 
     path = mathlib_proofs_lock_path(tmp_path)
     with mathlib_proofs_lock(tmp_path):
-        assert path.exists()
+        inode = path.stat().st_ino
+    with mathlib_proofs_lock(tmp_path):
+        assert path.stat().st_ino == inode
 
 
 def test_axiom_audit_non_foundational_axiom(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -156,3 +158,44 @@ def test_module_hygiene_excludes_lake_cache(tmp_path: Path) -> None:
     assert len(findings) == 1
     assert "MathlibProofs/Probe.lean" in findings[0]
     assert mpg.local_warning_issues("warning: MathlibProofs/FiniteCriterion.lean:42:1: unused")
+
+
+def test_discovery_requires_audited_public_claims() -> None:
+    root = PROJECT / "lean" / "MathlibProofs"
+    names = mpg.audit_targets(root)
+    assert "MathlibProofs.Information.separation" in names
+    assert "PolicyTopMass.centered_limit" in names
+    assert "MathlibProofs.CouplingTax.pinned_product_quadratic" in names
+    assert "MathlibProofs.Lookahead.chain" in names
+    assert len(set(names)) == len(names)
+
+
+def test_ambiguous_namespace_is_rejected(tmp_path: Path) -> None:
+    (tmp_path / "MathlibProofs.lean").touch()
+    module = tmp_path / "MathlibProofs" / "Ambiguous.lean"
+    module.parent.mkdir()
+    module.write_text("namespace A\nnamespace B\ntheorem t : True := trivial\n")
+    with pytest.raises(ValueError, match="single public namespace"):
+        mpg.audit_targets(tmp_path)
+
+
+def test_dependency_output_rejects_duplicate_results() -> None:
+    clean = "'My.result' does not depend on any axioms"
+    assert mpg._dependencies("My.result", clean) == []
+    assert mpg._dependencies("My.result", clean + "\n" + clean) is None
+    assert mpg._dependencies("My.result", "'My.result' depends on axioms: [propext, sorryAx]") == ["propext", "sorryAx"]
+
+
+def test_checked_sweep_uses_exact_dyadics_and_the_complete_grid(monkeypatch: pytest.MonkeyPatch) -> None:
+    from lean import invariants
+    from manuscript.variables import decomposition_certificate_grid
+
+    body, samples = mpg._sweep_certificate()
+    assert len(samples) == len(decomposition_certificate_grid().values())
+    assert body.count(" := check _ _ _") == len(samples)
+    assert mpg._dyadic(0.1) == "(3602879701896397 / 36028797018963968)"
+    with pytest.raises(ValueError):
+        mpg._dyadic(float("nan"))
+    monkeypatch.setattr(invariants, "decomposition_sweep_points", lambda grid: [])
+    with pytest.raises(ValueError, match="incomplete"):
+        mpg._sweep_certificate()

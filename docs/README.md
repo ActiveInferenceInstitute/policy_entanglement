@@ -59,7 +59,7 @@ Then deep dives:
 * [`modules/bernoulli_toy.md`](modules/bernoulli_toy.md) — closed-form K = 2 worked example.
 * [`modules/convexity.md`](modules/convexity.md) — convexity witness (`thm_4_3`) and local concavity at λ = 0 (`prop_10_1`) discharged by `Convexity.lean`.
 * [`modules/markov_blanket.md`](modules/markov_blanket.md) — Markov-blanket separation identity (`prop_11_3`) discharged by `MarkovBlanket.lean`.
-* [`modules/spectral_witnesses.md`](modules/spectral_witnesses.md) — Schmidt-rank upper-semicontinuity (`prop_7_2`) + sparsity-rank tradeoff (`thm_7_3`) discharged by `SpectralWitnesses.lean`.
+* [`modules/spectral_witnesses.md`](modules/spectral_witnesses.md) — Schmidt-rank lower-semicontinuity (`prop_7_2`) + sparsity-rank tradeoff (`thm_7_3`) recorded as conditional contracts in `SpectralWitnesses.lean`.
 * [`modules/connections_witnesses.md`](modules/connections_witnesses.md) — hierarchical AIF as `λ → ∞` limit (`thm_11_1`) + sophisticated-inference embedding (`prop_11_2`) discharged by `ConnectionsWitnesses.lean`.
 * [`reference/lean_reference.md`](reference/lean_reference.md) — every Lean theorem, its status (one of `proved` / `boundary` / `witness` / `forwarder`; `sketch` and `deferred` rows are empty as of round 3), and its Mathlib refinement plan (in [`MathlibRefinementRoadmap.md`](../lean/ActinfPolicyEntanglement/MathlibRefinementRoadmap.md)).
 * [`reference/methods_audit.md`](reference/methods_audit.md) — verified Lean and pymdp method contracts.
@@ -94,7 +94,7 @@ Then deep dives:
 | [`modules/bernoulli_toy.md`](modules/bernoulli_toy.md) | modules | K=2 Ising worked example, closed-form MI |
 | [`modules/convexity.md`](modules/convexity.md) | modules | **(round 2)** Convexity witness (`thm_4_3`) and local concavity at λ = 0 (`prop_10_1`) via `Convexity.lean` |
 | [`modules/markov_blanket.md`](modules/markov_blanket.md) | modules | **(round 2)** Markov-blanket separation identity (`prop_11_3`) via `MarkovBlanket.lean` |
-| [`modules/spectral_witnesses.md`](modules/spectral_witnesses.md) | modules | **(round 3)** Schmidt-rank upper-semicontinuity (`prop_7_2`) + sparsity-rank tradeoff (`thm_7_3`) via `SpectralWitnesses.lean` |
+| [`modules/spectral_witnesses.md`](modules/spectral_witnesses.md) | modules | **(round 3)** Schmidt-rank lower-semicontinuity (`prop_7_2`) + sparsity-rank tradeoff (`thm_7_3`) via `SpectralWitnesses.lean` |
 | [`modules/connections_witnesses.md`](modules/connections_witnesses.md) | modules | **(round 3)** Hierarchical AIF λ→∞ limit (`thm_11_1`) + sophisticated-inference embedding (`prop_11_2`) via `ConnectionsWitnesses.lean` |
 | [`simulation/pomdp_simulation.md`](simulation/pomdp_simulation.md) | simulation | pymdp harness architecture + API |
 | [`simulation/visualizations.md`](simulation/visualizations.md) | simulation | Reusable plotting helpers |

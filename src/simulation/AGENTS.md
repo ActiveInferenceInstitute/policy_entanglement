@@ -22,7 +22,7 @@ Companion to the analytical mirrors in `src/lean/`.
 | `hyperparameters_robustness.py` | `ROBUSTNESS_*`, `COUPLING_ABLATION_*`. |
 | `hyperparameters_experiments.py` | Revertibility grids, pymdp Agent knobs, BTAI, adversarial harness. |
 | `hyperparameters_sentinels.py` | Sentinel λ tuples, Monte Carlo witness, pymdp tolerances. |
-| `long_horizon.py` | $T = 100$ coupled-rollout harness with habit-accumulation diagnostics and tail-window KL convergence checks. |
+| `long_horizon.py` | Seeded coupled rollout with tail-window and adjacent-step KL diagnostics. |
 | `multi_k_experiments.py` | $K \in \{3, 4, 5\}$ ensemble sweeps for the multi-stream Ising case (the K > 2 generalization). |
 | `revertibility.py` | $m$-projection revertibility witness: two independent code paths on $D_{\mathrm{KL}}(q\,\|\,\hat m(q)) = I(q)$. |
 | `robustness.py` | **Facade** — import robustness helpers from here only. Re-exports compute, scenario dataclasses, and Wilson stats. |

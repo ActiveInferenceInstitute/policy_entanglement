@@ -47,6 +47,7 @@ from lean.decomposition import (  # noqa: E402
     coupling_pays_for_itself,
     entanglement_decomposition_rhs,
     free_energy_against_entangled_prior,
+    free_energy_slopes,
 )
 from lean.free_energy import (  # noqa: E402
     kl_divergence,
@@ -56,9 +57,8 @@ from lean.free_energy import (  # noqa: E402
 from lean.geometry import pythagorean_residual  # noqa: E402
 from lean.heterogeneous import (  # noqa: E402
     InferenceMode,
-    coupling_norm_sq,
     coupling_tax,
-    quadratic_bound_curvature,
+    coupling_tax_bound,
 )
 from lean.joint_dist import m_projection, mean_field_to_joint  # noqa: E402
 from lean.spectral import schmidt_rank, tensor_train_ranks  # noqa: E402
@@ -188,10 +188,10 @@ def test_thm_7_3_tt_ranks_vs_analytic_ground_truth() -> None:
     assert tensor_train_ranks(prod) != ranks
 
 
-# --- prop_10_1: Ising MI, closed form vs entropy-route TC -----------------
+# --- Ising MI, closed form vs entropy-route TC -----------------------------
 
 
-def test_prop_10_1_ising_mi_closed_form_vs_entropy_route() -> None:
+def test_ising_mi_closed_form_vs_entropy_route() -> None:
     """Closed form `log2 − H_b(σ(λ))` (bernoulli_toy.py:89) vs the
     entropy-route `total_correlation(ising_joint_posterior(λ))` — two
     algebraically independent closed forms. Non-vacuity: I(0)=0,
@@ -205,7 +205,60 @@ def test_prop_10_1_ising_mi_closed_form_vs_entropy_route() -> None:
     assert ising_mutual_information(8.0) < np.log(2.0)
 
 
-# --- thm_4_3 / thm_4_1: S01 decomposition, LHS vs summed RHS terms --------
+# --- thm_4_3 / prop_10_1: independent tilted variances vs direct VFE --------
+
+
+def _binary_energy(lam: float, scale: float) -> float:
+    """Two uniform streams with posterior score scale * J and nonzero stream costs."""
+    priors = [np.full(2, 0.5)] * 2
+    gamma = 2.0
+    costs = [np.array([0.0, np.log(2.0) / gamma])] * 2
+    J = np.array([[1.0, -1.0], [-1.0, 1.0]])
+    Kc = (1 - scale) * J / gamma
+    args = (priors, costs, J, Kc, gamma, lam)
+    q = entangled_posterior(*args)
+    return free_energy_against_entangled_prior(q, *args)
+
+
+@pytest.mark.parametrize("scale", [0.5, 1.5])
+def test_thm_4_3_curvature_matches_variance_gap(scale: float) -> None:
+    """Compare a five-point second difference with two exact binary variances."""
+    h = 0.003  # Balance fourth-order truncation and roundoff after division by h².
+    for lam in (0.0, 0.1, 0.3):
+        # The two stream cost factors are 1 and 1/2, so the aligned base
+        # mass is 5/16 and the off-diagonal mass is 4/16. The prior has 1/2 each.
+        aligned = 5 * np.exp(lam * scale)
+        other = 4 * np.exp(-lam * scale)
+        posterior_var = 4 * scale**2 * aligned * other / (aligned + other) ** 2
+        gap = 1 / np.cosh(lam) ** 2 - posterior_var
+        a, b, c, d, e = (_binary_energy(lam + i * h, scale) for i in range(-2, 3))
+        curvature = (-a + 16 * b - 30 * c + 16 * d - e) / (12 * h**2)
+        assert curvature == pytest.approx(gap, abs=1e-9)
+        assert gap * (1 - scale) > 0  # Both signs occur, away from zero.
+
+
+def test_prop_10_1_zero_coupling_taylor_bound() -> None:
+    """A strict posterior variance excess yields a negative quadratic term."""
+    # At scale 3/2, F(0) = log(16/9), F'(0) = -1/6 and F''(0) = 1 - 20/9.
+    # Each third derivative is a third central moment bounded in magnitude
+    # by the score range cubed. The two ranges are 2 and 3.
+    envelope = (2**3 + 3**3) / 6
+    for lam in (0.001, 0.005, 0.01, 0.05):
+        value = _binary_energy(lam, 1.5)
+        quadratic = np.log(16 / 9) - lam / 6 - 11 * lam**2 / 18
+        assert abs(value - quadratic) <= envelope * lam**3
+
+
+def test_prop_10_1_chord_reverses_with_variance_gap() -> None:
+    """Compare an interior point with the chord, independently of Taylor's bound."""
+    for scale in (0.5, 1.5):
+        start, end = _binary_energy(0.0, scale), _binary_energy(0.1, scale)
+        for t in (0.25, 0.5, 0.75):
+            chord = (1 - t) * start + t * end
+            assert (1 - scale) * (chord - _binary_energy(0.1 * t, scale)) > 1e-6
+
+
+# --- thm_4_1: S01 decomposition, LHS vs summed RHS terms --------------------
 
 
 def _decomp_scenario() -> tuple:
@@ -220,7 +273,7 @@ def _decomp_scenario() -> tuple:
     )
 
 
-def test_thm_4_3_decomposition_lhs_equals_summed_rhs_terms() -> None:
+def test_thm_4_1_decomposition_numeric_corroborates_verified_r_proof() -> None:
     """LHS `F[q_λ]` via the direct Gibbs free energy (decomposition.py:215)
     vs the SUM of four independently-computed RHS bookkeeping terms
     (decomposition.py:174). Non-vacuity: λ>0 with coupling + I terms
@@ -240,27 +293,26 @@ def test_thm_4_3_decomposition_lhs_equals_summed_rhs_terms() -> None:
     assert terms.total_correlation_gain > 1e-6
 
 
-def test_thm_4_1_decomposition_numeric_corroborates_verified_r_proof() -> None:
-    """thm_4_1's analytic content is machine-checked in ℝ separately
-    (`test_mathlib_*`, green). This is an INDEPENDENT numeric
-    corroboration on Float — the same LHS=ΣRHS identity, distinct
-    substrate — explicitly framed as corroboration, not the proof."""
-    q, scen = _decomp_scenario()
-    lhs = free_energy_against_entangled_prior(q, **scen)
-    terms = entanglement_decomposition_rhs(q, **scen)
-    rhs = (
-        terms.sum_marginal_free_energies
-        + terms.coupling_cost_term
-        + terms.coupling_prior_term
-        + terms.total_correlation_gain
-    )
-    assert lhs == pytest.approx(rhs, abs=1e-9)
+# --- thm_4_2: independent finite-difference check of both limiting slopes ---
 
 
-# --- thm_4_2: coupling-pays, sign agreed by two independent TC routes -----
+def test_thm_4_2_slopes_match_log_partition_differences() -> None:
+    mf, G, J, Kc, gamma = _HET_MF, _HET_G, _HET_J, _HET_KC, 1.0
+    initial, tail = free_energy_slopes(mf, G, J, Kc, gamma)
+    log_prior = np.log(np.outer(*mf))
+    log_base = log_prior - gamma * np.add.outer(*G)
+
+    def value(lam: float) -> float:
+        log_ze = np.logaddexp.reduce((log_prior + lam * J).ravel())
+        log_z = np.logaddexp.reduce((log_base + lam * (J - gamma * Kc)).ravel())
+        return float(log_ze - log_z)
+
+    step = 1e-5
+    assert initial == pytest.approx((value(step) - value(-step)) / (2 * step), abs=1e-9)
+    assert tail == pytest.approx(value(1001.0) - value(1000.0), abs=1e-9)
 
 
-def test_thm_4_2_coupling_pays_sign_agreed_by_two_tc_routes() -> None:
+def test_dependence_increase_agreed_by_two_tc_routes() -> None:
     """`coupling_pays_for_itself` asserts TC(q_λ) > TC(q_0). We confirm
     the strict ordering independently via BOTH the entropy route AND the
     KL route. Non-vacuity: q_0 is mean-field (TC≈0) so the gap is real."""
@@ -277,20 +329,12 @@ def test_thm_4_2_coupling_pays_sign_agreed_by_two_tc_routes() -> None:
 
 
 def test_thm_8_1_coupling_tax_within_quadratic_bound_two_routes() -> None:
-    """LHS tax = `KL(q_full‖q_pinned)` from real posteriors
-    (heterogeneous.py:172). RHS bound = `safety·C·λ²·‖Kc‖²` from the
-    closed-form curvature estimate (heterogeneous.py:202). Independent
-    routes; assert the theorem inequality AND non-vacuity (tax>0, bound
-    finite, ratio O(1) — the bound is not vacuously huge)."""
-    lam, safety = 0.05, 2.0
+    """Compare the numerical KL with a bound computed solely from the score."""
+    lam = 0.05
     tax = coupling_tax(_HET_MF, _HET_G, _HET_J, _HET_KC, 1.0, lam, _HET_MODES)
-    C = quadratic_bound_curvature(_HET_MF, _HET_G, _HET_J, _HET_KC, 1.0, _HET_MODES, lam_probe=1e-2)
-    norm_sq = coupling_norm_sq(_HET_KC)
-    bound = safety * C * lam * lam * norm_sq
-    assert tax <= bound + 1e-12  # the theorem
-    assert tax > 1e-9  # non-vacuous: coupling genuinely present
-    assert np.isfinite(bound) and bound > 0.0
-    assert tax / bound <= safety  # bound is tight, not vacuously large
+    bound = coupling_tax_bound(_HET_MF, _HET_J, _HET_KC, 1.0, lam)
+    assert bound == pytest.approx((0.7 * lam) ** 2 / 8)
+    assert 0.9 * bound < tax <= bound
     # Discrimination (advisor-required): the bound must be tight enough
     # to REJECT a tax from the wrong regime. A tax computed at 10× the
     # operating λ must exceed the operating-point bound — proving the

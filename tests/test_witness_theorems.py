@@ -1,29 +1,24 @@
 """Numerical witnesses for manuscript theorems whose Lean companions
 are witness-consuming boundary contracts.
 
-* `thm_4_3` — *Convexity of F in λ* (Theorem 5.6).  The closed-form
-  Lean proof routes through Brascamp–Lieb / Mathlib log-concavity
-  machinery and remains a witness payload.  Here we verify the
-  convexity claim numerically on the K = 2 Ising specialization described in
-  ``docs/manuscript/S02_convexity_of_free_energy.md``.
-* `thm_7_3` — *Sparsity-rank tradeoff* (Theorem 8.3).  A coupling
-  potential with low tensor-train rank produces a posterior with
-  tensor-train rank bounded above by the coupling's bond dimensions.
+* thm_4_3 covers conditional convexity. Mathlib proves the variance
+  criterion for real finite tilts. These numerical checks use a
+  symmetric binary specialization with zero preference coupling.
+* `thm_7_3` — *Sparsity-rank tradeoff* (Theorem 8.3).  The ranks
+  of exponentiated crossing factors bound posterior bond dimensions.
   Lean formalization is supplied as a witness-form theorem in
   ``SpectralWitnesses.lean`` (round 3).
 * `thm_11_1` — *Hierarchical AIF as λ → ∞ limit* (Theorem 17.1).
   Empirical witness: the K = 2 Ising joint posterior concentrates on
-  a single archetypal mode as λ grows; the KL divergence from a fixed
-  λ-window to the asymptotic mode shrinks to zero.
+  the aligned pair as λ grows. Only the KL from the limiting law
+  to a finite-coupling law vanishes in this example.
 * `prop_11_2` — *Sophisticated inference embedding* (Proposition 17.2).
   Empirical witness: the coupled-policy posterior from the simulation
   layer (the embedding image) has the same variational free energy as
   the boundary-fragment computation at the same `(logE, G, γ)`.
 
-These tests are intentional companions: they raise the empirical
-veridicality of the witness boundary so the manuscript's
-quantitative claims remain anchored to executable code even before
-the formal Mathlib proofs land.
+A finite grid exercises particular examples. Each floating-point
+boundary witness requires an inequality on its entire stated domain.
 """
 
 from __future__ import annotations
@@ -34,7 +29,7 @@ import pytest
 from lean.bernoulli_toy import ising_joint_posterior
 from lean.coupling import entangled_posterior
 from lean.decomposition import free_energy_against_entangled_prior
-from lean.free_energy import total_correlation
+from lean.free_energy import kl_divergence, total_correlation
 from lean.joint_dist import joint_marginals, mean_field_to_joint
 from lean.spectral import tensor_train_ranks
 from simulation.agents import build_pymdp_agents, pymdp_available
@@ -57,10 +52,7 @@ from simulation.inference import (  # noqa: E402
 
 
 def _ising_F_curve(utility: float, lams: np.ndarray) -> np.ndarray:
-    """`F[q_λ*]` evaluated on the K=2 Ising specialization from
-    ``S02_convexity_of_free_energy.md`` — symmetric MF prior, bilinear
-    ``J``, vanishing ``K_c``, per-stream EFE ``G_k = (0, utility)``.
-    """
+    """Evaluate the optimized VFE for two uniform priors and J = ±1."""
     mf = [np.array([0.5, 0.5]), np.array([0.5, 0.5])]
     J = np.array([[1.0, -1.0], [-1.0, 1.0]])  # (2π¹−1)(2π²−1)
     Kc = np.zeros((2, 2))
@@ -73,10 +65,7 @@ def _ising_F_curve(utility: float, lams: np.ndarray) -> np.ndarray:
 
 
 def test_thm_4_3_F_convex_in_lambda_K2_ising():
-    """`F[q_λ]` is convex in λ on ``[0, 4]`` for each utility surplus
-    ``u ∈ {0, 0.5, 1, 2}`` (the manuscript's S02 panel) — second
-    central differences are non-negative up to machine precision.
-    """
+    """Second central differences stay nonnegative up to numerical error."""
     lams = np.linspace(0.0, 4.0, 401)
     h = float(lams[1] - lams[0])
     for utility in (0.0, 0.5, 1.0, 2.0):
@@ -115,7 +104,7 @@ def test_thm_4_3_flat_at_zero_preference_coupling():
 
 
 def test_thm_7_3_additively_separable_J_gives_mean_field_posterior():
-    """If ``J(π) = Σ_k J_k(π^k)`` (TT rank 1 in the additive sense),
+    """If ``J(π) = Σ_k J_k(π^k)``,
     then for *any* λ the entangled posterior factorizes:
     ``q_λ ∝ ∏_k E_k(π^k) · exp(λ J_k(π^k))`` — so TT ranks are
     identically ``[1, 1, ..., 1]``.
@@ -156,25 +145,15 @@ def test_thm_7_3_pair_only_J_freezes_idle_stream_bond():
         assert ranks[0] <= 2, f"pair-only J, lam={lam}: TT rank across cut {{1}}|{{2,3}} is {ranks[0]}, expected ≤ 2"
 
 
-def test_thm_7_3_rank_bounded_by_coupling_TT_rank():
-    """A rank-1 *product* coupling ``J = a ⊗ b ⊗ c`` keeps the posterior
-    TT rank at most 2 across each cut for K = 3 — strictly weaker than
-    the unconstrained K = 3 dense maximum ``[2, 2]`` only when the
-    factors degenerate, but never exceeded.
-    """
-    K = 3
-    mf = [np.array([0.5, 0.5])] * K
-    G = [np.zeros(2)] * K
+def test_thm_7_3_rank_one_score_can_raise_both_bond_ranks():
+    """Exponentiating a product score can raise both unfolding ranks."""
     a = np.array([0.6, -0.4])
     b = np.array([0.7, -0.3])
     c = np.array([0.5, -0.5])
-    J_prod = np.einsum("i,j,k->ijk", a, b, c)
-    Kc = np.zeros((2, 2, 2))
-    for lam in (0.0, 0.5, 1.0, 2.0):
-        q = entangled_posterior(mf, G, J_prod, Kc, gamma=0.0, lam=float(lam))
-        ranks = tensor_train_ranks(q, atol=1e-9)
-        # K=3 binary: cuts are 2×4 and 4×2, so ranks ≤ min(2, 4) = 2.
-        assert all(r <= 2 for r in ranks), f"product J, lam={lam}: TT ranks {ranks} exceed the 2-bound"
+    J = np.einsum("i,j,k->ijk", a, b, c)
+    assert tensor_train_ranks(J) == [1, 1]
+    q = entangled_posterior([np.full(2, 0.5)] * 3, [np.zeros(2)] * 3, J, np.zeros_like(J), 1.0, 1.0)
+    assert tensor_train_ranks(q) == [2, 2]
 
 
 # ---------------------------------------------------------------------------
@@ -202,24 +181,17 @@ def test_thm_11_1_ising_concentrates_on_archetypal_mode_as_lambda_grows():
     assert aligned_mass[-1] > 0.999, f"aligned mass at λ=8 should be ≈ 1; got {aligned_mass[-1]:.6f}"
 
 
-def test_thm_11_1_kl_to_archetypal_mode_decays_to_zero():
-    """For increasingly large λ the joint approaches its asymptotic
-    limit; equivalently, the KL divergence between successive λ
-    windows decays toward zero — the empirical witness of the
-    `HierarchicalConcentrationWitness.concentrate` field.
-    """
-
-    def kl(p: np.ndarray, q: np.ndarray) -> float:
-        eps = 1e-300
-        return float(np.sum(p * (np.log(p + eps) - np.log(q + eps))))
-
-    lams = (4.0, 6.0, 8.0, 10.0)
-    joints = [ising_joint_posterior(float(lam)).reshape(-1) for lam in lams]
-    # KL(q_λ ‖ q_{λ_max}) decays as λ grows.
-    kls = [kl(joints[i], joints[-1]) for i in range(len(joints) - 1)]
-    assert kls[-1] < kls[0] + 1e-12, f"KL to λ_max not decaying: {kls}"
-    # At the largest tail, KL is essentially zero.
-    assert kls[-1] < 1e-3, f"KL near asymptote should be tiny; got {kls[-1]:.6e}"
+def test_thm_11_1_kl_from_limiting_law_decays_to_zero():
+    """For the tied Ising limit, reverse KL equals minus log aligned mass."""
+    limit = np.diag([0.5, 0.5])
+    previous = np.inf
+    for lam in (0.0, 1.0, 4.0, 8.0, 10.0):
+        joint = ising_joint_posterior(lam)
+        divergence = kl_divergence(limit, joint)
+        assert divergence == pytest.approx(np.logaddexp(0.0, -lam), abs=1e-12)
+        assert divergence < previous
+        assert kl_divergence(joint, limit) == np.inf
+        previous = divergence
 
 
 # ---------------------------------------------------------------------------

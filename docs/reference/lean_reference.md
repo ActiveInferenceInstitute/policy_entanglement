@@ -49,45 +49,19 @@ tracks a separate set of witness contracts.
 
 ## Witness-contract summary
 
-The boundary fragment exposes analytic content as **witness-consuming
-theorems**: the caller supplies a `structure`-packaged analytic witness,
-and the boundary theorem certifies it. The witness boundary is the API
-contract; a separate Mathlib4 discharge layer can construct those
-witness structures from library lemmas without touching the existing
-boundary files.
+The [generated theorem map](_theorem_map.md) pairs each manuscript
+statement with its stock Lean declaration, Python companion and test.
+It also lists the corresponding real-valued results. The two Lean
+packages have separate contracts. Stock Lean extracts conclusions
+from the caller's witness fields. Mathlib proves analytic statements
+under explicit mathematical hypotheses. A real-valued theorem alone
+cannot establish a universal comparison between rounded `Float` values.
 
-| Witness theorem | File | Manuscript ref | Witness `structure` | Mathlib lemma needed | Numerical companion (Python) |
-|---|---|---|---|---|---|
-| `dualFlat_pythagorean_witness` | `Geometry.lean` | Prop 7.5 | `PythagoreanWitness` with tie-ins for `klVal`, `tcVal`, and `residual` plus the analytic identity | `Mathlib.InformationTheory.KullbackLeibler.Basic` (KL chain rule, when Bregman / KL-decomposition lemmas land) | [`src/lean/geometry.py::pythagorean_residual`](../../src/lean/geometry.py) |
-| `entangledFamily_eGeodesic` | `Geometry.lean` | Thm 7.4 | (forwarder; no extra witness) | none — derived from `couplingLogWeight_affine_in_lam` | [`src/lean/coupling.py::entangled_log_weight_affine_in_lambda`](../../src/lean/coupling.py) |
-| `entanglement_decomposition` | `Decomposition.lean` | **Thm 5.1** | `EntanglementDecomposition` (4-term split) | algebraic identity (proven in `Constructive.lean` for the canonical case) | [`src/lean/decomposition.py::entanglement_decomposition_rhs`](../../src/lean/decomposition.py) |
-| `couplingTax_quadratic_bound` | `Heterogeneous.lean` | **Thm 9.1** | `BoundedQuadraticTax {C, C_nonneg, bound}` | a Bregman-Taylor library extending `Mathlib.Analysis.Convex.SpecificFunctions.Deriv` (Bregman divergence is not yet a Mathlib4 file as of v4.35.0) | [`src/lean/heterogeneous.py::quadratic_bound`](../../src/lean/heterogeneous.py) |
-| `couplingTax_small_lambda_tolerance` | `Heterogeneous.lean` | Cor 9.2 | `SmallLambdaTolerance {lamMax, lamMax_pos, bound}` | `Mathlib.Analysis.Calculus.ContDiff` (real-analytic continuity at λ=0) | [`src/lean/heterogeneous.py::small_lambda_tolerance`](../../src/lean/heterogeneous.py) |
-| `Spectral.factors_isBipartiteMeanField` (converse only) | `Spectral.lean` | Prop 8.1 (full ⇔) | (forward direction proven; converse via Mathlib outer-product rank) | `Mathlib.LinearAlgebra.Matrix.Rank` + `Matrix.rank_one_outer_product` | [`src/lean/spectral.py::schmidt_decomposition`](../../src/lean/spectral.py) |
-| `freeEnergy_convex_in_lam_witness` (round 2) | `Convexity.lean` | **Thm 5.6** | `FreeEnergyConvexityWitness {F_curve, convex, F_at_zero}` | Bregman / log-partition convexity (`Mathlib.Analysis.Convex.Basic` + KL-Bregman lemma when it lands) | [`src/lean/bernoulli_toy.py::ising_free_energy_curve`](../../src/lean/bernoulli_toy.py) (closed-form convex curve at K=2) |
-| `freeEnergy_localConcavity_at_zero_witness` (round 2) | `Convexity.lean` | Prop 11.1 | `LocalConcavityAtZero {a₀, a₁, a₂, C, eps, a2_nonpos, eps_pos, bound}` | Taylor-expansion lemmas around `Real.exp` (`Mathlib.Analysis.Calculus.Taylor`) | numerical Taylor fit consumed by `tests/test_witness_theorems.py` |
-| `markovBlanket_separation_identity_witness` (round 2) | `MarkovBlanket.lean` | Prop 19.3 | `MarkovBlanketSeparationWitness {Hq, sumStreamEntropies, Iq, sep, Hq_pos, Hq_eq, Iq_eq, Iq_nonneg, sep_eq}` | algebraic identity plus KL-non-negativity for `Iq ≥ 0`; the witness ties `Hq`/`Iq` to `shannonEntropy`/`totalCorrelation` | [`src/lean/free_energy.py::total_correlation`](../../src/lean/free_energy.py) + `shannon_entropy` |
-| `schmidtRank_upperSemicontinuous_witness` (NEW, round 3) | `SpectralWitnesses.lean` | Prop 8.2 | `UpperSemicontinuousRankWitness {rank_at_zero, usc}` | `Mathlib.Topology.Semicontinuous` + lower-semicontinuity of matrix rank | [`src/lean/spectral.py::schmidt_rank`](../../src/lean/spectral.py) |
-| `sparsityRank_tradeoff_witness` (NEW, round 3) | `SpectralWitnesses.lean` | **Thm 8.3** | `SparsityRankEnvelope {cut_rank, bond_bound, envelope}` | `Mathlib.LinearAlgebra.TensorProduct` + matrix-rank bounds | [`src/lean/spectral.py::tensor_train_ranks`](../../src/lean/spectral.py) |
-| `hierarchicalAIF_lambda_limit_witness` (NEW, round 3) | `ConnectionsWitnesses.lean` | **Thm 17.1** | `HierarchicalConcentrationWitness {concentrate}` | `Mathlib.MeasureTheory.Measure.Tight` (tightness of families of measures) + KL-projection argument | [`src/lean/decomposition.py::free_energy_against_entangled_prior`](../../src/lean/decomposition.py) |
-| `sophisticatedInference_embedding_witness` (NEW, round 3) | `ConnectionsWitnesses.lean` | Prop 17.2 | `SophisticatedInferenceEmbedding {source, siValue, embed, preserveVFE}` | recursive Bellman-style update + KL-control identity for sophisticated inference | [`src/simulation/inference.py`](../../src/simulation/inference.py) (numerical coupled-policy posterior under λ-deformation) |
-| `couplingVerdict_correct` (NEW, round 3) | `Decomposition.lean` | Cor 5.2 | none — `decide_eq_true_iff` discharge | none — boundary-fragment `Bool`/`decide` identity | [`src/lean/decomposition.py::coupling_pays_for_itself`](../../src/lean/decomposition.py) |
-
-**How to read this table:**
-
-* **"Witness `structure`"** — the analytic content consumed at the
-  boundary. A Mathlib4 discharge layer can supply an instance; today,
-  the Python companion supplies a numerical witness verified to floating
-  tolerance by the test suite.
-* **"Mathlib lemma needed"** — the Mathlib4 area a discharge library
-  would use to construct the structure. None of the boundary fragment
-  imports Mathlib; that's the point.
-* **"Numerical companion"** — the Python module that exhibits the
-  witness for a concrete K=2 / Ising / Bernoulli toy, gated by an
-  invariant in [`src/lean/invariants.py`](../../src/lean/invariants.py).
-
-For the full per-file theorem inventory (proved / forwarder / witness /
-deferred status, plus discharge tactic), see the per-file tables below.
+For example, the optimized objective is a difference of log partitions.
+Their individual convexity does not determine the sign of the difference's
+curvature. The [convexity reference](../modules/convexity.md) gives the
+exact variance test and the two independent floating-point contracts.
+The per-file tables below describe the stock Lean side.
 
 ## Basic.lean
 
@@ -169,14 +143,12 @@ Mathlib-free by phrasing each ring law as a typeclass field.
 | `Bipartite.isBipartiteMeanField_factors` | proved | forward direction of Prop 8.1 (constructively true) |
 | `Bipartite.factors_isBipartiteMeanField` | proved | converse direction of Prop 8.1 |
 
-The full Schmidt-rank-1 ⇔ mean-field characterization requires
-Mathlib's `Matrix.rank_one_outer_product`; the boundary fragment
-ships only the constructively-true factorization witnesses. The
-upper-semicontinuity claim (Prop 8.2) and the tensor-train
-sparsity-rank tradeoff (Thm 8.3) are **shipped in witness form** in
-the new `SpectralWitnesses.lean` (round 3); the *analytic payload*
-of each witness — semicontinuity bookkeeping for matrix rank,
-tensor-train rank envelopes — remains for the Mathlib refinement.
+The stock Lean results concern outer-product factorization.
+For unit-mass real tables, `MathlibProofs.rank_one_iff_product_marginals`
+identifies rank one with the product of marginals. The real theorems
+`schmidtRank_lowerSemicontinuous` and `sparsityRank_tradeoff` prove
+lower semicontinuity under entrywise continuity and a cut-rank bound
+using the exponentiated crossing factors.
 
 ## Heterogeneous.lean
 
@@ -208,22 +180,21 @@ formulas verified to floating tolerance by the Python companion
 
 ## Decomposition.lean
 
-Theorem 5.1 plus four corollaries (5.2–5.5). Round 3 upgraded
-Cor 5.2 (`couplingVerdict`) from `sketch` to `proved` by adding the
-correctness theorem `couplingVerdict_correct` (boundary identity
-`couplingVerdict gain tax = true ↔ tax < gain`) plus two convenience
-extractors.
+The boundary includes a conditional decomposition (Theorem 5.1),
+three corollaries and a conditional closed form associated with
+Theorem 5.5. The latter theorem's attainment criterion is proved
+separately over the reals.
 
 | Lean name | Status | Notes |
 |---|---|---|
 | `couplingExpectationSkeleton` | def | threads `(J, K_c, γ, λ)` through `couplingLogWeight` integrated against `q` |
-| `entanglement_decomposition` (**Thm 5.1**) | witness | takes the Mathlib-supplied algebraic split, certifies it; every coupling parameter appears in the conclusion |
+| `entanglement_decomposition` (**Thm 5.1**) | boundary | Returns the supplied identity. `PolicyEnergy.posterior_decomposition` proves the real split for the Gibbs posterior. |
 | `couplingVerdict` (Cor 5.2 helper) | def | Boolean verdict via `decide (tax < gain)` |
 | `couplingVerdict_correct` (**Cor 5.2**) (NEW, round 3) | proved | `unfold + decide_eq_true_iff`: certifies `couplingVerdict gain tax = true ↔ tax < gain` |
 | `couplingVerdict_sound` (NEW, round 3) | proved | forward extractor (`true → tax < gain`) |
 | `couplingVerdict_complete` (NEW, round 3) | proved | reverse extractor (`tax < gain → true`) |
 | `couplingLogWeight_pointwise_at_zero` (Cor 5.3) | proved | forwarder to `couplingLogWeight_at_zero` |
-| `totalCorrelation_def_unfold` (Cor 5.4) | boundary | `rfl` (`totalCorrelation = kl q q` by definition); the substantive strict-gain claim is a typed boundary witness (`cor_4_4` is `status: boundary`), with strict-negativity the Mathlib extension |
+| `totalCorrelation_def_unfold` (Cor 5.4) | boundary | Unfolds total correlation as the supplied sum of marginal entropies minus joint entropy. `Information.zero_iff_product` characterizes equality to zero for positive real laws. |
 | `freeEnergy_closedForm_witness` (Thm 5.5) | boundary | witness-consuming closed-form `F[q_λ] = log Z_E − log Z` |
 | `freeEnergy_closedForm_at_zero` (corollary of Thm 5.5) | proved | algebraic skeleton of the `λ = 0` collapse to `F = -log Z` |
 
@@ -256,36 +227,36 @@ Substantive `= 0` proofs (not vacuous reflexivity) thanks to the
 | `couplingNormSq_of_trivialCoupling` | `CommScalar.zero_mul 0` |
 | `couplingTax_zero_at_zero` | `rw [h, CommScalar.sub_self]` |
 
-## Convexity.lean (NEW, round 2)
+## Convexity.lean
 
-Theorem 5.6 (convexity of `F[q_λ]` in `λ`) and Proposition 11.1 (local
-Taylor-form concavity at `λ = 0`), both stated in *witness-consuming*
-boundary form. Each witness anchors `F` at `λ = 0` via
-`couplingLogWeight_at_zero` so that `(J, K_c, γ)` are genuinely
-referenced and the boundary statement is non-vacuous.
+Both witnesses specify a positive finite upper endpoint and require
+finite curve values and a matching value at zero. Chord comparisons
+use endpoints in that window and weights in `[0, 1]`. The returned
+`couplingLogWeight_at_zero` identity is independent of the curve.
 
 | Lean name | Status | Notes |
 |---|---|---|
-| `FreeEnergyConvexityWitness` | structure | `{F_curve, convex, F_at_zero}` — convex curve + λ = 0 anchor value |
-| `freeEnergy_convex_in_lam_witness` (**Thm 5.6**) | witness | `refine ⟨witness.convex, ?_⟩; intro π; exact couplingLogWeight_at_zero …` |
-| `LocalConcavityAtZero` | structure | `{a₀, a₁, a₂, C, eps, a2_nonpos, eps_pos, bound}` — Taylor coefficients + cubic remainder envelope + window `[0, eps]` |
-| `freeEnergy_localConcavity_at_zero_witness` (Prop 11.1) | witness | extracts `(a2_nonpos, eps_pos, bound)` from a `LocalConcavityAtZero` witness plus the `λ = 0` anchor |
+| `FreeEnergyConvexityWitness` | structure | Includes `F_curve 0.0 = F_at_zero` and the convex chord inequality on `[0, upper]`. |
+| `freeEnergy_convex_in_lam_witness` (Thm 5.6) | witness | Extracts the zero value and the convexity comparison. |
+| `LocalConcavityAtZero` | structure | Requires `F_curve 0.0 = a0`, finite coefficients, `a2 ≤ 0`, `0 ≤ C`, a cubic upper bound and a separate concavity comparison on `[0, eps]`. |
+| `freeEnergy_localConcavity_at_zero_witness` (Prop 11.1) | witness | Extracts the zero value, signs, positive radius, polynomial bound and weak concavity. |
 
 ## MarkovBlanket.lean (NEW, round 2)
 
-Proposition 19.3 — the Markov-blanket separation identity
-`sep = 1 − I(q) / H(q)`, stated in *witness-consuming* boundary form
-with tie-in equalities that bind `Hq` and `Iq` to the boundary-fragment
-primitives `shannonEntropy q s` and `totalCorrelation q s`.
+The caller supplies the sum of stream entropies. The witness requires
+positive joint entropy and nonnegative total correlation. The
+real-valued companion `Information.leakage_bounds` bounds `I(q)/H(q)`
+above by `K − 1`, so separation may be negative for more than two
+streams.
 
 | Lean name | Status | Notes |
 |---|---|---|
-| `MarkovBlanketSeparationWitness` | structure | `{Hq, Iq, sep, Hq_pos, Hq_eq, Iq_eq, sep_eq}` — entropy positivity + tie-ins + algebraic identity |
-| `markovBlanket_separation_identity_witness` (Prop 19.3) | witness | one-line proof: `⟨witness.Hq_pos, witness.Hq_eq, witness.Iq_eq, witness.sep_eq⟩` |
+| `MarkovBlanketSeparationWitness` | structure | Records `Hq`, `sumStreamEntropies`, `Iq`, `sep`, `Hq_pos`, `Hq_eq`, `Iq_eq`, `Iq_nonneg` and `sep_eq`. |
+| `markovBlanket_separation_identity_witness` (Prop 19.3) | witness | Returns the entropy and total-correlation equalities, their sign conditions and `sep = 1 − Iq/Hq`. |
 
 ## SpectralWitnesses.lean (NEW, round 3)
 
-Proposition 8.2 (Schmidt rank upper-semicontinuous in `λ`) and Theorem
+Proposition 8.2 (Schmidt rank lower-semicontinuous in `λ`) and Theorem
 8.3 (sparsity-rank tradeoff for tensor-train coupling), both stated
 in *witness-consuming* boundary form.  Each witness packages the
 analytic / tensor-train content as a structural hypothesis and the
@@ -293,9 +264,9 @@ boundary fragment certifies the existence claim by extracting fields.
 
 | Lean name | Status | Notes |
 |---|---|---|
-| `UpperSemicontinuousRankWitness` | structure | `{rank_at_zero, usc}` — mean-field anchor (`rankCurve 0 = 1`) + tolerance-window upper-semicontinuity |
-| `schmidtRank_upperSemicontinuous_witness` (**Prop 8.2**) | witness | one-line extractor: `⟨witness.rank_at_zero, witness.usc⟩` |
-| `SparsityRankEnvelope` | structure | `{cut_rank, bond_bound, envelope}` — per-cut bond-dimension envelope for K-stream tensor-train coupling |
+| `LowerSemicontinuousRankWitness` | structure | `{rank_at_zero, lsc}` — mean-field anchor (`rankCurve 0 = 1`) + tolerance-window lower-semicontinuity |
+| `schmidtRank_lowerSemicontinuous_witness` (**Prop 8.2**) | witness | propagates any lower bound by transitivity on the supplied window |
+| `SparsityRankEnvelope` | structure | `{cut_rank, bond_bound, envelope}` — uniform bounds on the K − 1 interior cuts of the posterior |
 | `sparsityRank_tradeoff_witness` (**Thm 8.3**) | witness | extractor: `witness.envelope` |
 | `sparsityRank_meanField_at_zero` (corollary) | proved | `rw + Nat.le_refl 1`: mean-field anchor of cut ranks at `λ = 0` |
 
@@ -309,11 +280,18 @@ are non-vacuous.
 
 | Lean name | Status | Notes |
 |---|---|---|
-| `HierarchicalConcentrationWitness` | structure | `{concentrate}` — for every `ε > 0` there exists `λ₀ > 0` such that every `λ ≥ λ₀` satisfies `kl (qFamily λ) q_infty support ≤ ε` |
+| `HierarchicalConcentrationWitness` | structure | `{concentrate}` — for every `ε > 0` there exists `λ₀ > 0` such that every `λ ≥ λ₀` satisfies `kl q_infty (qFamily λ) support ≤ ε` |
 | `hierarchicalAIF_lambda_limit_witness` (**Thm 17.1**) | witness | extractor: `witness.concentrate` |
 | `hierarchicalAIF_threshold_exists` (helper) | proved | one-shot tightness-window extractor for a fixed `ε > 0` |
 | `SophisticatedInferenceEmbedding` | structure | `{source, siValue, embed, preserveVFE}` — opaque sophisticated-inference source type + value function + embedding into `JointDist K Pol` + VFE tie-in |
 | `sophisticatedInference_embedding_witness` (**Prop 17.2**) | witness | extractor: `witness.preserveVFE` |
+
+## FloatRealResidualWitness.lean
+
+`floatRealResidual_witness` returns reflexive equalities for the supplied
+fields. Separately, `PolicyEnergy.zero_cost_residual` proves real error
+bounds for two given rational values satisfying magnitude and discrepancy
+bounds. Neither result verifies each step of a floating-point evaluation.
 
 ## Hygiene snapshot (current)
 
@@ -335,6 +313,7 @@ are non-vacuous.
 | `Convexity.lean` | 0 | 0 | 0 |
 | `MarkovBlanket.lean` | 0 | 0 | 0 |
 | `ConnectionsWitnesses.lean` | 0 | 0 | 0 |
+| `FloatRealResidualWitness.lean` | 0 | 0 | 0 |
 | `FepSketches/PolicyEntanglementBoundary.lean` | 0 | 0 | 0 |
 | **total** | **0** | **0** | **0** |
 
@@ -343,44 +322,25 @@ single regression returns non-zero and fails the pipeline.
 
 ## What the Mathlib4 discharge layer adds
 
-A separate `lean/MathlibProofs/` library now discharges the headline
-real-valued decomposition through `free_energy_decomposition_full` and
-the general-K finite-KL kernel `entanglement_decomposition_generalK`.
-It remains separate from the stock-Lean boundary fragment, and
-row-specific proof slices should import the boundary fragment and
-discharge the remaining witness payloads there:
+The [Mathlib package](../../lean/MathlibProofs/README.md) proves
+finite real-valued identities separately from the boundary modules.
+For the policy objective, `PolicyEnergy.posterior_decomposition`
+specializes the general finite-KL decomposition to the Gibbs posterior.
+`PolicyEnergy.freeEnergy_eq_logPartition_difference` identifies the
+objective whose slope and curvature are computed. The prior tilts by
+`J` and the posterior tilts by `J − γ K_c` with stream costs in its
+base weights.
 
-* `dualFlat_pythagorean_witness`'s caller can be derived from the KL
-  chain rule over finite probability spaces.
-* `BoundedQuadraticTax` instances can be constructed from Bregman
-  Taylor expansion over real finite-dimensional charts.
-* `SmallLambdaTolerance` instances can be constructed from
-  real-analytic continuity at `λ = 0`.
-* `FreeEnergyConvexityWitness` instances (Thm 5.6) can be supplied
-  from log-partition convexity once the finite KL / Bregman bridge is
-  in place.
-* `LocalConcavityAtZero` instances (Prop 11.1) can be constructed
-  from Taylor-expansion lemmas.
-* `MarkovBlanketSeparationWitness` (Prop 19.3) is algebraic at the
-  boundary; a Mathlib extension supplies the entropy / total-correlation
-  numerical primitives.
-* The Schmidt-rank-1 ⇔ mean-field characterization can be supplied by
-  Mathlib4 matrix-rank and outer-product lemmas.
+`PolicyEnergy.freeEnergy_convexOn_iff_variance` gives the variance
+criterion on any nondegenerate interval. A strict excess of posterior
+variance at zero gives local strict concavity. The finite-sum result
+`Curvature.local_concavity_taylor` also proves the sign of the quadratic
+coefficient and a cubic upper bound. The
+[numerical comparisons](../../tests/test_witness_conformance.py)
+exercise both curvature signs using the direct variational objective.
 
-Critically, this composes **on top** of the boundary fragment without
-touching the existing files: the witness boundary form is the API
-contract.
-
-### Deferred theorems remaining
-
-**Zero deferred theorems remain**.  All
-twenty manuscript theorems now have a live Lean companion in the
-boundary fragment.  The spectral and connections rows ship
-witness-consuming theorems plus supporting `structure`s in
-`SpectralWitnesses.lean` and `ConnectionsWitnesses.lean`. Mathlib4
-discharge still has work to prove
-the *payloads* of those witnesses (Schmidt-rank semicontinuity,
-tensor-train rank envelopes, measure-tightness arguments, recursive
-Bellman / KL-control identities), but the boundary-fragment statements
-themselves are now type-checked and reproduce in `[[LEAN:label]]`
-tokens at render time.
+The [theorem map](_theorem_map.md) records the scope of the other
+real-valued results, including information geometry, spectral bounds,
+coupling tax, concentration and finite lookahead. The
+[registry](../manuscript/refs/labels.yaml) tracks the stock Lean status
+of each manuscript entry separately.

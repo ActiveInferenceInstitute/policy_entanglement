@@ -11,8 +11,10 @@ from lean.decomposition import (
     coupling_cost_term,
     coupling_pays_for_itself,
     coupling_prior_term,
+    coupling_verdict,
     entanglement_decomposition_rhs,
     free_energy_against_entangled_prior,
+    free_energy_slopes,
     sum_marginal_free_energies,
     total_correlation_gain,
 )
@@ -248,3 +250,54 @@ def test_partition_preserves_tiny_product_support_before_large_tilt() -> None:
     with np.errstate(over="raise", invalid="raise"):
         term = coupling_prior_term(q, interaction, priors, lam=1.0)
     np.testing.assert_allclose(term, 2.0 * np.log(tiny), atol=1e-10)
+
+
+@pytest.mark.parametrize("on_support", [True, False])
+def test_decomposition_agrees_on_structural_zeros(on_support):
+    mf = [np.array([1.0, 0.0]), np.array([0.3, 0.7])]
+    q = np.outer(mf[0] if on_support else mf[0][::-1], mf[1])
+    args = q, mf, [np.zeros(2)] * 2, np.full((2, 2), 1e20), np.zeros((2, 2)), 1.0, 2.0
+    expected = 0.0 if on_support else np.inf
+    assert free_energy_against_entangled_prior(*args) == pytest.approx(expected, abs=1e-12)
+    assert entanglement_decomposition_rhs(*args).total == pytest.approx(expected, abs=1e-12)
+
+
+@pytest.mark.parametrize("fn", [free_energy_against_entangled_prior, entanglement_decomposition_rhs])
+@pytest.mark.parametrize("count", [1, 3])
+def test_both_sides_require_one_cost_vector_per_stream(fn, count):
+    with pytest.raises(ValueError, match="per stream"):
+        fn(np.full((2, 2), 0.25), _setup()[0], [np.zeros(2)] * count, _ising_J(), _Kc(), 1.0, 1.0)
+
+
+def test_free_energy_slopes_ignore_forbidden_maximizers_and_detect_interior_minimum():
+    # F = log((1 + exp(2λ))/2) - 1.5λ. Its minimum occurs at log(3)/2.
+    mf = [np.array([0.5, 0.5, 0.0])]
+    J = np.array([0.0, 2.0, 1e8])
+    Kc = np.array([-1.5, 0.5, -1e8])
+    G = [np.zeros(3)]
+    assert free_energy_slopes(mf, G, J, Kc, 1.0) == pytest.approx((-0.5, 0.5))
+    optimum = np.log(3) / 2
+    values = []
+    for lam in [0.0, optimum, 2.0]:
+        q = entangled_posterior(mf, G, J, Kc, 1.0, lam)
+        values.append(free_energy_against_entangled_prior(q, mf, G, J, Kc, 1.0, lam))
+    assert values[1] < min(values[0], values[2])
+
+
+def test_limiting_slope_preserves_underflowed_prior_products():
+    mf = [np.array([1e-200, 1.0])] * 2
+    J = np.array([[5.0, 0.0], [0.0, 0.0]])
+    assert free_energy_slopes(mf, [np.zeros(2)] * 2, J, J, 1.0)[1] == pytest.approx(5.0)
+
+
+def test_free_energy_slopes_require_conformant_shapes():
+    with pytest.raises(ValueError, match="coupling shape"):
+        free_energy_slopes(*_setup(), np.zeros(2), np.zeros(2), 1.0)
+
+
+def test_verdict_is_strict_and_finite():
+    assert coupling_verdict(1.0, 0.5)
+    assert not coupling_verdict(1.0, 1.0)
+    assert not coupling_verdict(0.5, 1.0)
+    with pytest.raises(ValueError, match="finite"):
+        coupling_verdict(np.nan, 1.0)

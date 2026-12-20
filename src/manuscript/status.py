@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import re
 import subprocess
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -235,6 +236,19 @@ _REFERENCE_DRIFT_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
 )
 
 
+def _source_files(root: Path, excluded: set[str]) -> Iterator[Path]:
+    """Prune build and dependency trees before any file metadata lookups."""
+    if root.is_file():
+        yield root
+        return
+    for folder, dirs, files in root.walk():
+        dirs[:] = [name for name in dirs if name not in excluded]
+        for name in files:
+            path = folder / name
+            if path.is_file():
+                yield path
+
+
 def _current_reference_paths(root: Path) -> list[Path]:
     """Return current-facing source/prose files checked for stale display numbers."""
     paths: dict[Path, None] = {}
@@ -242,8 +256,7 @@ def _current_reference_paths(root: Path) -> list[Path]:
         path = root / rel
         if not path.exists():
             continue
-        candidates = [path] if path.is_file() else [p for p in path.rglob("*") if p.is_file()]
-        for candidate in candidates:
+        for candidate in _source_files(path, {".lake", "build"}):
             if candidate.suffix not in _CURRENT_REFERENCE_SUFFIXES:
                 continue
             try:
@@ -252,7 +265,7 @@ def _current_reference_paths(root: Path) -> list[Path]:
                 continue
             if rel_name in _REFERENCE_DRIFT_EXCLUDES:
                 continue
-            if "/.lake/" in rel_name or "/build/" in rel_name or rel_name.startswith("output/"):
+            if rel_name.startswith("output/"):
                 continue
             paths[candidate] = None
     return list(paths)

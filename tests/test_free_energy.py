@@ -11,6 +11,8 @@ from lean.free_energy import (
     kl_divergence,
     marginal_entropy,
     marginal_free_energy,
+    policy_blanket_leakage,
+    policy_separation,
     shannon_entropy,
     total_correlation,
     total_correlation_lean_companion,
@@ -232,3 +234,46 @@ def test_marginal_free_energy_shape_validation():
     G = [np.zeros(2), np.zeros(2)]
     with pytest.raises(ValueError, match="stream 0"):
         marginal_free_energy(q, bad_prior, G, gamma=1.0, k=0)
+
+
+def test_kl_rejects_equal_size_different_policy_axes():
+    with pytest.raises(ValueError, match="shape mismatch"):
+        kl_divergence(np.full((2, 2), 0.25), np.full(4, 0.25))
+
+
+@pytest.mark.parametrize("bad", [-0.1, np.nan, np.inf])
+def test_invalid_trial_mass_cannot_disappear_under_support_mask(bad):
+    q = np.array([1.0, bad])
+    with pytest.raises(ValueError, match="non-negative"):
+        kl_divergence(q, np.ones(2) / 2)
+    with pytest.raises(ValueError, match="non-negative"):
+        shannon_entropy(q)
+
+
+def test_kl_product_marginals_can_underflow_on_positive_joint_support():
+    q = np.diag([1.0, 1e-200])
+    np.testing.assert_allclose(total_correlation_via_kl(q), -1e-200 * np.log(1e-200), rtol=1e-12, atol=0)
+
+
+def test_free_energy_respects_absolute_continuity():
+    prior = np.array([0.0, 1.0])
+    G = np.array([0.0, 2.0])
+    assert free_energy(prior, prior, G, 0.5) == pytest.approx(1.0)
+    assert free_energy(prior[::-1], prior, G, 0.5) == np.inf
+
+
+@pytest.mark.parametrize("streams", [1, 2, 3, 5])
+def test_leakage_sharp_for_copies_of_a_bit(streams: int) -> None:
+    q = np.zeros((2,) * streams)
+    q[(0,) * streams] = q[(1,) * streams] = 0.5
+    assert policy_blanket_leakage(q) == pytest.approx(streams - 1)
+    assert policy_separation(q) == pytest.approx(2 - streams)
+    independent = np.full_like(q, 1 / q.size)
+    assert policy_blanket_leakage(independent) == pytest.approx(0.0)
+    assert policy_separation(independent) == pytest.approx(1.0)
+
+
+@pytest.mark.parametrize("masses", [[1.0, 0.0], [0.0, 0.0], [0.2, 0.2], [1.1, -0.1], [np.nan, 1.0]])
+def test_leakage_requires_a_nondegenerate_pmf(masses: list[float]) -> None:
+    with pytest.raises(ValueError):
+        policy_blanket_leakage(np.asarray(masses))

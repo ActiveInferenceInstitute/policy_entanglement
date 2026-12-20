@@ -91,7 +91,7 @@ This is achieved by stating analytic content (KL chain rule,
 real-analytic continuity, matrix SVD, tensor-train rank envelopes,
 measure tightness) as **witness-consuming theorems**: each theorem
 takes a `structure`-packaged hypothesis (e.g. `BoundedQuadraticTax`,
-`UpperSemicontinuousRankWitness`) and certifies it without
+`LowerSemicontinuousRankWitness`) and certifies it without
 `import Mathlib`.  See
 [`reference/lean_reference.md`](reference/lean_reference.md) for the
 per-theorem table.

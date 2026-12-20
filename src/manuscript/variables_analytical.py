@@ -6,6 +6,7 @@ import numpy as np
 
 from lean.bernoulli_toy import ising_joint_posterior, ising_mutual_information, optimal_lambda
 from lean.coupling import entangled_posterior
+from lean.heterogeneous import coupling_tax_example
 from lean.spectral import entanglement_entropy, schmidt_rank, tensor_train_ranks
 from simulation import hyperparameters as H  # noqa: N812
 from simulation.builders import ising_coupling_tensor
@@ -71,17 +72,10 @@ def motor_attention_facts() -> dict[str, float]:
 
 
 def coupling_tax_curvature() -> dict[str, float]:
-    from lean.heterogeneous import InferenceMode, coupling_tax
-
-    mf = [np.array([0.5, 0.5]), np.array([0.5, 0.5])]
-    G = [np.array([0.0, 0.5]), np.array([0.0, 0.5])]  # noqa: N806
-    J = np.array([[0.5, -0.5], [-0.5, 0.5]])  # noqa: N806
-    Kc = np.array([[0.2, -0.1], [-0.1, 0.2]])  # noqa: N806
-    modes = [InferenceMode.VFE, InferenceMode.EFE]
-    lam_probe = float(H.COUPLING_TAX_PROBE_LAMBDA)
-    tax = coupling_tax(mf, G, J, Kc, gamma=1.0, lam=lam_probe, modes=modes)
-    C = tax / (lam_probe * lam_probe) if lam_probe > 0 else 0.0  # noqa: N806
-    return {"coupling_tax_curvature_C": float(C)}
+    """Report a one-point scale separately from the analytic envelope."""
+    probe = float(H.COUPLING_TAX_PROBE_LAMBDA)
+    tax, _ = coupling_tax_example(probe)
+    return {"coupling_tax_curvature_C": tax / probe**2}
 
 
 def tensor_train_facts() -> dict[str, list[int]]:

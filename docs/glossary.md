@@ -212,7 +212,7 @@ objects, sign conventions), see
     `SmallLambdaTolerance`; round-2:
     `FreeEnergyConvexityWitness`, `LocalConcavityAtZero`,
     `MarkovBlanketSeparationWitness`; round-3:
-    `UpperSemicontinuousRankWitness`, `SparsityRankEnvelope`,
+    `LowerSemicontinuousRankWitness`, `SparsityRankEnvelope`,
     `HierarchicalConcentrationWitness`,
     `SophisticatedInferenceEmbedding`; round-5:
     `PythagoreanWitness` in `Geometry.lean`, the round-5
