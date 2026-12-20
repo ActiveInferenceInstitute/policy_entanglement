@@ -224,7 +224,7 @@ $F = \log Z_E - \log Z$ ([[EQREF:closed_form_F]]).
 | $H_b(p)$ | Binary entropy $-p\log p - (1-p)\log(1-p)$ | `H_b(p)` | (inline) | `binaryEntropy` |
 | $D_{\mathrm{KL}}(q \,\|\, p)$ | KL divergence | `D_{\mathrm{KL}}` (or `\KL{q}{p}`) | `kl_divergence(q, p)` | `kl` |
 | $I(q) = \sum_k H(q^k) - H(q)$ | Total correlation (multi-information) | `I(q)` (or `\MI(q)`) | `total_correlation(q)` | `totalCorrelation` |
-| $\eta(q)$ | Policy-blanket leakage $I(q)/H(q)\in[0,K-1]$ for $H(q)>0$. Zero exactly at independence. Distinct from m-coordinates. | `\eta(q)` | `policy_blanket_leakage(q)` | `MathlibProofs.Information.leakage_bounds` |
+| $\eta(q)$ | Policy-blanket leakage $I(q)/H(q)\in[0,K-1]$ for $H(q)>0$. Zero exactly at independence. Distinct from m-coordinates. | `\eta(q)` | `policy_blanket_leakage(q)` | `Information.leakage_bounds` |
 | $\mathrm{Var}_q[X]$ | Variance under $q$ | `\mathrm{Var}_q` (or `\Var{q}{X}`) | `np.var(...)` (ad-hoc) | (no Lean) |
 | $\mathrm{Cov}_q[X, Y]$ | Covariance under $q$ | `\mathrm{Cov}_q` | (ad-hoc) | (no Lean) |
 | $\sigma(x) = 1/(1+e^{-x})$ | Logistic sigmoid | `\sigma(x)` | `scipy.special.expit` (ad-hoc) | `floatLogistic` |
