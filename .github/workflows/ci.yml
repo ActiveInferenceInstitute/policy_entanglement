@@ -100,12 +100,32 @@ jobs:
       - name: Pipeline (Lean budget, artifacts, validation, regression gate)
         run: uv run --no-sync python scripts/gate.py pipeline
 
+      # The test matrix starts from clean checkouts. Strict bootstrap forbids
+      # generating missing simulation results in the fast jobs.
+      - name: Share validated test inputs
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-inputs-${{ github.sha }}
+          if-no-files-found: error
+          retention-days: 1
+          path: |
+            output/data/
+            output/figures/
+            output/manuscript/
+            output/simulations/
+            output/web/
+            output/reports/dashboard_*.txt
+            output/reports/float_real_residual.json
+            output/reports/test_results.json
+            output/logs/pymdp_runs.jsonl
+
   # Interpreter coverage above the 3.12 floor. The `ci` job runs the full
   # pipeline (and its regression gate) on 3.12 only, so the Lean build and the
   # artifact tree are not repeated per interpreter; these legs run the
   # `test-fast` arm (`not requires_pymdp and not slow`) against the default
   # dependency groups.
   tests:
+    needs: ci
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
@@ -125,6 +145,12 @@ jobs:
 
       - name: Sync dependencies
         run: uv sync --frozen
+
+      - name: Restore validated test inputs
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: test-inputs-${{ github.sha }}
+          path: output
 
       - name: Fast tests
         run: uv run --no-sync python scripts/gate.py test-fast
