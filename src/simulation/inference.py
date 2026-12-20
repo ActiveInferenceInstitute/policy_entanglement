@@ -8,7 +8,7 @@ from dataclasses import dataclass
 import numpy as np
 from numpy.typing import NDArray
 
-from lean.coupling import entangled_posterior
+from lean.coupling import _scalar, entangled_posterior
 from lean.decomposition import (
     entanglement_decomposition_rhs,
     free_energy_against_entangled_prior,
@@ -274,7 +274,7 @@ def free_energy_curve(
     if len(lams) == 0:
         return []
     inference = _run_pymdp_per_stream(spec, observations)
-    return [_bundle_from_inference(spec, observations, float(lam), *inference) for lam in lams]
+    return [_bundle_from_inference(spec, observations, lam, *inference) for lam in lams]
 
 
 def decomposition_witness_curve(
@@ -300,7 +300,7 @@ def decomposition_witness_curve(
     zero_g = [np.zeros_like(m, dtype=np.float64) for m in mf]
     out: list[DecompositionWitness] = []
     for lam_val in lams:
-        lam = float(lam_val)
+        lam = _scalar(lam_val, "lam")
         q = entangled_posterior(
             mf_prior=mf,
             per_stream_G=zero_g,
@@ -361,9 +361,10 @@ def coupled_policy_posterior(
     coupling layer adds the cross-stream score ``λ·(J − γ·K_c)``.
 
     Returns a normalized joint policy tensor of shape
-    ``spec.policy_shape()``.
+    ``spec.policy_shape()``. The precomputed path only needs NumPy
+    and SciPy, so saved trajectories can be checked without pymdp.
     """
-    _require_pymdp()
+    lam = _scalar(lam, "lam")
     spec.validate()
     _validate_observations(spec, observations)
     # RedTeam Methods C6 (2026-05-20): accept an optional precomputed
@@ -382,6 +383,6 @@ def coupled_policy_posterior(
         coupling_j=spec.coupling_j,
         coupling_kc=spec.coupling_kc,
         gamma=spec.gamma,
-        lam=float(lam),
+        lam=lam,
     )
     return np.asarray(q, dtype=np.float64)

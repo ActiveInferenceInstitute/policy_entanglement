@@ -100,6 +100,80 @@ target outside the observed endpoint means raises `ValueError`.
 Exhausted iterations or an unrepresentable midpoint raise `RuntimeError`.
 The absolute stopping tolerance applies to the expected score.
 
+### `observed_inference.py`
+
+[Source](../../src/lean/observed_inference.py) · [Sampling and fitting guide](../guides/observed_inference.md)
+· [Sign conventions](../manuscript/S06_notation_and_concordance.md#sec:notation.sign_conventions)
+
+```python
+PreparedFactorModel(
+    mf_prior: Sequence[ArrayF], efe_per_stream: Sequence[ArrayF],
+    factors: Sequence[CouplingFactor], gamma: float, *,
+    elimination_order: Sequence[int] | None = None,
+    max_table_entries: int = 1_000_000, max_total_entries: int = 10_000_000,
+)
+
+def sample_factored(mf_prior, efe_per_stream, factors, gamma, lam, *,
+                    n_samples, seed, elimination_order=None,
+                    max_table_entries=1_000_000, max_total_entries=10_000_000) -> NDArray[np.int64]
+def log_likelihood(mf_prior, efe_per_stream, factors, gamma, lam, observations, *,
+                   elimination_order=None, max_table_entries=1_000_000,
+                   max_total_entries=10_000_000) -> float
+def fit_observed_coupling(mf_prior, efe_per_stream, factors, gamma, observations, *,
+                          bracket, profile_points=41, alpha=0.05, lambda_tolerance=1e-10,
+                          max_iterations=80, elimination_order=None,
+                          max_table_entries=1_000_000, max_total_entries=10_000_000) -> ObservedFit
+```
+
+`PreparedFactorModel` snapshots the fixed inputs and reuses the support
+and elimination plan. Its `infer(lam)` method returns `FactorInference`.
+The other methods `sample(lam, *, n_samples, seed)`,
+`log_likelihood(lam, observations)` and
+`fit(observations, *, bracket, profile_points=41, alpha=0.05, lambda_tolerance=1e-10, max_iterations=80)`
+match the corresponding functions above.
+
+Samples and observations are integer matrices with one complete joint
+policy per row, one column per stream and zero-based original indices.
+Limits are 1 to 1,000,000 rows and at most 10,000,000 cells. Sampling
+uses an explicit nonnegative integer seed. A prior-zero policy gives
+total log likelihood $-\infty$ and makes fitting invalid. A malformed
+matrix, masked entry (including nested rows) or invalid index raises `ValueError` in both operations.
+
+| Result | Fields and interpretation |
+|---|---|
+| `LikelihoodPoint` | `lam`, total `log_likelihood` in nats, one-draw `expected_score` and `score_variance`, total `gradient` and `fisher_information`. The `curvature` property is minus the information. |
+| `ObservedFit` | All point fields at the constrained maximum, plus `status`, `bracket`, `iterations` for the maximum search, `n_samples`, `observed_mean_score` and `result` (full `FactorInference`). |
+| `ObservedFit` uncertainty | `alpha`, `profile` (tuple of equally spaced `LikelihoodPoint` values including both endpoints), `log_mixture`, `log_threshold` continuous `confidence_interval` and `endpoint_accepted` (a boolean pair for the lower and upper search limits). |
+
+`ObservedFit.relative_profile` lists the grid log likelihoods minus the
+fitted log likelihood in profile order. `relative_log_mixture` and
+`relative_log_threshold` use the same origin. These compensated values
+preserve differences that can vanish when large absolute values round.
+
+`status` is `lower`, `upper` or `interior` for a unique estimate.
+`flat` returns the midpoint as a representative and the full bracket
+when the score is constant on the supported policies. The bracket must
+be finite and strictly increasing. Choose 2 to 1,001 distinct grid
+points and $0<\alpha<1$ before observing independent draws under the
+fixed model. The true coupling must lie in the bracket for coverage.
+A numerically unresolved grid or gradient raises `ValueError`.
+Bisection exhaustion raises `RuntimeError`.
+
+```python
+def mixture_log_threshold(log_likelihoods: Sequence[float], alpha: float) -> tuple[float, float]
+def likelihood_interval(log_likelihood: Callable[[float], float], *,
+                        bracket: tuple[float, float], mle: float, log_threshold: float,
+                        lambda_tolerance: float = 1e-10,
+                        max_iterations: int = 80) -> tuple[float, float]
+```
+
+The first helper returns the log of the uniform mixture likelihood and
+that value plus $\log\alpha$. Its input must be a nonempty vector of
+finite log likelihoods on the same data. The second inverts a finite,
+continuous, concave log likelihood with an accepted maximum. It preserves
+accepted bracket endpoints and returns the outer side of each bisected
+crossing. The tolerance controls absolute error in the coupling.
+
 ### `free_energy.py`
 
 ```python

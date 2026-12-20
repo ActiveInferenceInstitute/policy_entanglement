@@ -28,7 +28,7 @@ flowchart TD
   figures["generate_figures.py<br/>analytical PNGs"]
   empirical["parallel empirical batch<br/>archetypes, sweeps, pymdp, multi-K,<br/>long horizon, revertibility, robustness"]
   variables["manuscript_variables.py<br/>JSON mirror for [[VAR:...]]"]
-  dashboard["build_dashboard.py + explore.py<br/>invariants + offline lab"]
+  dashboard["build_dashboard.py + explore.py + inference_studio.py<br/>invariants + offline viewers"]
   indexes["generate_index.py + generate_theorem_map.py<br/>reader maps"]
   render["inject_manuscript_variables.py<br/>rendered manuscript"]
   validate["validate_outputs.py + validate_manuscript.py<br/>artifact and prose gates"]
@@ -66,7 +66,7 @@ sidecars.
 | Analytical figures | `generate_figures.py` | Pure-NumPy figures do not depend on pymdp sidecars, so they can run early. |
 | Empirical producers | `dump_archetypes.py`, `parameter_sweep.py`, `simulate_pymdp.py`, `simulate_multi_k.py`, `simulate_long_horizon.py`, `simulate_revertibility.py`, `simulate_robustness.py`, `simulate_btai.py`, `simulate_adversarial.py`, `simulate_gnn.py` | These write independent outputs and can run concurrently. |
 | Variable materialization | `manuscript_variables.py` | Reads hyperparameters and the current empirical sidecar summaries, then writes `output/data/manuscript_variables.json`. |
-| Reader artifacts | `build_dashboard.py`, `explore.py`, `generate_index.py`, `generate_theorem_map.py` | Builds the invariant dashboard, offline lab, manuscript index, and four-track theorem map after data exists. |
+| Reader artifacts | `build_dashboard.py`, `explore.py`, `inference_studio.py`, `generate_index.py`, `generate_theorem_map.py` | Builds the invariant dashboard, offline lab, inference studio, manuscript index, and four-track theorem map after data exists. |
 | Rendering | `inject_manuscript_variables.py` | Resolves `[[VAR:...]]`, `[[FIG:...]]`, `[[THMREF:...]]`, citations, and equation numbers. |
 | Gates | `validate_outputs.py`, `validate_manuscript.py`, `regression_gate.py` | Validates files, prose, links, ranges, and baseline drift. |
 | Release PDF | `build_pdf.py`, `validate_pdf.py` | Optional `run_all.py --with-pdf` path: renders with local Pandoc/XeLaTeX/BibTeX tooling and scans PDF text, TeX, logs, and margins. |

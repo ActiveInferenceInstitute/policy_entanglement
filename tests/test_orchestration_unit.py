@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import os
 from pathlib import Path
 
 import numpy as np
@@ -154,6 +155,26 @@ def test_mirror_render_auxiliary_files(tmp_path: Path) -> None:
     _mirror_render_auxiliary_files(source_manuscript=src, injected_manuscript=dst)
     assert (dst / "config.yaml").exists()
     assert (dst / "preamble.md").read_text(encoding="utf-8") == "% tex\n"
+
+
+@pytest.mark.parametrize("name", ["config.yaml", "preamble.md", "references.bib"])
+def test_repeated_auxiliary_copy_refreshes_release_evidence(tmp_path: Path, name: str) -> None:
+    """Even when source bytes do not change, the build must publish a new output."""
+    from orchestration.release import _stat_output
+
+    src, dst = tmp_path / "manuscript", tmp_path / "output"
+    src.mkdir()
+    dst.mkdir()
+    (src / name).write_text("unchanged input\n", encoding="utf-8")
+    # Model a previous release which mirrored the source mtime. No sleep
+    # or assumptions about the filesystem's timestamp resolution.
+    os.utime(src / name, (1_600_000_000, 1_600_000_000))
+    _mirror_render_auxiliary_files(source_manuscript=src, injected_manuscript=dst)
+    os.utime(dst / name, (1_600_000_000, 1_600_000_000))
+    prior = _stat_output(dst, name)
+    _mirror_render_auxiliary_files(source_manuscript=src, injected_manuscript=dst)
+    assert _stat_output(dst, name) != prior
+    assert (dst / name).read_bytes() == (src / name).read_bytes()
 
 
 def test_combined_stem_constant() -> None:

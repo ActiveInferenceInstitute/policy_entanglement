@@ -79,6 +79,19 @@ def test_heterogeneous_replay_and_html_safety(tmp_path: Path) -> None:
     assert render_lab(json.loads(payload)) == html
 
 
+def test_negative_scientific_notation_in_replay_command(tmp_path: Path) -> None:
+    model = lab_presets()["pair"]
+    model["priors"] = [[0.8, 0.2], [0.2, 0.8]]
+    spec = tmp_path / "custom.json"
+    spec.write_text(json.dumps(model))
+    # A separate "-1e-7" token looks like an option to argparse.
+    lab_main(
+        ["--spec", str(spec), "--steps", "3", "--stop", "4", "--target-score=-1e-7", "--output-dir", str(tmp_path)]
+    )
+    case = json.loads((tmp_path / "data/policy_lab.json").read_text())["cases"]["custom"]
+    assert case["calibration"]["target"] == -1e-7
+
+
 def test_cli_and_exact_calibration(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     args = ["--preset", "pair", "--steps", "3", "--target-score", "0.5", "--output-dir", str(tmp_path)]
     lab_main(args)

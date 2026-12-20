@@ -5,6 +5,8 @@ Practical recipes for working with the project.
 | File | Purpose |
 |---|---|
 | [Policy Lab](policy_lab.md) | Run four offline experiments, fit a score, inspect pair tables and reproduce a custom model. |
+| [Inference Studio](inference_studio.md) | Inspect prefix fits, confidence sets and sequential predictions or bring a CSV or trace. |
+| [Sampling and observed inference](observed_inference.md) | Sample a factor graph and estimate coupling with a fixed likelihood mixture. |
 | [Factor inference](factor_inference.md) | Solve a chain without enumerating the full joint and compare to a closed form. |
 | [Gate reference](gate.md) | Preview a release, run checks and verify the manifest. |
 | [`styleguide.md`](styleguide.md) | **Manuscript ↔ code contract hub** — the six hard requirements (configurable simulations, auto-injected variables, auto-numbered equations + figures, citation resolution, American English / evidence-first prose), each linking to its detail page under [`styleguide/`](styleguide/). |

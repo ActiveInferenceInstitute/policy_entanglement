@@ -3,10 +3,13 @@ public import MathlibProofs.Calibration
 public import MathlibProofs.Concentration
 public import MathlibProofs.CouplingTax
 public import MathlibProofs.Curvature
+public import MathlibProofs.FiniteConfidence
 public import MathlibProofs.FiniteCriterion
 public import MathlibProofs.FiniteKL
 public import MathlibProofs.Geodesic
+public import MathlibProofs.Identifiability
 public import MathlibProofs.Information
+public import MathlibProofs.Likelihood
 public import MathlibProofs.Lookahead
 public import MathlibProofs.PolicyEnergy
 public import MathlibProofs.PolicyOptimumAudit

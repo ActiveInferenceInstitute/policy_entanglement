@@ -54,7 +54,10 @@ For a first pass, read:
 
 Start with the [offline Policy Lab](guides/policy_lab.md). Inspect why
 agreement and dependence can diverge, then [fit a chain](guides/factor_inference.md)
-or [sample a latent trajectory](simulation/pomdp_simulation.md). Use the
+or [sample a latent trajectory](simulation/pomdp_simulation.md).
+Use [Inference Studio](guides/inference_studio.md) to estimate the
+coupling from recorded choices and read [the statistical assumptions](guides/observed_inference.md)
+before interpreting an interval. Use the
 [release checklist](reference/reproducibility_checklist.md) to review the results.
 
 ## Explore the mathematical and computational tracks

@@ -30,8 +30,17 @@ Next choose **Broken symmetry**, pin λ at 2 and move to 4. The mean
 score rises while total correlation falls. Use **Export** for CSV, SVG,
 the model input or the full numerical sweep.
 
+To work in the opposite direction, run `make studio` and open
+`output/web/inference_studio.html`. Start with four draws, then step
+through the sample. Watch the fitted coupling leave the upper boundary
+and compare the range of plausible values with the generating value.
+The same tool accepts policy observations in CSV or a saved decision
+trajectory. The default gallery adds the noisy trajectory when the
+`sim` group is installed.
+
 | I want to… | Start here |
 |---|---|
+| Estimate λ and inspect uncertainty as observations arrive | [Inference Studio](docs/guides/inference_studio.md) · [Sampling and likelihood](docs/guides/observed_inference.md) |
 | Run these examples or bring my own model | [Policy Lab guide](docs/guides/policy_lab.md) |
 | Solve a chain without enumerating its joint space | [Factor inference and calibration](docs/guides/factor_inference.md) |
 | Reproduce the POMDP experiments or sample a latent trajectory | [Simulation guide](docs/simulation/pomdp_simulation.md) |
@@ -136,19 +145,22 @@ uv sync --locked --group sim
 make lock lint format types
 uv run --no-sync python scripts/run_all.py --with-pdf --with-mathlib --hash-all --dry-run
 make pipeline-release
-uv run --no-sync python scripts/run_all.py --verify-manifest --hash-all
+make verify-release
 ```
 
 `make pipeline` runs the core workflow. `make pipeline-pdf` adds the PDF.
 `make pipeline-release` also compiles the Mathlib results and records full
-artifact digests. The [plan](src/orchestration/pipeline_plan.py) drives
+artifact digests. It verifies the schedule, evidence and exact Git
+revision before returning. Use `make verify-release` again to check a
+saved release against the same checkout, or `--verify-manifest --hash-all`
+for an inventory-only check. The [plan](src/orchestration/pipeline_plan.py) drives
 both the preview and execution. Independent producers can run in parallel.
 
 | Default stage group | Scripts in order |
 |---|---|
 | Formal and analytical | `build_lean.py`, `generate_figures.py`, `dump_archetypes.py`, `parameter_sweep.py` |
 | Experiments | `simulate_pymdp.py`, `simulate_multi_k.py`, `simulate_long_horizon.py`, `simulate_revertibility.py`, `simulate_robustness.py`, `simulate_btai.py`, `simulate_adversarial.py`, `simulate_gnn.py` |
-| Evidence and reader tools | `manuscript_variables.py`, `build_dashboard.py`, `explore.py`, `generate_index.py`, `generate_theorem_map.py` |
+| Evidence and reader tools | `manuscript_variables.py`, `build_dashboard.py`, `explore.py`, `inference_studio.py`, `generate_index.py`, `generate_theorem_map.py` |
 | Rendering and validation | `inject_manuscript_variables.py`, `validate_outputs.py`, `validate_manuscript.py`, `regression_gate.py` |
 
 ### Where to find evidence

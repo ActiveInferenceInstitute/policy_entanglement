@@ -30,12 +30,14 @@ selects the environment for CI and for local runs alike):
 ``mathlib``        ``scripts/build_mathlib_proofs.py`` (release gate)
 ``regression``     ``scripts/regression_gate.py``
 ``explore``        offline policy lab and pairwise inference sweeps
+``studio``         offline inference studio and JSON data
 ``docs``           project-wide hyperlink audit + generated-docs freshness
 ``gnn``            pinned upstream GNN parser conformance
 ``pipeline``       ``scripts/run_all.py`` (Lean budget → artifacts → regression)
 ``pipeline-pdf``   ``scripts/run_all.py --with-pdf``
 ``pipeline-serial``  ``scripts/run_all.py --serial``
-``pipeline-release`` ``scripts/run_all.py --with-pdf --with-mathlib --hash-all``
+``pipeline-release`` full hash pipeline followed by ``verify-release``
+``verify-release`` ``scripts/run_all.py --verify-release``
 ``pdf``            ``scripts/build_pdf.py``
 ``pdf-validate``   ``scripts/validate_pdf.py``
 ``ci``             ``lock`` + ``lint`` + ``format`` + ``types`` + ``pipeline``
@@ -474,7 +476,11 @@ def _arm_pipeline_serial() -> int:
 
 
 def _arm_pipeline_release() -> int:
-    return _arm_run_all("--with-pdf", "--with-mathlib", "--hash-all")
+    return _arm_run_all("--with-pdf", "--with-mathlib", "--hash-all") or _arm_verify_release()
+
+
+def _arm_verify_release() -> int:
+    return _run(_python("scripts/run_all.py", "--verify-release"))
 
 
 def _arm_run_all(*flags: str) -> int:
@@ -519,12 +525,16 @@ ARMS: dict[str, Arm] = {
     "mathlib": Arm("scripts/build_mathlib_proofs.py (release build + axiom audit)", _arm_mathlib),
     "regression": Arm("scripts/regression_gate.py", _arm_regression),
     "explore": Arm("offline policy lab", lambda: _run(_python("scripts/explore.py"))),
+    "studio": Arm("offline inference studio", lambda: _run(_python("scripts/inference_studio.py"))),
     "docs": Arm("hyperlink audit + generated-docs freshness", _arm_docs),
     "gnn": Arm("pinned upstream GNN conformance", _arm_gnn),
     "pipeline": Arm("scripts/run_all.py", _arm_pipeline),
     "pipeline-pdf": Arm("scripts/run_all.py --with-pdf", _arm_pipeline_pdf),
     "pipeline-serial": Arm("scripts/run_all.py --serial", _arm_pipeline_serial),
-    "pipeline-release": Arm("scripts/run_all.py --with-pdf --with-mathlib --hash-all", _arm_pipeline_release),
+    "pipeline-release": Arm(
+        "scripts/run_all.py --with-pdf --with-mathlib --hash-all + verify-release", _arm_pipeline_release
+    ),
+    "verify-release": Arm("scripts/run_all.py --verify-release", _arm_verify_release),
     "pdf": Arm("scripts/build_pdf.py", _arm_pdf),
     "pdf-validate": Arm("scripts/validate_pdf.py", _arm_validate_pdf),
     "ci": Arm(

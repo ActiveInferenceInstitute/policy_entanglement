@@ -19,6 +19,16 @@ strictly increasing mean and baseline KL but eventually less dependence.
 The [Policy Lab guide](../../docs/guides/policy_lab.md) gives the precise
 hypotheses and connects this example to the floating-point sweep.
 
+## What can be estimated from observed choices?
+
+[Identifiability](MathlibProofs/Identifiability.lean) characterizes equality of normalized laws on the same positive support. If the base is fixed, a nonconstant effective score identifies its scalar tilt. Rescaling that score and inversely rescaling the tilt leaves every policy probability unchanged.
+
+[Likelihood](MathlibProofs/Likelihood.lean) treats a finite list of decisions whose base weights, supports and statistics can vary with the realized history. It differentiates the log likelihood twice, proves convexity of every bracketed superlevel set, and certifies the unique constrained maximizer when at least one decision is informative.
+
+[FiniteConfidence](MathlibProofs/FiniteConfidence.lean) bounds fixed-time rejection and the probability of ever crossing a fixed mixture threshold up to any finite horizon. Its recursive theorem allows history-dependent kernels. It places no independence requirement on successive actions. The model assumption is that these normalized kernels actually generate the choices. The coverage proof is over real numbers. It does not certify floating-point inversion or a choice of grid made after seeing the data.
+
+Compare [sampling and likelihood](../../docs/guides/observed_inference.md) with the [interactive checkpoints](../../docs/guides/inference_studio.md).
+
 ## Build and audit
 
 Run the following from the repository root.
@@ -26,6 +36,13 @@ Run the following from the repository root.
 ```bash
 uv run --locked --group sim python scripts/build_mathlib_proofs.py
 ```
+
+With the pinned Lean toolchain, dependencies and build cache already
+present, set `ACTINF_LEAN_OFFLINE=1`. The proof gate omits `lake exe cache get`
+and uses `lake build --no-cache`. The build, local hygiene and complete axiom
+audit still run. This switch controls cache downloads. It does not provision
+missing packages or provide system-wide network isolation. Use a directly
+installed toolchain on `PATH` and restrict Git to local files for an offline run.
 
 The [gate](../../src/lean/mathlib_proofs_gate.py) attempts to fetch the
 dependency cache, runs `lake build` and checks local warnings and forbidden

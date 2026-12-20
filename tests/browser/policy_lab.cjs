@@ -17,6 +17,10 @@ async function checkLab(browser) {
     await page.goto(file);
     const text = selector => page.locator(selector).textContent();
     const bundle = JSON.parse(await text("#data"));
+    assert.equal(await page.evaluate(() => commandNumber(1e34)), "9999999999999999455752309870428160");
+    assert.equal(await page.evaluate(() => commandNumber(-1e34)), "-9999999999999999455752309870428160");
+    const replay = await page.evaluate(() => replayCommand("custom", {steps:3,stop:4}, {target:-1e-7}));
+    assert.match(replay, / --target-score=-1e-7 /);
     assert.equal(await text("#current"), "0.3278");
     await page.focus("#sweep");
     await page.keyboard.press("ArrowRight");

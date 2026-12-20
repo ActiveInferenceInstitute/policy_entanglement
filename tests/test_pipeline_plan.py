@@ -21,13 +21,16 @@ def test_release_preview_includes_serial_lab_and_extension_gates(tmp_path: Path,
     batches = preview["batches"]
     ordered = [script for batch in batches for script in batch["scripts"]]
     assert ordered[:2] == ["build_lean.py", "build_mathlib_proofs.py"]
-    assert ordered[ordered.index("build_dashboard.py") + 1] == "explore.py"
+    assert ordered[ordered.index("build_dashboard.py") + 1 : ordered.index("build_dashboard.py") + 3] == [
+        "explore.py",
+        "inference_studio.py",
+    ]
     assert ordered[-4:] == ["build_pdf.py", "validate_pdf.py", "regression_gate.py", "readiness_report.py"]
     assert preview["stage_count"] == len(run_all.SCRIPTS) + len(run_all.PDF_SCRIPTS) + len(
         run_all.MATHLIB_PROOF_SCRIPTS
     )
     assert preview["skipped"] == []
-    assert preview["write_manifest"] and preview["hash_all"]
+    assert preview["write_manifest"] and preview["hash_all"] and preview["release_candidate"]
     [producers] = [batch for batch in batches if batch["mode"] == "parallel"]
     assert producers["workers"] == 2
     assert producers["scripts"] == [
@@ -54,6 +57,7 @@ def test_named_extension_and_skip_are_resolved_before_serial_execution(tmp_path:
         "--no-manifest",
     )
     assert not preview["write_manifest"]
+    assert not preview["release_candidate"]
     assert "simulate_gnn.py" in preview["skipped"]
     assert [row["scripts"] for row in preview["batches"]] == [
         ["build_mathlib_proofs.py"],
@@ -76,6 +80,8 @@ def test_skipping_serial_barrier_keeps_producer_groups_separate() -> None:
     [
         ["--dry-run", "--only", "typo"],
         ["--verify-manifest", "--with-pdf"],
+        ["--verify-release", "--only", "explore"],
+        ["--verify-release", "--verify-manifest"],
         ["--verify-manifest", "--max-workers", "2"],
         ["--dry-run", "--verify-manifest"],
         ["--no-manifest", "--hash-all"],

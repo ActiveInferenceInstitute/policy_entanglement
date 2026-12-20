@@ -13,7 +13,9 @@ from typing import Any, TypedDict
 
 import numpy as np
 
+from lean._numeric_json import _canonical_input
 from lean.factor_inference import CouplingFactor, calibrate_expected_score, infer_factored
+from lean.joint_dist import _as_float64, _check_unmasked
 
 _Spec = dict[str, Any]
 _ALIGN = [[1, -1], [-1, 1]]
@@ -49,24 +51,28 @@ def lab_presets() -> dict[str, _Spec]:
 
 def _numbers(values: Any, shape: tuple[int, ...]) -> np.ndarray:
     # Check before coercion so a mixed [true, 0.5] cannot silently become [1, 0.5].
+    _check_unmasked(values)
     raw = np.asarray(values, dtype=object)
     if raw.shape != shape or any(type(v) not in (int, float) for v in raw.flat):
         raise ValueError(f"expected a numeric array with shape {shape}")
-    arr = raw.astype(float)
+    arr = _as_float64(raw)
     if not np.isfinite(arr).all():
         raise ValueError(f"expected a finite numeric array with shape {shape}")
     return arr
 
 
 @dataclass(frozen=True)
-class _Inputs:
+class ModelInputs:
+    """Validated pairwise inputs shared by the two offline viewers."""
+
     priors: list[np.ndarray]
     costs: list[np.ndarray]
     factors: list[CouplingFactor]
     gamma: float
 
 
-def _inputs(spec: _Spec) -> _Inputs:
+def model_inputs(spec: _Spec) -> ModelInputs:
+    """Check dimensions and types before passing a user model to the solver."""
     fields = {"title", "priors", "costs", "factors", "gamma"}
     if not isinstance(spec, dict) or set(spec) != fields:
         raise ValueError(f"expected exactly {sorted(fields)}")
@@ -102,7 +108,7 @@ def _inputs(spec: _Spec) -> _Inputs:
             )
         )
     gamma = float(_numbers(spec["gamma"], ()))
-    return _Inputs(priors, costs, factors, gamma)
+    return ModelInputs(priors, costs, factors, gamma)
 
 
 def run_experiment(spec: _Spec, *, steps: int = 81, stop: float = 4, target_score: float | None = None) -> _Spec:
@@ -110,7 +116,7 @@ def run_experiment(spec: _Spec, *, steps: int = 81, stop: float = 4, target_scor
     stop = float(_numbers(stop, ()))
     if type(steps) is not int or not 2 <= steps <= 401 or stop <= 0:
         raise ValueError("use 2 to 401 steps and a finite, positive stop")
-    inputs = _inputs(spec)
+    inputs = model_inputs(spec)
     args = inputs.priors, inputs.costs, inputs.factors, inputs.gamma
     grid = np.linspace(0, stop, steps).tolist()
     if len(set(grid)) != steps:
@@ -151,7 +157,7 @@ def run_experiment(spec: _Spec, *, steps: int = 81, stop: float = 4, target_scor
                 "pairs": [p.tolist() for p in q.factor_marginals],
             }
         )
-    fingerprint = json.dumps(spec, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
+    fingerprint = _canonical_input(spec).encode()
     return {
         "spec": json.loads(fingerprint),
         "input_json": fingerprint.decode(),

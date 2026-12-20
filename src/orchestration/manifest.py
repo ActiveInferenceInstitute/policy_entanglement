@@ -19,6 +19,11 @@ _SIZE_ONLY = "(skipped: >8 MB)"
 _SNAPSHOT = "**Run state**: pre-regression"
 _FINAL = "**Run state**: final"
 _HASH_ALL = "SHA-256 for all files."
+_RELEASE_SEAL = "**Release SHA-256**: "
+_STUDIO_OUTPUTS = {
+    "explore.py": ("output/web/policy_lab.html", "output/data/policy_lab.json"),
+    "inference_studio.py": ("output/web/inference_studio.html", "output/data/inference_studio.json"),
+}
 _HASH_DEFAULT = "SHA-256 for files up to 8 MiB. Larger files record size only."
 _TABLE = "| Path | Size (bytes) | SHA-256 |\n|---|---:|---|"
 _ROW = re.compile(r"\| `(?P<path>output/[^`|]+)` \| (?P<size>[0-9]+) \| `(?P<digest>[^`|]+)` \|")
@@ -40,6 +45,62 @@ class _Artifact(NamedTuple):
     digest: str
 
 
+# Regression and readiness are the only writers after the provisional inventory.
+# Keep individual names here so adding a file under a report directory fails closed.
+_LATE_OUTPUTS = frozenset(
+    {
+        "output/reports/coverage.json",
+        "output/reports/test_results.json",
+        "output/reports/pytest_regression_gate.log",
+        "output/reports/release_readiness.md",
+        "output/reports/release_readiness.json",
+        "output/reports/release_index.md",
+        "output/reports/release_note.md",
+        *(
+            f"output/{directory}/{stream}.txt"
+            for directory in (
+                "reports/pytest_regression_gate_capture",
+                "logs/boundary_lake",
+                "logs/regression_gate_lean",
+            )
+            for stream in ("stdout", "stderr")
+        ),
+    }
+)
+
+
+_RENDERED_PREFIXES = ("output/pdf/", "output/manuscript/")
+
+
+class ReleaseInventory:
+    """Keep validated stage bytes in memory across regression and final sealing."""
+
+    def __init__(self) -> None:
+        self._baseline: dict[str, _Artifact] | None = None
+        self._rendering: dict[str, _Artifact] | None = None
+
+    def capture_rendering(self, project_root: Path) -> None:
+        """Record the PDF stage's rendered bodies and intermediates before any validator runs."""
+        self._rendering = _inventory(project_root, hash_all=True, rendered_only=True)
+
+    def checkpoint(self, inventory: dict[str, _Artifact], *, provisional: bool) -> None:
+        frozen = {name: item for name, item in inventory.items() if name not in _LATE_OUTPUTS}
+        if provisional and self._baseline is None:
+            if self._rendering is not None:
+                rendered = {name: item for name, item in frozen.items() if name.startswith(_RENDERED_PREFIXES)}
+                if rendered != self._rendering:
+                    raise ValueError("rendered manuscript or PDF artifacts changed after PDF assembly")
+            self._baseline = frozen
+            return
+        if self._baseline is None or provisional:
+            raise ValueError("release requires exactly one pre-regression inventory")
+        changed = sorted(
+            name for name in frozen.keys() | self._baseline.keys() if frozen.get(name) != self._baseline.get(name)
+        )
+        if changed:
+            raise ValueError(f"release artifacts changed after validation: {changed}")
+
+
 def _walk_error(exc: OSError) -> None:
     raise exc
 
@@ -57,13 +118,16 @@ def _files(output: Path) -> Iterator[Path]:
             if not name.isprintable() or "`" in name or "|" in name:
                 raise OSError(f"unrepresentable manifest path: {path!r}")
         for name in files:
-            if name not in _MANIFEST_EXCLUDED_FILENAMES:
+            if name not in _MANIFEST_EXCLUDED_FILENAMES or (name == "MANIFEST.md" and root != output):
                 yield root / name
 
 
-def _inventory(project_root: Path, *, hash_all: bool) -> dict[str, _Artifact]:
+def _inventory(project_root: Path, *, hash_all: bool, rendered_only: bool = False) -> dict[str, _Artifact]:
     inventory: dict[str, _Artifact] = {}
     for path in sorted(_files(project_root / "output")):
+        name = path.relative_to(project_root).as_posix()
+        if rendered_only and not name.startswith(_RENDERED_PREFIXES):
+            continue
         before = path.lstat()
         if not stat.S_ISREG(before.st_mode):
             raise OSError(f"expected a regular artifact: {path}")
@@ -77,18 +141,45 @@ def _inventory(project_root: Path, *, hash_all: bool) -> dict[str, _Artifact]:
                 after.st_mtime_ns,
             ):
                 raise OSError(f"artifact changed during hashing: {path}")
-        inventory[path.relative_to(project_root).as_posix()] = _Artifact(before.st_size, digest)
+        inventory[name] = _Artifact(before.st_size, digest)
     return inventory
 
 
 def check_stage_outputs(project_root: Path, scripts: Iterable[str]) -> None:
-    """Check the lab's two deliverables only for runs that include its producer."""
-    if "explore.py" not in scripts:
-        return
-    for name in ("output/web/policy_lab.html", "output/data/policy_lab.json"):
-        path = project_root / name
-        if path.parent.is_symlink() or path.is_symlink() or not path.is_file() or not path.stat().st_size:
-            raise ValueError(f"missing or invalid required explore.py output: {name}")
+    """Check each interactive producer's page and sidecar only when selected."""
+    for script in scripts:
+        for name in _STUDIO_OUTPUTS.get(script, ()):
+            path = project_root / name
+            if path.parent.is_symlink() or path.is_symlink() or not path.is_file() or not path.stat().st_size:
+                raise ValueError(f"missing or invalid required {script} output: {name}")
+
+
+class _VerifiedManifest(NamedTuple):
+    text: str
+    stages: list[dict[str, object]]
+    total: float
+    inventory: dict[str, _Artifact]
+
+    def counts(self) -> dict[str, int]:
+        size_only = sum(item.digest == _SIZE_ONLY for item in self.inventory.values())
+        return {"stages": len(self.stages), "sha256": len(self.inventory) - size_only, "size_only": size_only}
+
+
+def _release_header(commit: str, inputs_sha256: str) -> str:
+    return f"**Release commit**: `{commit}`\n**Tracked inputs SHA-256**: `{inputs_sha256}`"
+
+
+def _check_release_seal(text: str, commit: str, inputs_sha256: str) -> None:
+    """Catch accidental changes to the entire document. This is not a signature."""
+    if text.count(_RELEASE_SEAL) != 1 or _HASH_ALL not in text.splitlines():
+        raise ValueError("missing complete release evidence or full hash policy")
+    before, _, tail = text.partition(_RELEASE_SEAL)
+    claimed, _, after = tail.partition("\n")
+    actual = hashlib.sha256((before + after).encode("utf-8")).hexdigest()
+    if claimed != actual:
+        raise ValueError("release manifest checksum mismatch")
+    if not after.startswith(_release_header(commit, inputs_sha256) + "\n\n## Stage timings\n"):
+        raise ValueError("release Git commit or tracked inputs have changed")
 
 
 def _atomic_write(path: Path, text: str) -> None:
@@ -152,6 +243,8 @@ def write_manifest(
     run_summary: dict[str, object],
     hash_all: bool = False,
     provisional: bool = False,
+    release_source: tuple[str, str] | None = None,
+    release_inventory: ReleaseInventory | None = None,
 ) -> Path:
     """Inventory artifacts after the selected stages, retaining the original table layout."""
     output = project_root / "output"
@@ -162,6 +255,10 @@ def write_manifest(
     stages = cast(list[StageSummary], run_summary["stages"])
     total = float(cast(float, run_summary["total_wall_s"]))
     inventory = _inventory(project_root, hash_all=hash_all)
+    if release_inventory is not None:
+        if not hash_all:
+            raise ValueError("release inventory requires full hashes")
+        release_inventory.checkpoint(inventory, provisional=provisional)
     if all(stage["returncode"] == 0 for stage in stages):
         check_stage_outputs(project_root, (stage["script"] for stage in stages))
     lines = [
@@ -182,18 +279,30 @@ def write_manifest(
         _TABLE,
         *(f"| `{name}` | {item.size} | `{item.digest}` |" for name, item in inventory.items()),
     ]
-    _atomic_write(path, "\n".join(lines) + "\n")
+    text = "\n".join(lines) + "\n"
+    if release_source is not None:
+        if not hash_all or provisional:
+            raise ValueError("release evidence requires a final full-hash manifest")
+        header = _release_header(*release_source)
+        text = text.replace("## Stage timings", header + "\n\n## Stage timings", 1)
+        checksum = hashlib.sha256(text.encode("utf-8")).hexdigest()
+        text = text.replace(header, f"{_RELEASE_SEAL}{checksum}\n{header}", 1)
+    _atomic_write(path, text)
     return path
 
 
 def verify_manifest(project_root: Path, *, hash_all: bool = False) -> dict[str, int]:
     """Check the exact inventory and stored evidence, without trusting paths from the manifest."""
+    return _verify_inventory(project_root, hash_all=hash_all).counts()
+
+
+def _verify_inventory(project_root: Path, *, hash_all: bool) -> _VerifiedManifest:
     output = project_root / "output"
     path = output / "MANIFEST.md"
     if output.is_symlink() or path.is_symlink() or not path.is_file():
         raise ValueError("expected a regular output/MANIFEST.md")
     text = path.read_text(encoding="utf-8")
-    stages, _ = parse_stage_timings(text)
+    stages, total = parse_stage_timings(text)
     failed = [str(row["script"]) for row in stages if row["status"] != "OK"]
     if failed:
         raise ValueError(f"manifest records failed stages: {', '.join(failed)}")
@@ -226,5 +335,4 @@ def verify_manifest(project_root: Path, *, hash_all: bool = False) -> dict[str, 
             f"size or digest mismatch {sorted(changed)}"
         )
     check_stage_outputs(project_root, (str(stage["script"]) for stage in stages))
-    size_only = sum(item.digest == _SIZE_ONLY for item in observed.values())
-    return {"stages": len(stages), "sha256": len(observed) - size_only, "size_only": size_only}
+    return _VerifiedManifest(text, stages, total, observed)

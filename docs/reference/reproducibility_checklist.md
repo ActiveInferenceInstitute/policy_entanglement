@@ -14,8 +14,14 @@ Run the full readiness gate from the project root:
 uv sync --locked --group sim
 uv run --no-sync python scripts/run_all.py --with-pdf --with-mathlib --hash-all --dry-run
 make readiness
-uv run --no-sync python scripts/run_all.py --verify-manifest --hash-all
+make verify-release
 ```
+
+Run the final command on the same Git commit that produced the release.
+It checks source and artifact digests, the full stage sequence, regression
+metadata, theorem audit and readiness. The lighter `--verify-manifest --hash-all` checks the inventory alone. A new merge commit needs a new
+release run, even when its tree is unchanged. See the
+[gate guide](../guides/gate.md) for the command contracts.
 
 **Expanded view — the underlying steps `run_all.py` performs
 internally.** `make readiness` is one gate arm
