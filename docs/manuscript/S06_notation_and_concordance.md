@@ -147,6 +147,7 @@ passes the model arrays from [`StreamSpec`](../../src/simulation/specs.py)
 to `pymdp.agent.Agent`. The [rollout](../../src/simulation/rollout.py)
 records observations and actions for both dynamics protocols. Only
 the sampled protocol draws a latent state and tracks a filtered belief.
+The indexed Python entries below name fields of `RolloutStep` for stream $k$.
 
 | Symbol | Meaning | LaTeX | Python | pymdp interface |
 |---|---|---|---|---|
@@ -154,11 +155,11 @@ the sampled protocol draws a latent state and tracks a filtered belief.
 | $B$ | Transition tensor (`num_states × num_states × num_controls`) | `B` | `spec.B` | `B=` |
 | $C$ | Log-preference vector (`num_obs`) | `C` | `spec.C` | `C=` |
 | $D$ | Prior over hidden states (`num_states`) | `D` | `spec.D` | `D=` |
-| $o$ | Observation | `o` | `RolloutStep.observations[k]` | passed to `infer_states` |
-| $s$ | Sampled hidden state | `s` | `RolloutStep.latent_states[k]` | sampled dynamics only, hidden from the agent |
-| $p_t^k$ | Pre-observation state distribution | `p_t^k` | `RolloutStep.state_distributions[k]` | propagated environment law by default, predictive prior for `infer_states` in sampled dynamics |
-| $b_t^k$ | State belief after observation | `b_t^k` | `RolloutStep.filtered_state_distributions[k]` | NumPy Bayes update in sampled dynamics only |
-| $u$ | Control / action | `u` | `RolloutStep.sampled_actions[k]` | sampled from the coupled joint policy posterior |
+| $o$ | Observation | `o` | `observations[k]` | passed to `infer_states` |
+| $s$ | Sampled hidden state | `s` | `latent_states[k]` | sampled dynamics only, hidden from the agent |
+| $p_t^k$ | Pre-observation state distribution | `p_t^k` | `state_distributions[k]` | propagated environment law by default, predictive prior for `infer_states` in sampled dynamics |
+| $b_t^k$ | State belief after observation | `b_t^k` | `filtered_state_distributions[k]` | NumPy Bayes update in sampled dynamics only |
+| $u$ | Control / action | `u` | `sampled_actions[k]` | sampled from the coupled joint policy posterior |
 | $T$ | Rollout horizon | `T` | `H.PYMDP_ROLLOUT_STEPS` | (script-level) |
 | $P(\cdot)$ | Generic generative-model law in active-inference prose | `P` | stored concretely as `A`, `B`, `C`, `D`, `E` arrays / factors | (not a boundary primitive) |
 | $Q(\cdot)$ | Generic variational posterior notation in active-inference prose | `Q` | normalized `q` arrays; `Agent.qs` / `Agent.q_pi` in pymdp contexts | (not a boundary primitive; boundary uses `JointDist`) |
