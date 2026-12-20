@@ -11,7 +11,7 @@
 GATE := uv run --no-sync python scripts/gate.py
 
 .PHONY: help ci lock lint format types test-fast test-lean test-sim test-full test-all \
-        slow build-lean build-mathlib-proofs mathlib regression explore docs gnn pipeline \
+        slow build-lean build-mathlib-proofs mathlib regression explore studio verify-release docs gnn pipeline \
         pipeline-pdf pipeline-release pipeline-serial pdf validate-pdf readiness clean
 
 help:
@@ -31,6 +31,8 @@ help:
 	@echo "  make mathlib            # scripts/build_mathlib_proofs.py release build"
 	@echo "  make build-mathlib-proofs # alias of mathlib"
 	@echo "  make regression         # scripts/regression_gate.py"
+	@echo "  make studio             # offline likelihood and confidence explorer"
+	@echo "  make verify-release     # check full release against this revision"
 	@echo "  make explore            # offline policy lab + JSON data"
 	@echo "  make docs               # hyperlink audit + generated-docs freshness"
 	@echo "  make gnn                # pinned upstream GNN parser conformance"
@@ -87,6 +89,12 @@ regression:
 
 explore:
 	$(GATE) explore
+
+studio:
+	$(GATE) studio
+
+verify-release:
+	$(GATE) verify-release
 
 docs:
 	$(GATE) docs

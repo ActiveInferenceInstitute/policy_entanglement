@@ -227,6 +227,19 @@ def clear_bytecode_cache(project_root: Path) -> int:
     return removed
 
 
+def _pytest_arguments(project_root: Path) -> list[str]:
+    """Canonical pytest selection, excluding the interpreter and temporary report path."""
+    return [
+        "-m",
+        "pytest",
+        "tests/",
+        "--cov=src",
+        "--cov-report=term",
+        f"--cov-fail-under={coverage_fail_under(project_root):g}",
+        "-q",
+    ]
+
+
 def write_fresh_test_results(
     *,
     project_root: Path,
@@ -238,17 +251,7 @@ def write_fresh_test_results(
     reports_dir.mkdir(parents=True, exist_ok=True)
     removed = clear_bytecode_cache(project_root)
     _info(f"cleared {removed} stale bytecode cache artifact(s) for a deterministic gate")
-    fail_under = coverage_fail_under(project_root)
-    cmd = [
-        sys.executable,
-        "-m",
-        "pytest",
-        "tests/",
-        "--cov=src",
-        "--cov-report=term",
-        f"--cov-fail-under={fail_under:g}",
-        "-q",
-    ]
+    cmd = [sys.executable, *_pytest_arguments(project_root)]
     env = {
         **os.environ,
         "PY_COLORS": "0",
@@ -295,6 +298,8 @@ def write_fresh_test_results(
         "generated_at": datetime.now(UTC).isoformat(),
         "generated_by": "scripts/regression_gate.py",
         "pytest_command": cmd,
+        "pytest_addopts": env.get("PYTEST_ADDOPTS", ""),
+        "pytest_log_sha256": _file_digest(pytest_log_path),
         "pytest_returncode": proc.returncode,
         "pytest_log": str(pytest_log_path.relative_to(project_root)),
         "summary": {

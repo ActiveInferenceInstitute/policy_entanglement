@@ -28,6 +28,7 @@ from .manifest import (
 )
 from .manifest import write_manifest as _write_manifest
 from .pipeline_plan import PipelinePlan, build_plan
+from .release import _ReleaseRun, _verify_release
 
 # Generous hang bound for a single pipeline producer script; only catches a
 # genuinely stuck child (RedTeam C7, 2026-08-01).
@@ -51,6 +52,7 @@ SCRIPTS: list[tuple[str, str]] = [
     ("manuscript_variables.py", "compute in-text variable substitutions"),
     ("build_dashboard.py", "interactive multi-view dashboard + plaintext invariants"),
     ("explore.py", "offline policy lab and factor sweep data"),
+    ("inference_studio.py", "offline inference studio and JSON data"),
     ("generate_index.py", "auto-generate docs/manuscript/INDEX.md from registry"),
     ("generate_theorem_map.py", "auto-generate per-theorem four-track wiring table"),
     ("inject_manuscript_variables.py", "render manuscript with auto-injected tokens"),
@@ -279,6 +281,11 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Check the recorded timings, inventory, sizes and SHA-256 digests without running stages.",
     )
+    modes.add_argument(
+        "--verify-release",
+        action="store_true",
+        help="Verify the complete release plan, Git inputs, all artifact hashes and final reports.",
+    )
     parser.add_argument(
         "--hash-all",
         action="store_true",
@@ -306,7 +313,27 @@ def _plan(args: argparse.Namespace) -> PipelinePlan:
     )
 
 
+def _release_scripts() -> tuple[str, ...]:
+    args = build_parser().parse_args(["--with-pdf", "--with-mathlib", "--hash-all"])
+    return _plan(args).scripts
+
+
+def verify_release(project_root: Path) -> dict[str, object]:
+    """Require the exact current release schedule and its corroborating evidence."""
+    try:
+        return _verify_release(project_root, _release_scripts())
+    except (IndexError, KeyError, TypeError, AttributeError, OverflowError) as exc:
+        raise ValueError(f"malformed release evidence: {exc}") from exc
+
+
 def _execute(plan: PipelinePlan, *, project_root: Path, scripts_dir: Path) -> int:
+    release = None
+    if plan.hash_all and plan.scripts == _release_scripts():
+        try:
+            release = _ReleaseRun.start(project_root)
+        except (OSError, ValueError) as exc:
+            print(f"Release preflight failed: {exc}", file=sys.stderr)
+            return 1
     failures: list[str] = []
     stages: list[StageSummary] = []
     started = time.perf_counter()
@@ -318,6 +345,7 @@ def _execute(plan: PipelinePlan, *, project_root: Path, scripts_dir: Path) -> in
                 run_summary={"stages": stages, "total_wall_s": total},
                 hash_all=plan.hash_all,
                 provisional=provisional,
+                release_source=release.finish() if release and not provisional and not failures else None,
             )
         except (OSError, ValueError) as exc:
             print(f"!!! could not write MANIFEST.md: {exc}", file=sys.stderr)
@@ -402,7 +430,8 @@ def main(
     """Validate options before running a stage or touching output/."""
     parser = build_parser()
     args = parser.parse_args(argv)
-    if args.verify_manifest:
+    if args.verify_manifest or args.verify_release:
+        option = "--verify-release" if args.verify_release else "--verify-manifest"
         if (
             args.only
             or args.skip
@@ -412,11 +441,16 @@ def main(
             or args.no_manifest
             or args.max_workers is not None
         ):
-            parser.error("--verify-manifest cannot be combined with pipeline selection or execution options")
+            parser.error(f"{option} cannot be combined with pipeline selection or execution options")
         try:
-            report = verify_manifest(project_root, hash_all=args.hash_all)
+            report = (
+                verify_release(project_root)
+                if args.verify_release
+                else verify_manifest(project_root, hash_all=args.hash_all)
+            )
         except (OSError, ValueError) as exc:
-            print(f"Manifest verification failed: {exc}", file=sys.stderr)
+            kind = "Release" if args.verify_release else "Manifest"
+            print(f"{kind} verification failed: {exc}", file=sys.stderr)
             return 1
         print(json.dumps(report, sort_keys=True))
         return 0
@@ -425,7 +459,9 @@ def main(
     except ValueError as exc:
         parser.error(str(exc))
     if args.dry_run:
-        print(json.dumps(plan.as_dict(), indent=2, sort_keys=True))
+        preview = plan.as_dict()
+        preview["release_candidate"] = plan.hash_all and plan.scripts == _release_scripts()
+        print(json.dumps(preview, indent=2, sort_keys=True))
         return 0
     if plan.scripts and (project_root / "output").is_symlink():
         print("Refusing to run stages in a linked output directory.", file=sys.stderr)
@@ -452,4 +488,5 @@ __all__ = [
     "_write_manifest",
     "build_parser",
     "main",
+    "verify_release",
 ]

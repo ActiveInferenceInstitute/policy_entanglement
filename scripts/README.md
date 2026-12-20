@@ -32,6 +32,7 @@ Scripts must not implement algorithms.  See
 | [`simulate_gnn.py`](simulate_gnn.py) | GNN fifth-track round-trip, production-harness conformance check, and Lean typed-contract emitter | GNN sidecar JSONs (`gnn_bernoulli_roundtrip.json`, `gnn_production_conformance.json`) and generated Lean contract |
 | [`simulate_btai.py`](simulate_btai.py) | Shipped BTAI baseline worked run over the registered MCTS budget grid | `btai_baseline.json` + `btai_baseline.png` |
 | [`simulate_adversarial.py`](simulate_adversarial.py) | Shipped adversarial-perturbation sweep over the registered $(\varepsilon,\lambda)$ grid | `adversarial_sweep.json` + `adversarial_sweep.png` |
+| [`inference_studio.py`](inference_studio.py) | [Estimate coupling](../docs/guides/inference_studio.md) from draws or a sampled trajectory | `../output/web/inference_studio.html`, `../output/data/inference_studio.json` |
 | [`explore.py`](explore.py) | [Offline pairwise experiments](../docs/guides/policy_lab.md) with optional score calibration | `../output/web/policy_lab.html`, `../output/data/policy_lab.json` |
 | [`build_dashboard.py`](build_dashboard.py) | Interactive multi-view Plotly dashboard + plaintext invariants + JSON payload | `../output/web/dashboard.html`, `../output/reports/dashboard_*.txt`, `../output/data/dashboard_payload.json` |
 | [`generate_audit_matrix.py`](generate_audit_matrix.py) | Regenerate the pymdp / Lean / manuscript claim audit matrix CSV | `../docs/reference/pymdp_lean_manuscript_matrix.csv` (via `--write`) |
