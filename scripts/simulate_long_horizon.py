@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Thin CLI wrapper for long-horizon coupled rollout."""
+"""Run the configured long-horizon analysis or a separate sampled-path experiment."""
 
 from __future__ import annotations
 
@@ -16,12 +16,15 @@ from _bootstrap import ensure_project_paths  # noqa: E402
 
 ensure_project_paths(project_root=PROJECT_ROOT)
 
-from simulation.long_horizon_pipeline import run_long_horizon_pipeline  # noqa: E402
+from simulation.long_horizon_pipeline import (  # noqa: E402
+    run_long_horizon_cli,
+    run_long_horizon_pipeline,  # noqa: F401 - preserve the existing script import
+)
 
 
-def main() -> int:
-    return run_long_horizon_pipeline(PROJECT_ROOT)
+def main(argv: list[str] | None = None) -> int:
+    return run_long_horizon_cli(PROJECT_ROOT, argv or [])
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(sys.argv[1:]))

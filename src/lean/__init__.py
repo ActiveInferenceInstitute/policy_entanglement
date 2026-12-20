@@ -37,6 +37,13 @@ from .decomposition import (  # noqa: F401
     sum_marginal_free_energies,
     total_correlation_gain,
 )
+from .factor_inference import (
+    CouplingFactor,
+    FactorInference,
+    ScoreCalibration,
+    calibrate_expected_score,
+    infer_factored,
+)
 from .free_energy import (  # noqa: F401
     free_energy,
     joint_entropy,
@@ -132,6 +139,12 @@ __all__ = [
     "multi_information_term",
     "sum_marginal_free_energies",
     "total_correlation_gain",
+    # factor_inference
+    "CouplingFactor",
+    "FactorInference",
+    "infer_factored",
+    "ScoreCalibration",
+    "calibrate_expected_score",
     # free_energy
     "free_energy",
     "joint_entropy",

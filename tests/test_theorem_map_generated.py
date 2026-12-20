@@ -104,10 +104,6 @@ def test_every_current_theorem_has_python_and_test_columns(generator_module) -> 
     src = str(PROJECT / "src")
     if src not in sys.path:
         sys.path.insert(0, src)
-    for sub in ("manuscript",):
-        p = str(PROJECT / "src" / sub)
-        if p not in sys.path:
-            sys.path.insert(0, p)
     from manuscript.registry import load_registry  # noqa: E402
 
     registry = load_registry(PROJECT / "docs" / "manuscript" / "refs")

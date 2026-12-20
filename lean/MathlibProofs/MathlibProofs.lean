@@ -1,4 +1,5 @@
 module
+public import MathlibProofs.Calibration
 public import MathlibProofs.Concentration
 public import MathlibProofs.CouplingTax
 public import MathlibProofs.Curvature
@@ -12,5 +13,6 @@ public import MathlibProofs.PolicyOptimumAudit
 public import MathlibProofs.Spectral
 public import MathlibProofs.Stationarity
 public import MathlibProofs.SupportMaxima
+public import MathlibProofs.SymmetryBreaking
 public import MathlibProofs.TailCriterion
 public import MathlibProofs.TopMass

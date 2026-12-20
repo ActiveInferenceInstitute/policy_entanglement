@@ -324,10 +324,8 @@ def test_readiness_figure_pdf_git_helpers(tmp_path: Path, monkeypatch: pytest.Mo
 
     fig = tmp_path / "output" / "figures" / "tiny.png"
     fig.parent.mkdir(parents=True)
-    fig.write_bytes(
-        b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x02\x00\x00\x00\x90wS\xde"
-        b"\x00\x00\x00\x0cIDATx\x9cc\xf8\x0f\x00\x01\x01\x01\x00\x18\xdd\x8d\xb4\x00\x00\x00\x00IEND\xaeB`\x82"
-    )
+    with Image.new("RGB", (1, 1), "white") as image:
+        image.save(fig)
     audit = readiness_mod._figure_audit(tmp_path, [fig])
     assert audit["pil_available"] is True
     assert audit["min_width_px"] == 1
@@ -681,16 +679,21 @@ def _seed_readiness_inputs(tmp_path: Path) -> None:
     _seed_labels_yaml(tmp_path)
     reports = tmp_path / "output" / "reports"
     reports.mkdir(parents=True, exist_ok=True)
+    coverage = reports / "coverage.json"
+    coverage.write_text('{"totals": {"percent_covered": 95.0}}')
     (reports / "test_results.json").write_text(
         json.dumps(
             {
+                "pytest_returncode": 0,
+                "python_inputs_sha256": rg._source_digest(tmp_path),
+                "coverage_sha256": rg._file_digest(coverage),
                 "project": {
                     "total": 1,
                     "passed": 1,
                     "skipped": 0,
                     "failed": 0,
                     "coverage_percent": 95.0,
-                }
+                },
             }
         ),
         encoding="utf-8",
@@ -703,7 +706,6 @@ def _seed_readiness_inputs(tmp_path: Path) -> None:
 
 
 def test_run_all_inserts_pdf_and_mathlib_stages(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    _seed_readiness_inputs(tmp_path)
     scripts = tmp_path / "scripts"
     scripts.mkdir()
     (scripts / "build_lean.py").write_text("import sys\nsys.exit(0)\n", encoding="utf-8")
@@ -719,6 +721,7 @@ def test_run_all_inserts_pdf_and_mathlib_stages(tmp_path: Path, monkeypatch: pyt
             ("regression_gate.py", "gate"),
         ],
     )
+    _seed_readiness_inputs(tmp_path)
     code = run_all_main(
         ["--with-pdf", "--with-mathlib", "--no-manifest"],
         project_root=tmp_path,

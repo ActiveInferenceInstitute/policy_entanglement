@@ -32,6 +32,25 @@ works directly with the two finite sums on their positive supports.
 Equal variances at zero leave the local sign unresolved. With zero
 stream costs and zero preference coupling, `PolicyEnergy.zero_cost_energy`
 shows that both log partitions coincide for every coupling.
+See the [sign conventions](../manuscript/S06_notation_and_concordance.md#sec:notation.sign_conventions).
+
+## What can be calibrated?
+
+For fixed inputs let $S=J-\gamma K_c$. The derivative of
+$\mathbb E_{q_\lambda}[S]$ is $\operatorname{Var}_{q_\lambda}(S)$.
+If the score takes two different values on the positive base support,
+the mean increases strictly. Every target between the endpoint means
+therefore determines a unique coupling in the bracket.
+[Calibration.lean](../../lean/MathlibProofs/MathlibProofs/Calibration.lean)
+proves `calibrate_mean` and the derivative
+$\frac{d}{d\lambda}D_{\mathrm{KL}}(q_\lambda\Vert q_0)
+=\lambda\operatorname{Var}_{q_\lambda}(S)$.
+
+Finding that coupling and minimizing free energy are distinct problems.
+A finite positive optimum on the nonnegative ray, assuming convexity
+and initial descent, requires the largest supported prior score to exceed
+the largest supported posterior score. The [attainment criterion](../../lean/MathlibProofs/README.md#finite-attainment)
+also explains the case of equal maxima.
 
 ## Floating-point contracts
 
@@ -102,12 +121,21 @@ theorem freeEnergy_localConcavity_at_zero_witness {α : Type} [CommScalar α]
 
 ## Numerical checks
 
+For local interactions, [`infer_factored`](../../src/lean/factor_inference.py)
+returns `free_energy_slope` and `free_energy_curvature` from conditional
+moments. The latter is `prior_score_variance - score_variance`. The
+[factor tests](../../tests/test_factor_inference.py) compare these values
+with dense enumeration and finite differences. Each value describes one
+coupling. Checking a grid cannot establish convexity throughout an
+interval. See the [calibration example](../guides/factor_inference.md).
+
 [The conformance tests](../../tests/test_witness_conformance.py)
 use [the policy posterior](../../src/lean/coupling.py) and the
 [direct variational objective](../../src/lean/decomposition.py).
-Two binary streams have uniform priors, cost factors $1$ and $1/2$,
-and habit score $J=\pm1$. The aligned and unaligned posterior base
-masses are $5/16$ and $4/16$. Taking $J-\gamma K_c=sJ$ gives
+Two binary streams have uniform priors, exponential cost weights $1$
+and $1/2$, and habit score $J=\pm1$. At zero coupling the unnormalized
+aligned and unaligned masses are $5/16$ and $4/16$, giving probabilities
+$5/9$ and $4/9$. Taking $J-\gamma K_c=sJ$ gives
 $F''(0)=1-80s^2/81$. With $s=1/2$ and $s=3/2$, the tests compare
 finite differences against the two variance gaps and check opposite
 chord inequalities. In the concave case they also test the cubic

@@ -164,3 +164,6 @@ python_version = "3.12"
 warn_return_any = true
 warn_unused_ignores = true
 ignore_missing_imports = true   # pymdp / seaborn / plotly are optional
+
+[tool.setuptools.package-data]
+dashboard_types = ["lab_assets/*.html", "lab_assets/*.css", "lab_assets/*.js"]

@@ -50,17 +50,24 @@ For a first pass, read:
 7. [`guides/gate.md`](guides/gate.md) — the single gate entry point (`scripts/gate.py` / `make`), its arms, the CI mapping, and measured wall times.
 8. [`reference/math_reference.md`](reference/math_reference.md) — every formal object in one page.
 
-Then deep dives:
+## Run an experiment
+
+Start with the [offline Policy Lab](guides/policy_lab.md). Inspect why
+agreement and dependence can diverge, then [fit a chain](guides/factor_inference.md)
+or [sample a latent trajectory](simulation/pomdp_simulation.md). Use the
+[release checklist](reference/reproducibility_checklist.md) to review the results.
+
+## Explore the mathematical and computational tracks
 
 * [`modules/decomposition_theorem.md`](modules/decomposition_theorem.md) — the load-bearing decomposition identity.
 * [`modules/information_geometry.md`](modules/information_geometry.md) — e/m flatness, m-projection, Pythagorean structure, e-geodesic.
 * [`modules/spectral_structure.md`](modules/spectral_structure.md) — Schmidt decomposition, archetypes, tensor-train ranks.
 * [`modules/heterogeneous_ensembles.md`](modules/heterogeneous_ensembles.md) — the coupling-tax witness and heterogeneous ensemble tax.
 * [`modules/bernoulli_toy.md`](modules/bernoulli_toy.md) — closed-form K = 2 worked example.
-* [`modules/convexity.md`](modules/convexity.md) — convexity witness (`thm_4_3`) and local concavity at λ = 0 (`prop_10_1`) discharged by `Convexity.lean`.
-* [`modules/markov_blanket.md`](modules/markov_blanket.md) — Markov-blanket separation identity (`prop_11_3`) discharged by `MarkovBlanket.lean`.
+* [`modules/convexity.md`](modules/convexity.md) — convexity witness (`thm_4_3`) and local concavity at λ = 0 (`prop_10_1`) recorded in `Convexity.lean`.
+* [`modules/markov_blanket.md`](modules/markov_blanket.md) — Markov-blanket separation identity (`prop_11_3`) recorded in `MarkovBlanket.lean`.
 * [`modules/spectral_witnesses.md`](modules/spectral_witnesses.md) — Schmidt-rank lower-semicontinuity (`prop_7_2`) + sparsity-rank tradeoff (`thm_7_3`) recorded as conditional contracts in `SpectralWitnesses.lean`.
-* [`modules/connections_witnesses.md`](modules/connections_witnesses.md) — hierarchical AIF as `λ → ∞` limit (`thm_11_1`) + sophisticated-inference embedding (`prop_11_2`) discharged by `ConnectionsWitnesses.lean`.
+* [`modules/connections_witnesses.md`](modules/connections_witnesses.md) — hierarchical AIF as `λ → ∞` limit (`thm_11_1`) + sophisticated-inference embedding (`prop_11_2`) recorded in `ConnectionsWitnesses.lean`.
 * [`reference/lean_reference.md`](reference/lean_reference.md) — every Lean theorem, its status (one of `proved` / `boundary` / `witness` / `forwarder`; `sketch` and `deferred` rows are empty as of round 3), and its Mathlib refinement plan (in [`MathlibRefinementRoadmap.md`](../lean/ActinfPolicyEntanglement/MathlibRefinementRoadmap.md)).
 * [`reference/methods_audit.md`](reference/methods_audit.md) — verified Lean and pymdp method contracts.
 * [`reference/python_api.md`](reference/python_api.md) — every Python function, signature, and contract.

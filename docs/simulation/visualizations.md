@@ -44,7 +44,7 @@ producing scripts.
 | `scripts/generate_figures.py` (headline analytical) | 15 | Mathlib-free pure-numpy plots |
 | `scripts/simulate_pymdp.py` (pymdp dashboards + joints) | 14 | total-correlation curve, three joint snapshots, coupled rollout, plus the dashboards `pymdp_vfe_decomposition`, `pymdp_efe_under_posterior`, `pymdp_entropy_decomposition`, `pymdp_action_distribution`, `pymdp_summary_panel`, `pymdp_action_entropy`, `pymdp_kl_to_lambda_zero`, `pymdp_marginal_entropy_per_stream`, `pymdp_free_energy_panel` |
 | `scripts/simulate_multi_k.py` (round 3 + K=5 expansion) | 3 | `multi_k_total_correlation`, `multi_k_aligned_mass`, `multi_k_tt_rank_profile` — configured multi-K Ising sweep |
-| `scripts/simulate_long_horizon.py` (round 3) | 2 | `long_horizon_marginals`, `long_horizon_steady_state` — configured `LONG_HORIZON_STEPS` rollout + steady-state KL convergence |
+| `scripts/simulate_long_horizon.py` (round 3) | 2 | `long_horizon_marginals`, `long_horizon_steady_state` — configured `LONG_HORIZON_STEPS` rollout + tail-window KL dispersion |
 | `scripts/simulate_revertibility.py` (round 3) | 1 | `revertibility_witness` — m-projection KL identity |
 | `scripts/simulate_robustness.py` (robustness expansion) | 9 | robustness envelopes, half-saturation, decomposition residuals, ablation, interaction, replicate, seed-diagnostic, and threshold-sensitivity sidecars |
 | `scripts/simulate_btai.py` | 1 | shipped BTAI baseline panel |
@@ -87,7 +87,7 @@ producing scripts.
 ### `scripts/simulate_long_horizon.py` (round 3) adds:
 
 * `long_horizon_marginals.png` — configured long-horizon coupled-rollout per-stream marginals.
-* `long_horizon_steady_state.png` — steady-state KL convergence.
+* `long_horizon_steady_state.png` — tail-window KL dispersion.
 
 ### `scripts/simulate_revertibility.py` (round 3) adds:
 

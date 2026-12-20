@@ -11,7 +11,6 @@ substitution map, so this file pins both the historical contract
 from __future__ import annotations
 
 import importlib.util
-import sys
 from pathlib import Path
 
 import pytest
@@ -19,10 +18,6 @@ import pytest
 # Load `scripts/manuscript_variables.py` directly so the test does not
 # depend on `scripts` being a package.
 _SCRIPTS = Path(__file__).resolve().parent.parent / "scripts"
-_SRC = Path(__file__).resolve().parent.parent / "src"
-for _sub in ("", "lean", "simulation", "visualizations"):
-    p = _SRC / _sub if _sub else _SRC
-    sys.path.insert(0, str(p))
 
 _spec = importlib.util.spec_from_file_location("manuscript_variables", _SCRIPTS / "manuscript_variables.py")
 assert _spec is not None and _spec.loader is not None

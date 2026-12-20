@@ -1,8 +1,9 @@
 # `docs/simulation/` — pymdp + visualization technical reference
 
-Documents the *grounded* layer of the project: a deterministic
-end-to-end simulation harness on top of pymdp, plus the
-matplotlib helpers that render every manuscript figure.
+The pymdp harness combines deterministic policy inference with seeded
+action and observation draws. The [rollout guide](pomdp_simulation.md#replay-and-interpretation)
+compares the configured distribution protocol with sampled hidden-state
+paths and recursive filtering.
 
 | File | Purpose |
 |---|---|

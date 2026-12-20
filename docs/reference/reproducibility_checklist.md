@@ -11,8 +11,10 @@ reviewer treats the PDF as the current artifact.
 Run the full readiness gate from the project root:
 
 ```bash
-uv sync --group sim --group viz --group lint
+uv sync --locked --group sim
+uv run --no-sync python scripts/run_all.py --with-pdf --with-mathlib --hash-all --dry-run
 make readiness
+uv run --no-sync python scripts/run_all.py --verify-manifest --hash-all
 ```
 
 **Expanded view — the underlying steps `run_all.py` performs
@@ -21,7 +23,7 @@ internally.** `make readiness` is one gate arm
 stops at the first failure:
 
 ```bash
-python scripts/gate.py pipeline-release   # run_all.py --with-pdf --with-mathlib
+python scripts/gate.py pipeline-release   # run_all.py --with-pdf --with-mathlib --hash-all
 # ↳ internally runs build_lean.py, validate_outputs.py,
 #   validate_manuscript.py, and the MathlibProofs build
 python scripts/gate.py pdf-validate       # validate_pdf.py
@@ -47,6 +49,7 @@ invoke them as separate top-level commands. Every arm is listed in
 | Figures | Every PNG in `output/figures/` is nonblank, large enough, and carries `project.source_script`, `project.source_function`, `project.hyperparameters`, `project.uncertainty_semantics`, and schema-v2 `project.figure_statistics`. |
 | PDF | `scripts/build_pdf.py` renders with local Pandoc/XeLaTeX/BibTeX tooling; `scripts/validate_pdf.py` rejects unresolved tokens, raw dollar signs, undefined refs/citations, LaTeX log warnings/errors, missing glyphs, and margin drift. |
 | Readiness report | `output/reports/release_readiness.md` summarizes the latest generated artifacts and worktree review slices without staging or committing anything; `output/reports/release_readiness.json` carries the same live counts for machine checks. |
+| Offline lab | Open `output/web/policy_lab.html`. Check all examples and compare an exported row with `output/data/policy_lab.json`. See the [lab guide](../guides/policy_lab.md). |
 | Release index | `output/reports/release_index.md` links the PDF, manifest, theorem map, release note, readiness report, and readiness JSON for reviewer navigation. |
 | Release note | `output/reports/release_note.md` gives a reviewer-facing live snapshot and claim-strength ledger generated from current reports and registries. |
 

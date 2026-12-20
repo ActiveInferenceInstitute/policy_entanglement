@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import numpy as np
 from numpy.typing import NDArray
 
@@ -145,3 +147,26 @@ def make_ising_ensemble(
     spec = CoupledEnsembleSpec(streams=streams, coupling_j=j_mat, coupling_kc=kc_mat, gamma=gamma)
     spec.validate()
     return spec
+
+
+def with_uniform_noise(
+    spec: CoupledEnsembleSpec, *, transition_noise: float = 0.0, emission_noise: float = 0.0
+) -> CoupledEnsembleSpec:
+    """Mix every column of B and A with a uniform law over its possible outputs.
+
+    A mixture weight of zero preserves the kernel and one removes all
+    dependence on its inputs. The original ensemble is unchanged.
+    """
+    spec.validate()
+    for name, weight in (("transition_noise", transition_noise), ("emission_noise", emission_noise)):
+        if not 0.0 <= weight <= 1.0:
+            raise ValueError(f"{name} must be in [0, 1], got {weight}")
+    streams = tuple(
+        replace(
+            s,
+            A=(1 - emission_noise) * s.A + emission_noise / s.num_obs(),
+            B=(1 - transition_noise) * s.B + transition_noise / s.num_states(),
+        )
+        for s in spec.streams
+    )
+    return replace(spec, streams=streams)

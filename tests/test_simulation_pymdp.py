@@ -7,6 +7,7 @@ group is not installed, keeping the lean infra runner green.
 from __future__ import annotations
 
 import cProfile
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -28,6 +29,7 @@ from simulation.inference import (
     per_stream_efe,
     per_stream_policy_posterior,
 )
+from simulation.long_horizon import analyze_rollout
 from simulation.rollout import simulate_coupled_rollout
 from simulation.specs import CoupledEnsembleSpec, StreamSpec
 from simulation.sweep import (
@@ -365,3 +367,120 @@ def test_lambda_sweep_reuses_inference_and_preserves_input_order() -> None:
     for row in rows:
         np.testing.assert_array_equal(row.joint, coupled_policy_posterior(spec, [0, 1], row.lam))
     assert lambda_sweep(spec, [0, 1], []) == []
+
+
+def _noisy_rollout_spec() -> CoupledEnsembleSpec:
+    """Two controls, two states and three observations with distinct columns."""
+    stream = StreamSpec(
+        A=np.array([[0.7, 0.1], [0.2, 0.3], [0.1, 0.6]]),
+        B=np.array([[[0.9, 0.15], [0.25, 0.65]], [[0.1, 0.85], [0.75, 0.35]]]),
+        C=np.array([0.1, 0.4, 1.5]),
+        D=np.array([0.7, 0.3]),
+    )
+    return CoupledEnsembleSpec(streams=(stream,), coupling_j=np.zeros(2), coupling_kc=np.zeros(2))
+
+
+def test_default_rollout_preserves_seeded_distribution_protocol() -> None:
+    rollout = simulate_coupled_rollout(make_ising_ensemble(), horizon=8, lam=1.5, seed=7)
+    assert rollout.dynamics == "distribution"
+    assert all(not s.latent_states and not s.filtered_state_distributions for s in rollout.steps)
+    # Pinned before sampled dynamics was introduced, including the shared draw order.
+    assert [s.observations for s in rollout.steps] == [(0, 0), (1, 1), (0, 1), (1, 1), (0, 0), (0, 1), (1, 1), (1, 0)]
+    assert [s.sampled_actions for s in rollout.steps] == [
+        (1, 1),
+        (0, 0),
+        (0, 0),
+        (0, 0),
+        (1, 1),
+        (1, 1),
+        (0, 0),
+        (0, 0),
+    ]
+
+
+def test_sampled_rollout_replays_stochastic_states_emissions_and_actions() -> None:
+    """Reconstruct every draw from the model columns and independent random tapes."""
+    spec = _noisy_rollout_spec()
+    stream = spec.streams[0]
+    rollout = simulate_coupled_rollout(spec, horizon=10, seed=23, dynamics="sampled")
+    joint_seed, stream_seed = np.random.SeedSequence(23).spawn(2)
+    actions = np.random.default_rng(joint_seed)
+    states, emissions = (np.random.default_rng(s) for s in stream_seed.spawn(2))
+    state = states.choice(2, p=stream.D)
+    for step in rollout.steps:
+        assert step.latent_states == (state,)
+        assert step.observations == (emissions.choice(3, p=stream.A[:, state]),)
+        action = actions.choice(2, p=step.coupled_joint)
+        assert step.sampled_actions == (action,)
+        state = states.choice(2, p=stream.B[:, state, action])
+    assert {s.latent_states[0] for s in rollout.steps} == {0, 1}
+    assert {s.observations[0] for s in rollout.steps} == {0, 1, 2}
+    assert {s.sampled_actions[0] for s in rollout.steps} == {0, 1}
+
+
+def test_sampled_rollout_filters_without_leaking_the_latent_path_into_inference() -> None:
+    """Use Bayes' rule and fresh pymdp agents with the predicted D as an oracle."""
+    spec = _noisy_rollout_spec()
+    stream = spec.streams[0]
+    rollout = simulate_coupled_rollout(spec, horizon=6, seed=23, dynamics="sampled")
+    prior = stream.D
+    for step in rollout.steps:
+        obs = step.observations[0]
+        posterior = stream.A[obs] * prior
+        posterior /= posterior.sum()
+        np.testing.assert_allclose(step.state_distributions[0], prior, atol=1e-14, rtol=0.0)
+        np.testing.assert_allclose(step.filtered_state_distributions[0], posterior, atol=1e-14, rtol=0.0)
+        reference = replace(spec, streams=(replace(stream, D=prior),))
+        expected = per_stream_policy_posterior(reference, [obs])
+        np.testing.assert_allclose(step.mean_field_marginals[0], expected[0], atol=1e-7, rtol=0.0)
+        prior = stream.B[:, :, step.sampled_actions[0]] @ posterior
+    early, late = rollout.steps[2], rollout.steps[4]
+    assert early.observations == late.observations
+    assert not np.allclose(early.coupled_joint, late.coupled_joint)
+    result = analyze_rollout(rollout, tail_window=3, steady_state_tol=0.01)
+    assert result.dynamics == "sampled"
+    assert result.joint_tail_kl.max() == pytest.approx(result.tail_kl_max_per_stream[0])
+    assert result.joint_window_js is not None and result.joint_window_js > 0
+
+
+def test_sampled_rollout_conditions_first_state_on_initial_evidence() -> None:
+    spec = _noisy_rollout_spec()
+    rollout = simulate_coupled_rollout(spec, horizon=1, seed=23, initial_observations=[0], dynamics="sampled")
+    start = rollout.steps[0]
+    np.testing.assert_allclose(start.filtered_state_distributions[0], [49 / 52, 3 / 52], atol=1e-14)
+    # This seed draws state 1 from D, but state 0 from D conditioned on observation 0.
+    assert start.latent_states == (0,)
+    assert start.observations == (0,)
+
+
+def test_sampled_rollout_rejects_impossible_initial_evidence() -> None:
+    spec = make_ising_ensemble()
+    impossible = replace(spec.streams[1], D=np.array([1.0, 0.0]))
+    with pytest.raises(ValueError, match=r"stream\[1\].*observation 1.*zero probability"):
+        simulate_coupled_rollout(
+            replace(spec, streams=(spec.streams[0], impossible)), initial_observations=[0, 1], dynamics="sampled"
+        )
+
+
+def test_sampled_rollout_rejects_unknown_dynamics() -> None:
+    with pytest.raises(ValueError, match="dynamics"):
+        simulate_coupled_rollout(make_ising_ensemble(), dynamics="unknown")
+
+
+def test_sampled_rollout_identity_emissions_follow_actions_and_preserve_prefix() -> None:
+    spec = make_ising_ensemble()
+    seen = []
+    full = simulate_coupled_rollout(spec, horizon=9, seed=4, dynamics="sampled", on_step=seen.append)
+    short = simulate_coupled_rollout(spec, horizon=5, seed=4, dynamics="sampled")
+    assert [s.t for s in seen] == list(range(9))
+    for first, second in zip(full.steps[:5], short.steps, strict=True):
+        assert first.latent_states == second.latent_states
+        assert first.sampled_actions == second.sampled_actions
+        np.testing.assert_array_equal(first.coupled_joint, second.coupled_joint)
+    for current, following in zip(full.steps[:-1], full.steps[1:], strict=True):
+        assert current.latent_states == current.observations
+        assert following.latent_states == tuple(
+            state ^ action for state, action in zip(current.latent_states, current.sampled_actions, strict=True)
+        )
+        for k, obs in enumerate(following.observations):
+            np.testing.assert_array_equal(following.state_distributions[k], np.eye(2)[obs])
