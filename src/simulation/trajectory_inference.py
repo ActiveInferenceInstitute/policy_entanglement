@@ -1,0 +1,298 @@
+"""Conditional inference for a small dense joint policy at each decision.
+
+Condition on the past and on the policy marginals available *before* the
+current draw. These marginals may change with every action and observation.
+Only the joint action tilt depends explicitly on the candidate lambda.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+from collections.abc import Sequence
+from dataclasses import dataclass
+from typing import Any
+
+import numpy as np
+from numpy.typing import ArrayLike, NDArray
+from scipy.optimize import brentq
+from scipy.special import logsumexp, softmax
+
+from lean.coupling import _centered_score, coupling_log_weight
+from lean.joint_dist import _log_product
+from lean.observed_inference import likelihood_interval, mixture_log_threshold
+
+from . import hyperparameters as H  # noqa: N812
+from .sampled_trace import _number, _validate_trace
+
+ArrayF = NDArray[np.float64]
+_DEFAULT_ALPHA = 0.05
+
+
+@dataclass(frozen=True)
+class _History:
+    # One row per decision, one column per joint policy. Centering on the
+    # observed action makes its log probability the negative log partition.
+    log_ratios: ArrayF
+    contrasts: ArrayF
+    observed: ArrayF
+    actions: list[list[int]]
+
+    def log_probs(self, lam: float) -> ArrayF:
+        return np.asarray(-logsumexp(self.log_ratios + lam * self.contrasts, axis=1))
+
+    def likelihood(self, lam: float) -> float:
+        return float(self.log_probs(lam).sum())
+
+    def derivatives(self, lam: float) -> tuple[ArrayF, ArrayF]:
+        probabilities = softmax(self.log_ratios + lam * self.contrasts, axis=1)
+        score = -np.sum(probabilities * self.contrasts, axis=1)
+        # Variance of S, computed around its conditional mean.
+        information = np.sum(probabilities * (self.contrasts + score[:, None]) ** 2, axis=1)
+        return score, information
+
+    def gradient(self, lam: float) -> float:
+        return math.fsum(self.derivatives(lam)[0])
+
+    def maximize(self, upper: float) -> tuple[float, str]:
+        if not np.any(self.contrasts):
+            return 0.0, "flat"
+        left, right = self.gradient(0.0), self.gradient(upper)
+        if left < right or left == right == 0.0:
+            raise ValueError("conditional likelihood gradient collapsed at float64 precision")
+        if left <= 0.0:
+            return 0.0, "lower"
+        if right >= 0.0:
+            return upper, "upper"
+        # A very steep score can put an interior solution arbitrarily close
+        # to zero. A fixed absolute stopping tolerance would snap it to zero.
+        mle = brentq(self.gradient, 0.0, upper, xtol=np.finfo(float).smallest_subnormal, maxiter=1100)
+        return float(mle), "interior"
+
+
+def _array(values: ArrayLike, name: str) -> ArrayF:
+    raw = np.asarray(values, dtype=object)
+    if any(
+        isinstance(x, (bool, np.bool_)) or not isinstance(x, (int, float, np.integer, np.floating)) for x in raw.flat
+    ):
+        raise ValueError(f"{name} must contain real numbers")
+    array = raw.astype(np.float64)
+    if not np.isfinite(array).all():
+        raise ValueError(f"{name} must be finite")
+    return array
+
+
+def _history(
+    marginals: Sequence[Sequence[ArrayLike]],
+    actions: Sequence[Sequence[int]],
+    coupling_j: ArrayLike,
+    coupling_kc: ArrayLike,
+    gamma: float,
+) -> _History:
+    """Use only the known score, predictive marginal rows and observed actions."""
+    j = _array(coupling_j, "coupling_j")
+    kc = _array(coupling_kc, "coupling_kc")
+    if not j.ndim or not j.size or j.shape != kc.shape:
+        raise ValueError("coupling tensors must have the same nonempty shape")
+    if _number(gamma, "gamma") < 0:
+        raise ValueError("gamma must be nonnegative")
+    if len(marginals) != len(actions) or not len(actions):
+        raise ValueError("provide matching, nonempty marginal and action histories")
+    rows, indices, observed = [], [], []
+    for t, (distributions, action) in enumerate(zip(marginals, actions, strict=True)):
+        if len(distributions) != j.ndim or len(action) != j.ndim:
+            raise ValueError(f"step {t} must contain one marginal and action per stream")
+        vectors = []
+        for k, (vector, a, size) in enumerate(zip(distributions, action, j.shape, strict=True)):
+            q = _array(vector, f"step {t} marginal {k}")
+            if q.shape != (size,) or np.any(q < 0) or not math.isclose(float(q.sum()), 1.0, rel_tol=1e-12):
+                raise ValueError(f"step {t} marginal {k} must be a normalized PMF of length {size}")
+            if isinstance(a, bool) or not isinstance(a, (int, np.integer)) or not 0 <= a < size:
+                raise ValueError(f"step {t} action {k} must be an in-range integer")
+            if q[a] == 0:
+                raise ValueError(f"step {t} action {k} has zero base probability")
+            vectors.append(q)
+        rows.append(_log_product(vectors).ravel())
+        indices.append(np.ravel_multi_index(tuple(action), j.shape))
+        observed.append([int(a) for a in action])
+
+    base = np.stack(rows)
+    chosen = (np.arange(len(rows)), np.array(indices))
+    support = np.isfinite(base)
+    # Center on each distinct support. A high-scoring action available
+    # only tomorrow must not destroy today's contrasts through rounding.
+    masks, inverse = np.unique(support, axis=0, return_inverse=True)
+    centered = np.stack([_centered_score(j, kc, mask.reshape(j.shape), gamma, 1.0).ravel() for mask in masks])
+    per_row = centered[inverse.ravel()]
+    contrasts = np.subtract(per_row, per_row[chosen][:, None], where=support, out=np.zeros_like(base))
+    scores = coupling_log_weight(j.ravel()[indices], kc.ravel()[indices], gamma, 1.0)
+    return _History(base - base[chosen][:, None], contrasts, scores, observed)
+
+
+def _fit(history: _History, upper: float, points: int, alpha: float) -> dict[str, Any]:
+    if _number(upper, "max_lambda") <= 0:
+        raise ValueError("max_lambda must be positive")
+    if type(points) is not int or not 2 <= points <= 1001:
+        raise ValueError("profile_points must be an integer in [2, 1001]")
+    grid = np.linspace(0.0, upper, points)
+    if np.any(grid[1:] <= grid[:-1]):
+        raise ValueError("profile grid collapsed at float64 precision")
+    if not 0 < _number(alpha, "alpha") < 1:
+        raise ValueError("alpha must be strictly between zero and one")
+    mle, status = history.maximize(upper)
+    null_probs = history.log_probs(0.0)
+    fitted_probs = history.log_probs(mle)
+    gain = fitted_probs - null_probs
+    cumulative = np.cumsum(gain)
+    score, information = history.derivatives(mle)
+
+    # A fixed uniform prior over hypotheses is updated with the entire
+    # observed prefix. Streaming over grid points uses O(T) working space.
+    mixture = np.full(len(null_probs), -np.inf)
+    profile = []
+    for lam in grid:
+        log_probs = history.log_probs(float(lam))
+        increments = log_probs - null_probs
+        gradient, info = history.derivatives(float(lam))
+        profile.append(
+            {
+                "lam": float(lam),
+                "log_likelihood": float(log_probs.sum()),
+                "log_gain": float(increments.sum()),
+                "score": math.fsum(gradient),
+                "information": float(info.sum()),
+            }
+        )
+        mixture = np.logaddexp(mixture, np.cumsum(increments))
+    mixture -= math.log(points)
+    # The mixture's t-th increment uses only the earlier posterior weights.
+    predictive = np.diff(mixture, prepend=0.0)
+    log_mixture, threshold = mixture_log_threshold([row["log_likelihood"] for row in profile], alpha)
+    interval = likelihood_interval(
+        history.likelihood,
+        bracket=(0.0, upper),
+        mle=mle,
+        log_threshold=threshold,
+        lambda_tolerance=1e-10 / max(1.0, float(np.abs(history.contrasts).max())),
+        max_iterations=1100,
+    )
+    steps = [
+        {
+            "t": t,
+            "actions": action,
+            "observed_score": float(history.observed[t]),
+            "expected_score": float(history.observed[t] - score[t]),
+            "score": float(score[t]),
+            "information": float(information[t]),
+            "null_log_prob": float(null_probs[t]),
+            "fitted_log_prob": float(fitted_probs[t]),
+            "fitted_log_gain": float(gain[t]),
+            "cumulative_fitted_log_gain": float(cumulative[t]),
+            "mixture_log_prob": float(null_probs[t] + predictive[t]),
+            "mixture_log_gain": float(predictive[t]),
+            "cumulative_mixture_log_gain": float(mixture[t]),
+        }
+        for t, action in enumerate(history.actions)
+    ]
+    return {
+        "horizon": len(steps),
+        "max_lambda": upper,
+        "profile_points": points,
+        "alpha": alpha,
+        "fitted_lambda": mle,
+        "status": status,
+        "score": math.fsum(score),
+        "information": float(information.sum()),
+        "null_log_likelihood": float(null_probs.sum()),
+        "fitted_log_likelihood": float(fitted_probs.sum()),
+        "fitted_log_gain": float(cumulative[-1]),
+        "log_mixture": log_mixture,
+        "mixture_log_gain": float(mixture[-1]),
+        "log_threshold": threshold,
+        "confidence_interval": list(interval),
+        "profile": profile,
+        "steps": steps,
+    }
+
+
+def fit_conditional_actions(
+    mean_field_marginals: Sequence[Sequence[ArrayLike]],
+    sampled_actions: Sequence[Sequence[int]],
+    *,
+    coupling_j: ArrayLike,
+    coupling_kc: ArrayLike,
+    gamma: float = 1.0,
+    max_lambda: float = H.PARAMETER_SWEEP_LAMBDAS.stop,
+    profile_points: int = H.PARAMETER_SWEEP_LAMBDAS.num,
+    alpha: float = _DEFAULT_ALPHA,
+) -> dict[str, Any]:
+    """Fit the conditional action tilt over [0, max_lambda] in natural logs.
+
+    Supply a PMF per time and stream and the complete action tuples. For
+    time-uniform coverage, predeclare the grid and interval, use predictable
+    base laws, and assume one fixed true tilt in the interval. The fitted
+    gain scores the same data used to fit. Only the fixed-grid mixture
+    provides the sequential predictive comparison against zero.
+    """
+    try:
+        with np.errstate(over="raise", invalid="raise"):
+            try:
+                history = _history(mean_field_marginals, sampled_actions, coupling_j, coupling_kc, gamma)
+            except TypeError as exc:
+                raise ValueError("invalid marginal or action history") from exc
+            return _fit(history, max_lambda, profile_points, alpha)
+    except (OverflowError, FloatingPointError) as exc:
+        raise ValueError("conditional likelihood exceeds the finite numerical range") from exc
+
+
+def fit_sampled_trace(
+    trace: dict[str, Any],
+    *,
+    max_lambda: float = H.PARAMETER_SWEEP_LAMBDAS.stop,
+    profile_points: int = H.PARAMETER_SWEEP_LAMBDAS.num,
+    alpha: float = _DEFAULT_ALPHA,
+    verify_agent: bool = False,
+) -> dict[str, Any]:
+    """Replay a sampled-rollout/v1 receipt and fit only its recorded actions.
+
+    Ordinary replay trusts the recorded policy marginals. With verify_agent,
+    the original package versions and pymdp policy inference must also match.
+    The generating lambda enters only replay and the benchmark comparison.
+    """
+    if type(verify_agent) is not bool:
+        raise ValueError("verify_agent must be a boolean")
+    spec = _validate_trace(trace, verify_agent=verify_agent)
+    rollout = trace["rollout"]
+    rows = rollout["steps"]
+    report = fit_conditional_actions(
+        [row["mean_field_marginals"] for row in rows],
+        [row["sampled_actions"] for row in rows],
+        coupling_j=spec.coupling_j,
+        coupling_kc=spec.coupling_kc,
+        gamma=spec.gamma,
+        max_lambda=max_lambda,
+        profile_points=profile_points,
+        alpha=alpha,
+    )
+    # Reuse the verified generating probabilities only as an external benchmark.
+    running = 0.0
+    for row, step in zip(rows, report["steps"], strict=True):
+        prob = float(np.asarray(row["coupled_joint"])[tuple(step["actions"])])
+        step["true_log_prob"] = math.log(prob)
+        step["true_log_gain"] = step["true_log_prob"] - step["null_log_prob"]
+        running += step["true_log_gain"]
+        step["cumulative_true_log_gain"] = running
+
+    digest = hashlib.sha256(json.dumps(trace, sort_keys=True, separators=(",", ":"), allow_nan=False).encode())
+    return {
+        "schema": "trajectory-fit/v1",
+        "trace_sha256": digest.hexdigest(),
+        "agent_verified": verify_agent,
+        "seed": rollout["seed"],
+        "true_lambda": rollout["lam"],
+        "true_in_range": rollout["lam"] <= max_lambda,
+        "true_log_likelihood": math.fsum(step["true_log_prob"] for step in report["steps"]),
+        "true_log_gain": running,
+        **report,
+    }

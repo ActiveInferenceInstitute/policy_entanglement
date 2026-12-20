@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the configured long-horizon analysis or a separate sampled-path experiment."""
+"""Run the configured long-horizon analysis, sample a path or fit its conditional coupling."""
 
 from __future__ import annotations
 

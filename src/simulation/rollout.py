@@ -145,6 +145,30 @@ def _advance(
     return _Environment(priors, observations)
 
 
+def _draw_step(
+    t: int,
+    spec: CoupledEnsembleSpec,
+    env: _Environment,
+    mf: Sequence[ArrayF],
+    lam: float,
+    rng: np.random.Generator,
+) -> RolloutStep:
+    """Apply a fresh joint draw to either live or recorded policy marginals."""
+    joint = coupled_policy_posterior(spec, env.observations, lam=lam, precomputed_mf=mf)
+    actions = _sample_from_joint(joint, rng)
+    return RolloutStep(
+        t=t,
+        observations=env.observations,
+        mean_field_marginals=tuple(mf),
+        coupled_joint=joint,
+        sampled_actions=actions,
+        total_correlation=total_correlation(joint),
+        state_distributions=env.distributions,
+        latent_states=env.latent_states,
+        filtered_state_distributions=env.filtered,
+    )
+
+
 def simulate_coupled_rollout(
     spec: CoupledEnsembleSpec,
     *,
@@ -204,22 +228,10 @@ def simulate_coupled_rollout(
                 cached = (key, _infer_stream(agent, observed, state_prior=prior)[0])
                 cache[observed] = cached
             mf.append(cached[1].copy())
-        joint = coupled_policy_posterior(spec, env.observations, lam=lam, precomputed_mf=mf)
-        actions = _sample_from_joint(joint, rng)
-        step = RolloutStep(
-            t=t,
-            observations=env.observations,
-            mean_field_marginals=tuple(mf),
-            coupled_joint=joint,
-            sampled_actions=actions,
-            total_correlation=total_correlation(joint),
-            state_distributions=env.distributions,
-            latent_states=env.latent_states,
-            filtered_state_distributions=env.filtered,
-        )
+        step = _draw_step(t, spec, env, mf, lam, rng)
         steps.append(step)
         if t + 1 < horizon:
-            env = _advance(spec, env, actions, rng, draws)
+            env = _advance(spec, env, step.sampled_actions, rng, draws)
         if on_step is not None:
             on_step(step)
 

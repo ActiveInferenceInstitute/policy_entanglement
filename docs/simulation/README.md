@@ -3,7 +3,9 @@
 The pymdp harness combines deterministic policy inference with seeded
 action and observation draws. The [rollout guide](pomdp_simulation.md#replay-and-interpretation)
 compares the configured distribution protocol with sampled hidden-state
-paths and recursive filtering.
+paths and recursive filtering. The [action likelihood guide](pomdp_simulation.md#fitting-coupling-from-sampled-actions)
+explains how to fit λ on a saved trajectory, compare predictions with
+the uncoupled model, and interpret a confidence sequence.
 
 | File | Purpose |
 |---|---|

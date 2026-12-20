@@ -1,0 +1,411 @@
+"""Conditional action calibration, mixture evidence and sampled trace integrity."""
+
+from __future__ import annotations
+
+import hashlib
+import itertools
+import json
+import math
+import subprocess
+import sys
+from copy import deepcopy
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from lean.factor_inference import CouplingFactor
+from lean.observed_inference import fit_observed_coupling
+from simulation import decode_sampled_trace, fit_conditional_actions, fit_sampled_trace, sampled_report
+from simulation.agents import pymdp_available
+from simulation.long_horizon_pipeline import run_long_horizon_cli
+
+_PAIR = {"coupling_j": [[1, -1], [-1, 1]], "coupling_kc": np.zeros((2, 2))}
+_UNIFORM = [[0.5, 0.5], [0.5, 0.5]]
+
+
+def test_constant_base_matches_closed_form_and_continuous_confidence_set() -> None:
+    actions = [[0, 0]] * 30 + [[0, 1]] * 10
+    fit = fit_conditional_actions([_UNIFORM] * 40, actions, **_PAIR, max_lambda=4.0, profile_points=9, alpha=0.1)
+
+    # The probability of either aligned action is sigmoid(2 λ) / 2.
+    def log_likelihood(lam):
+        return 20 * lam - 40 * np.log(4 * np.cosh(lam))
+
+    expected = 0.5 * math.log(3)
+    assert fit["status"] == "interior"
+    assert fit["fitted_lambda"] == pytest.approx(expected, abs=1e-12)
+    assert fit["fitted_log_likelihood"] == pytest.approx(log_likelihood(expected))
+    assert fit["score"] == pytest.approx(0.0, abs=1e-10)
+    assert fit["information"] == pytest.approx(30.0)
+    assert fit["profile"][0]["score"] == pytest.approx(20.0)
+    assert fit["profile"][0]["information"] == pytest.approx(40.0)
+    # The interval endpoints are continuous inversions, not grid cells.
+    log_mix = math.log(np.exp([log_likelihood(lam) for lam in np.linspace(0, 4, 9)]).mean())
+    assert fit["log_mixture"] == pytest.approx(log_mix)
+    assert fit["log_threshold"] == pytest.approx(log_mix + math.log(0.1))
+    left, right = fit["confidence_interval"]
+    assert 0 < left < expected < right < 4
+    for endpoint in (left, right):
+        assert log_likelihood(endpoint) == pytest.approx(fit["log_threshold"], abs=3e-9)
+
+
+def test_constant_history_agrees_with_factored_observation_solver() -> None:
+    priors = [np.array([0.7, 0.3]), np.array([0.4, 0.6])]
+    actions = [(0, 0), (1, 1), (0, 1)] * 5
+    fit = fit_conditional_actions([priors] * len(actions), actions, **_PAIR, profile_points=7, max_lambda=3.0)
+    reference = fit_observed_coupling(
+        priors,
+        [np.zeros(2), np.zeros(2)],
+        [CouplingFactor((0, 1), np.array(_PAIR["coupling_j"]))],
+        1.0,
+        actions,
+        bracket=(0.0, 3.0),
+        profile_points=7,
+    )
+    assert fit["fitted_lambda"] == pytest.approx(reference.lam, abs=1e-9)
+    assert fit["log_mixture"] == pytest.approx(reference.log_mixture, abs=1e-10)
+    np.testing.assert_allclose(fit["confidence_interval"], reference.confidence_interval, atol=1e-9)
+    for point, expected in zip(fit["profile"], reference.profile, strict=True):
+        assert point["log_likelihood"] == pytest.approx(expected.log_likelihood, abs=1e-10)
+        assert point["score"] == pytest.approx(expected.gradient, abs=1e-10)
+        assert point["information"] == pytest.approx(expected.fisher_information, abs=1e-10)
+
+
+def test_varying_nonsquare_marginals_and_preference_penalty_match_dense_action_laws() -> None:
+    j = np.array([[0.5, 0.1, -0.6], [0.9, 1.3, -0.2]])
+    kc = np.array([[0.4, 0.6, -1], [-0.4, 1.2, 0.01]])
+    score = j - 1.5 * kc
+    marginals = [
+        [[0.75, 0.25], [0.7, 0.2, 0.1]],
+        [[0.31, 0.69], [0.0, 0.5, 0.5]],
+        [[0.42, 0.58], [0.2, 0.7, 0.1]],
+    ]
+    actions = [(1, 0), (0, 2), (0, 0)]
+    fit = fit_conditional_actions(marginals, actions, coupling_j=j, coupling_kc=kc, gamma=1.5, profile_points=9)
+
+    def law(row, lam):
+        raw = np.outer(*row) * np.exp(lam * score)
+        return raw / raw.sum()
+
+    for point in fit["profile"]:
+        laws = [law(row, point["lam"]) for row in marginals]
+        logs = [math.log(q[a]) for q, a in zip(laws, actions, strict=True)]
+        assert point["log_likelihood"] == pytest.approx(sum(logs), abs=1e-12)
+        assert point["log_gain"] == pytest.approx(sum(logs) - fit["null_log_likelihood"], abs=1e-12)
+    assert fit["fitted_log_likelihood"] >= max(p["log_likelihood"] for p in fit["profile"]) - 1e-12
+    for row, action, detail in zip(marginals, actions, fit["steps"], strict=True):
+        q = law(row, fit["fitted_lambda"])
+        mean = (q * score).sum()
+        assert detail["observed_score"] == pytest.approx(score[action])
+        assert detail["expected_score"] == pytest.approx(mean)
+        assert detail["score"] == pytest.approx(score[action] - mean)
+        assert detail["information"] == pytest.approx((q * (score - mean) ** 2).sum())
+        assert detail["fitted_log_prob"] == pytest.approx(math.log(q[action]))
+    assert sum(row["score"] for row in fit["steps"]) == pytest.approx(fit["score"], abs=1e-12)
+    assert sum(row["information"] for row in fit["steps"]) == pytest.approx(fit["information"])
+
+
+def test_mixture_predicts_each_action_from_only_past_draws_with_feedback() -> None:
+    # Enumerate all paths of a process that adapts its next base to the last action.
+    # The joint likelihood ratio against the true law must integrate to one.
+    mean_ratio, crossing_probability = 0.0, 0.0
+    truth, alpha = 0.37, 0.4
+    for path in itertools.product(range(2), repeat=3):
+        probabilities = [0.45, *(0.2 if a else 0.85 for a in path[:-1])]
+        rows = [[[1 - p, p]] for p in probabilities]
+        prefixes = [
+            fit_conditional_actions(
+                rows[:n],
+                [[a] for a in path[:n]],
+                coupling_j=[0, 1],
+                coupling_kc=[0, 0],
+                max_lambda=3.0,
+                profile_points=5,
+                alpha=alpha,
+            )
+            for n in (1, 2, 3)
+        ]
+        fit = prefixes[-1]
+
+        def prob(lam, t, probabilities=probabilities, path=path):
+            p = probabilities[t]
+            q = p * np.exp(lam) / (1 - p + p * np.exp(lam))
+            return q if path[t] else 1 - q
+
+        grid = np.linspace(0, 3, 5)
+        posterior = np.full(5, 0.2)
+        total, likelihood = 0.0, 1.0
+        crossed = False
+        for t, step in enumerate(fit["steps"]):
+            weights = posterior * prob(grid, t)
+            increment = math.log(weights.sum() / prob(0.0, t))
+            total += increment
+            assert step["mixture_log_gain"] == pytest.approx(increment, abs=1e-12)
+            assert step["cumulative_mixture_log_gain"] == pytest.approx(total, abs=1e-12)
+            posterior = weights / weights.sum()
+            likelihood *= prob(truth, t)
+            lo, hi = prefixes[t]["confidence_interval"]
+            assert (lo <= truth <= hi) == (math.log(likelihood) >= prefixes[t]["log_threshold"])
+            crossed |= not lo <= truth <= hi
+        assert fit["mixture_log_gain"] == pytest.approx(total, abs=1e-12)
+        mean_ratio += likelihood * math.exp(fit["log_mixture"] - math.log(likelihood))
+        if crossed:
+            crossing_probability += likelihood
+    assert mean_ratio == pytest.approx(1.0, abs=1e-12)
+    assert 0 < crossing_probability <= alpha
+
+
+@pytest.mark.parametrize(("action", "expected", "status"), [([0, 1], 0.0, "lower"), ([0, 0], 1.5, "upper")])
+def test_boundary_fit_is_reported(action, expected, status) -> None:
+    fit = fit_conditional_actions([_UNIFORM], [action], **_PAIR, max_lambda=1.5)
+    assert fit["status"] == status and fit["fitted_lambda"] == expected
+    assert fit["confidence_interval"] == [0.0, 1.5]
+
+
+def test_point_mass_base_is_uninformative_even_with_different_observed_scores() -> None:
+    fit = fit_conditional_actions([[[1, 0]], [[0, 1]]], [[0], [1]], coupling_j=[0, 2], coupling_kc=[0, 0])
+    assert fit["status"] == "flat"
+    assert fit["score"] == fit["information"] == fit["fitted_log_gain"] == 0
+    assert fit["confidence_interval"] == [0.0, fit["max_lambda"]]
+
+
+def test_joint_reference_can_underflow_without_losing_a_supported_action() -> None:
+    rows = [[[1e-300, 1.0], [1e-300, 1.0]]]
+    fit = fit_conditional_actions(rows, [[0, 0]], **_PAIR, max_lambda=500.0, profile_points=3)
+    assert fit["null_log_likelihood"] == pytest.approx(2 * math.log(1e-300))
+    assert fit["profile"][-1]["log_likelihood"] == pytest.approx(fit["null_log_likelihood"])
+    json.dumps(fit, allow_nan=False)
+
+
+def test_compensated_contrast_survives_a_large_constant_habit_offset() -> None:
+    marginals, actions = [[_UNIFORM[0]]] * 4, [[0], [0], [1], [0]]
+    fit = fit_conditional_actions(marginals, actions, coupling_j=[1e21, 1e21], coupling_kc=[-1, 1])
+    assert fit["fitted_lambda"] == pytest.approx(math.log(3) / 2, abs=1e-12)
+
+
+def test_impossible_high_score_in_another_row_cannot_erase_contrasts() -> None:
+    rows = [[[0.5, 0.5, 0]], [[0, 0, 1]]]
+    fit = fit_conditional_actions(
+        rows, [[1], [2]], coupling_j=[0, 1, 1e22], coupling_kc=[0, 0, 0], max_lambda=2.0, profile_points=3
+    )
+    assert fit["status"] == "upper"
+    for point in fit["profile"]:
+        assert point["log_likelihood"] == pytest.approx(-math.log1p(math.exp(-point["lam"])))
+
+
+def test_small_interior_optimum_remains_distinct_from_zero() -> None:
+    fit = fit_conditional_actions(
+        [[[0.5, 0.5]]] * 4,
+        [[0], [0], [1], [0]],
+        coupling_j=[1e18, 0],
+        coupling_kc=[0, 0],
+        profile_points=3,
+    )
+    assert fit["status"] == "interior"
+    assert fit["fitted_lambda"] * 1e18 == pytest.approx(math.log(3), abs=1e-10)
+
+
+def test_numerical_gradient_collapse_is_not_a_boundary_optimum() -> None:
+    with pytest.raises(ValueError, match="gradient collapsed"):
+        fit_conditional_actions(
+            [[[1e-300, 1.0], [1e-300, 1.0]]],
+            [[1, 1]],
+            coupling_j=[[0, 1], [1, 1]],
+            coupling_kc=np.zeros((2, 2)),
+        )
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"mean_field_marginals": []},
+        {"mean_field_marginals": [[[0.5, 0.5]]]},
+        {"mean_field_marginals": [[[1, 0], [1.1, -0.1]]]},
+        {"mean_field_marginals": [[[0.5, 0.5], [False, 1]]]},
+        {"mean_field_marginals": [[[0, 1], [1, 0]]]},
+        {"sampled_actions": [[0, 2]]},
+        {"sampled_actions": [[0, True]]},
+        {"sampled_actions": [[0, 1.0]]},
+        {"sampled_actions": [[0]]},
+        {"coupling_j": [[0, 1]]},
+        {"coupling_kc": [[0, 1], [0, float("nan")]]},
+        {"gamma": -0.1},
+        {"max_lambda": 0.0},
+        {"max_lambda": math.inf},
+        {"max_lambda": True},
+        {"profile_points": 1},
+        {"profile_points": 10.5},
+        {"profile_points": 1002},
+        {"sampled_actions": [None]},
+        {"max_lambda": 5e-324},
+        {"coupling_j": [[1e300, 0], [1, -1]]},
+        {"alpha": 0.0},
+        {"alpha": 1.0},
+        {"alpha": 10**400},
+    ],
+)
+def test_invalid_observations_and_inference_parameters_fail(overrides) -> None:
+    inputs = dict(mean_field_marginals=[_UNIFORM], sampled_actions=[[0, 0]], **_PAIR)
+    with pytest.raises(ValueError):
+        fit_conditional_actions(**(inputs | overrides))
+
+
+@pytest.mark.parametrize("payload", ['{"x":1,"x":2}', '{"a":{"x":1,"x":2}}', "[0]", '{"n":NaN}', '{"n":1e900}'])
+def test_decode_rejects_ambiguous_input(payload: str) -> None:
+    with pytest.raises(ValueError):
+        decode_sampled_trace(payload)
+
+
+def test_deeply_nested_array_is_a_validation_error_even_at_the_parser_limit() -> None:
+    # CPython's JSON recursion limit varies across platforms.
+    with pytest.raises(ValueError):
+        decode_sampled_trace("[" * 10000 + "]" * 10000)
+
+
+@pytest.mark.parametrize("kwargs", [{"seed": True}, {"horizon": 1.5}, {"lam": -1.0}])
+def test_sampled_report_rejects_invalid_parameters_before_importing_agent(kwargs) -> None:
+    with pytest.raises(ValueError):
+        sampled_report(**kwargs)
+
+
+@pytest.fixture(scope="module")
+def trace():
+    if not pymdp_available():
+        pytest.skip("trace generation requires the real pymdp Agent")
+    return sampled_report(seed=17, horizon=12, lam=0.75, transition_noise=0.1, emission_noise=0.2)
+
+
+def test_trace_fit_uses_only_history_and_known_score_for_estimation(trace) -> None:
+    fit = fit_sampled_trace(trace, verify_agent=True)
+    assert fit["agent_verified"] is True
+    assert fit["schema"] == "trajectory-fit/v1"
+    digest = hashlib.sha256(json.dumps(trace, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    assert fit["trace_sha256"] == digest
+    rows = trace["rollout"]["steps"]
+    # Strip every latent value, model label, diagnostic and generating probability.
+    base = [r["mean_field_marginals"] for r in rows]
+    assert len({str(q) for q in base}) > 1
+    blind = fit_conditional_actions(base, [r["sampled_actions"] for r in rows], **_PAIR)
+    for key, value in blind.items():
+        if key != "steps":
+            assert fit[key] == value
+    assert fit["true_lambda"] == 0.75
+    assert fit["fitted_log_likelihood"] >= fit["true_log_likelihood"]
+    assert fit["true_log_gain"] == pytest.approx(fit["true_log_likelihood"] - fit["null_log_likelihood"])
+    assert fit["steps"][-1]["cumulative_true_log_gain"] == fit["true_log_gain"]
+    assert fit["steps"][-1]["cumulative_fitted_log_gain"] == fit["fitted_log_gain"]
+    assert not fit_sampled_trace(trace, max_lambda=0.5)["true_in_range"]
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("schema", "other"),
+        ("versions.numpy", ""),
+        ("agent.PYMDP_AGENT_NUM_ITER", 0),
+        ("transition_noise", -1),
+        ("emission_noise", 0.1),
+        ("rollout.dynamics", "distribution"),
+        ("rollout.seed", 15),
+        ("rollout.lam", 1.2),
+        ("rollout.spec.streams.0.A.0.0", 0.8),
+        ("rollout.spec.coupling_j.1.0", 1),
+        ("rollout.steps.1.t", True),
+        ("rollout.steps.0.sampled_actions.0", 0),
+        ("rollout.steps.0.observations.0", 1),
+        ("rollout.steps.0.latent_states.0", 1),
+        ("rollout.steps.0.mean_field_marginals.0.0", 0.0),
+        ("rollout.steps.0.mean_field_marginals.1", [1]),
+        ("rollout.steps.0.mean_field_marginals", []),
+        ("rollout.steps.0.coupled_joint.0.0", 0.7),
+        ("rollout.steps.1.filtered_state_distributions.0", [0.5, 0.5]),
+        ("rollout.steps.1.state_distributions.1", [0, 1]),
+        ("rollout.steps.4.total_correlation", 1.0),
+        ("diagnostics.horizon", 13),
+        ("diagnostics.joint_tail_kl", []),
+        ("rollout.steps", {}),
+    ],
+)
+def test_changed_model_random_draws_and_diagnostics_are_rejected(trace, field, value) -> None:
+    changed = deepcopy(trace)
+    parent = changed
+    *prefix, key = field.split(".")
+    for item in prefix:
+        parent = parent[int(item) if item.isdigit() else item]
+    parent[int(key) if key.isdigit() else key] = value
+    with pytest.raises(ValueError):
+        fit_sampled_trace(changed)
+
+
+def test_replay_rejects_missing_or_unknown_model_fields(trace) -> None:
+    missing = deepcopy(trace)
+    del missing["diagnostics"]
+    with pytest.raises(ValueError, match="incomplete"):
+        fit_sampled_trace(missing)
+    with pytest.raises(ValueError, match="exactly"):
+        fit_sampled_trace(trace | {"extra": None})
+    with pytest.raises(ValueError, match="verify_agent"):
+        fit_sampled_trace(trace, verify_agent="no")
+
+
+def test_agent_replay_requires_matching_software(trace) -> None:
+    changed = deepcopy(trace)
+    changed["versions"]["jax"] = "unknown"
+    assert not fit_sampled_trace(changed)["agent_verified"]
+    with pytest.raises(ValueError, match=r"versions.jax"):
+        fit_sampled_trace(changed, verify_agent=True)
+
+
+def test_fit_cli_works_without_pymdp_and_preserves_previous_outputs(trace, tmp_path: Path) -> None:
+    path = tmp_path / "record.json"
+    path.write_text(json.dumps(trace))
+    script = Path(__file__).resolve().parents[1] / "scripts/simulate_long_horizon.py"
+    args = [
+        "fit",
+        str(path),
+        "--max-lambda",
+        "3",
+        "--profile-points",
+        "41",
+        "--alpha",
+        "0.1",
+        "--output-dir",
+        str(tmp_path),
+    ]
+    # Retain numerical dependencies while dropping the optional simulation runtime.
+    code = """
+import runpy, sys, sysconfig
+from pathlib import Path
+import numpy, scipy.special, scipy.optimize
+stdlib = Path(sysconfig.get_path("stdlib"))
+sys.path[:] = [str(stdlib), str(stdlib / "lib-dynload")]
+sys.argv = sys.argv[1:]
+runpy.run_path(sys.argv[0], run_name="__main__")
+"""
+    completed = subprocess.run(
+        [sys.executable, "-I", "-c", code, str(script), *args],
+        cwd=tmp_path,
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=90,
+    )
+    output = tmp_path / "trajectory_fit_17.json"
+    assert completed.stdout.strip() == str(output)
+    before = output.read_bytes()
+    assert json.loads(before) == fit_sampled_trace(trace, max_lambda=3.0, profile_points=41, alpha=0.1)
+    with pytest.raises(SystemExit) as exc:
+        run_long_horizon_cli(tmp_path, args)
+    assert exc.value.code == 2
+    assert output.read_bytes() == before
+    assert json.loads(path.read_bytes()) == trace
+
+
+def test_invalid_input_has_no_output(tmp_path: Path) -> None:
+    path = tmp_path / "trace.json"
+    path.write_text('{"schema":"sampled-rollout/v1"}')
+    with pytest.raises(SystemExit) as exc:
+        run_long_horizon_cli(tmp_path, ["fit", str(path)])
+    assert exc.value.code == 2
+    assert not (tmp_path / "output").exists()

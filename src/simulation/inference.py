@@ -361,9 +361,9 @@ def coupled_policy_posterior(
     coupling layer adds the cross-stream score ``λ·(J − γ·K_c)``.
 
     Returns a normalized joint policy tensor of shape
-    ``spec.policy_shape()``.
+    ``spec.policy_shape()``. The precomputed path only needs NumPy
+    and SciPy, so saved trajectories can be checked without pymdp.
     """
-    _require_pymdp()
     spec.validate()
     _validate_observations(spec, observations)
     # RedTeam Methods C6 (2026-05-20): accept an optional precomputed

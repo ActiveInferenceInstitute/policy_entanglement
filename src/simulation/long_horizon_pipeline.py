@@ -6,17 +6,13 @@ import argparse
 import csv
 import json
 import time
-from dataclasses import asdict
-from importlib.metadata import version
 from pathlib import Path
-
-import numpy as np
 
 from simulation import hyperparameters as H  # noqa: N812 - H = hyperparameters (manuscript convention).
 from simulation.agents import PYMDP_INSTALL_HINT, pymdp_available
-from simulation.builders import make_ising_ensemble, with_uniform_noise
-from simulation.long_horizon import _validate_diagnostics, analyze_rollout, long_horizon_rollout, long_horizon_summary
-from simulation.rollout import simulate_coupled_rollout
+from simulation.long_horizon import long_horizon_rollout, long_horizon_summary
+from simulation.sampled_trace import decode_sampled_trace, sampled_report
+from simulation.trajectory_inference import _DEFAULT_ALPHA, fit_sampled_trace
 
 
 def figure_metadata_snapshot(project_root: Path, source_function: str, **extra) -> dict[str, str]:
@@ -135,45 +131,8 @@ def run_long_horizon_pipeline(project_root: Path) -> int:
     return 0
 
 
-def _sampled_report(args: argparse.Namespace) -> dict[str, object]:
-    """One self-contained experiment. Never change the production configuration."""
-    window = args.tail_window
-    if window is None:
-        window = min(H.LONG_HORIZON_TAIL_WINDOW, args.horizon // 2)
-    _validate_diagnostics(args.horizon, window, H.LONG_HORIZON_STEADY_STATE_TOL)
-    if not np.isfinite(args.lam) or args.lam < 0:
-        raise ValueError("lam must be finite and nonnegative")
-    if args.seed < 0:
-        raise ValueError("seed must be nonnegative")
-    base = make_ising_ensemble(
-        coupling_amplitude=H.PYMDP_ENSEMBLE_COUPLING_LAMBDA,
-        num_streams=H.PYMDP_ENSEMBLE_K,
-        gamma=H.PYMDP_ENSEMBLE_GAMMA,
-    )
-    spec = with_uniform_noise(base, transition_noise=args.transition_noise, emission_noise=args.emission_noise)
-    path = simulate_coupled_rollout(spec, horizon=args.horizon, lam=args.lam, seed=args.seed, dynamics="sampled")
-    result = analyze_rollout(path, tail_window=window, steady_state_tol=H.LONG_HORIZON_STEADY_STATE_TOL)
-    return {
-        "schema": "sampled-rollout/v1",
-        "versions": {name: version(name) for name in ("numpy", "jax", "inferactively-pymdp")},
-        "agent": {name: getattr(H, name) for name in H.__all__ if name.startswith("PYMDP_AGENT_")},
-        "transition_noise": args.transition_noise,
-        "emission_noise": args.emission_noise,
-        "rollout": asdict(path),
-        "diagnostics": {
-            "horizon": result.T,
-            "tail_window": result.tail_window,
-            "steady_state_tol": result.steady_state_tol,
-            "marginal_tail_within_tolerance": result.habit_accumulation,
-            "tail_kl_max_per_stream": result.tail_kl_max_per_stream,
-            "joint_tail_kl": result.joint_tail_kl,
-            "joint_window_js": result.joint_window_js,
-        },
-    }
-
-
 def run_long_horizon_cli(project_root: Path, argv: list[str]) -> int:
-    """Run the production workflow with no arguments, or emit a separate sampled trace."""
+    """Run the production workflow or create and analyze a separate sampled trace."""
     parser = argparse.ArgumentParser(description="Run without arguments for the configured long-horizon figures.")
     commands = parser.add_subparsers(dest="command")
     sampled = commands.add_parser(
@@ -197,20 +156,59 @@ def run_long_horizon_cli(project_root: Path, argv: list[str]) -> int:
         default=project_root / "output" / "experiments",
         help="Directory for sampled_rollout_SEED.json. Existing files are preserved.",
     )
+    fit = commands.add_parser(
+        "fit",
+        help="Fit conditional coupling to a saved sampled-rollout/v1 trace.",
+        formatter_class=argparse.ArgumentDefaultsHelpFormatter,
+    )
+    fit.add_argument("trace", type=Path, help="JSON file emitted by the sampled command.")
+    fit.add_argument("--max-lambda", type=float, default=H.PARAMETER_SWEEP_LAMBDAS.stop, help="Upper bound for λ.")
+    fit.add_argument(
+        "--profile-points",
+        type=int,
+        default=H.PARAMETER_SWEEP_LAMBDAS.num,
+        help="Fixed uniform mixture grid size including 0 and the upper bound.",
+    )
+    fit.add_argument("--alpha", type=float, default=_DEFAULT_ALPHA, help="Confidence sequence error level.")
+    fit.add_argument("--verify-agent", action="store_true", help="Also rerun pymdp using matching package versions.")
+    fit.add_argument(
+        "--output-dir",
+        type=Path,
+        default=project_root / "output" / "experiments",
+        help="Directory for trajectory_fit_SEED.json. Existing files are preserved.",
+    )
     args = parser.parse_args(argv)
     if args.command is None:
         return run_long_horizon_pipeline(project_root)
-    if not pymdp_available():
+    if (args.command == "sampled" or args.verify_agent) and not pymdp_available():
         parser.error(PYMDP_INSTALL_HINT)
-    out = args.output_dir / f"sampled_rollout_{args.seed}.json"
-    if out.exists():
-        parser.error(f"{out} already exists. Choose a new --output-dir.")
     try:
-        payload = json.dumps(_sampled_report(args), default=np.ndarray.tolist, sort_keys=True, allow_nan=False)
+        if args.command == "sampled":
+            out = args.output_dir / f"sampled_rollout_{args.seed}.json"
+            if out.exists():
+                parser.error(f"{out} already exists. Choose a new --output-dir.")
+            report = sampled_report(
+                seed=args.seed,
+                horizon=args.horizon,
+                lam=args.lam,
+                transition_noise=args.transition_noise,
+                emission_noise=args.emission_noise,
+                tail_window=args.tail_window,
+            )
+        else:
+            report = fit_sampled_trace(
+                decode_sampled_trace(args.trace.read_bytes()),
+                max_lambda=args.max_lambda,
+                profile_points=args.profile_points,
+                alpha=args.alpha,
+                verify_agent=args.verify_agent,
+            )
+            out = args.output_dir / f"trajectory_fit_{report['seed']}.json"
+        payload = json.dumps(report, sort_keys=True, allow_nan=False)
         out.parent.mkdir(parents=True, exist_ok=True)
         with out.open("x", encoding="utf-8") as fh:
             fh.write(payload + "\n")
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, RuntimeError, ArithmeticError) as exc:
         parser.error(str(exc))
     print(out)
     return 0
