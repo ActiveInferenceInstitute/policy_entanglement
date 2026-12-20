@@ -17,7 +17,7 @@ from lean.free_energy import kl_divergence, total_correlation
 
 from .agents import _require_pymdp
 from .builders import make_ising_ensemble
-from .rollout import Rollout, RolloutStep, simulate_coupled_rollout
+from .rollout import Rollout, RolloutDynamics, RolloutStep, simulate_coupled_rollout
 from .sweep import coupled_marginal_trajectories
 
 ArrayF = NDArray[np.float64]
@@ -47,8 +47,8 @@ class LongHorizonResult:
     * ``tail_kl_mean_per_stream``      — ``(K,)`` mean KL over all
       rows in the trailing window against the trailing-window mean.
     * ``tail_kl_max_per_stream``       — ``(K,)`` maximum KL over
-      the trailing window against the trailing-window mean; used as
-      the strict convergence witness.
+      the trailing window against the trailing-window mean, used in
+      the finite-window threshold test.
     * ``adjacent_kl_mean_per_stream``  — ``(K,)`` mean
       $D_{\mathrm{KL}}(q_t^k\|q_{t-1}^k)$ over the whole trajectory.
     * ``adjacent_kl_max_per_stream``   — ``(K,)`` max adjacent-step
@@ -76,6 +76,29 @@ class LongHorizonResult:
     habit_accumulation: bool
     steady_state_tol: float
     tail_window: int
+    dynamics: RolloutDynamics = "distribution"
+
+    @property
+    def joint_tail_kl(self) -> ArrayF:
+        """KL of each tail joint to the tail mean, including changes in dependence."""
+        tail = self.joint_trajectory[-self.tail_window :]
+        mean = tail.mean(axis=0, dtype=np.float64)
+        return np.array([kl_divergence(row, mean) for row in tail], dtype=np.float64)
+
+    @property
+    def joint_window_js(self) -> float | None:
+        """Jensen-Shannon divergence between the last two disjoint window means.
+
+        Returns None when two whole windows are unavailable. Equal means can
+        conceal oscillations, so compare with ``joint_tail_kl`` for dispersion.
+        """
+        width = self.tail_window
+        if 2 * width > self.T:
+            return None
+        before = self.joint_trajectory[-2 * width : -width].mean(axis=0, dtype=np.float64)
+        after = self.joint_trajectory[-width:].mean(axis=0, dtype=np.float64)
+        midpoint = (before + after) / 2.0
+        return 0.5 * (kl_divergence(before, midpoint) + kl_divergence(after, midpoint))
 
 
 def _validate_window(T: int, window: int) -> None:  # noqa: N803 — T = horizon (manuscript symbol).
@@ -176,6 +199,14 @@ def tail_window_kl_statistics(
     )
 
 
+def _validate_diagnostics(horizon: int, tail_window: int, steady_state_tol: float) -> None:
+    if isinstance(horizon, bool) or not isinstance(horizon, (int, np.integer)) or horizon < 2:
+        raise ValueError(f"horizon must be an integer ≥ 2, got {horizon}")
+    if not np.isfinite(steady_state_tol) or steady_state_tol < 0.0:
+        raise ValueError("steady_state_tol must be finite and nonnegative")
+    _validate_window(horizon, tail_window)
+
+
 def long_horizon_rollout(
     *,
     coupling_lambda_gen: float,
@@ -187,6 +218,7 @@ def long_horizon_rollout(
     tail_window: int,
     steady_state_tol: float,
     progress_callback: Callable[[int, int], None] | None = None,
+    dynamics: RolloutDynamics = "distribution",
 ) -> LongHorizonResult:
     """Run a seeded coupled rollout of ``horizon`` steps.
 
@@ -196,8 +228,9 @@ def long_horizon_rollout(
         num_streams: K, the number of POMDP streams.
         horizon: rollout length T (steps).
         lam: coupling strength applied to the policy posterior.
-        seed: deterministic seed (drives both action sampling and
-            observation sampling inside the rollout).
+        seed: seed for the action and environment draws.
+        dynamics: distribution propagation (default) or sampled latent
+            states with recursive filtering. See :func:`simulate_coupled_rollout`.
         tail_window: number of trailing steps used for the dispersion test.
         steady_state_tol: inclusive upper limit on per-stream maximum tail KL.
         progress_callback: optional ``Callable[[int, int], None]``
@@ -205,12 +238,8 @@ def long_horizon_rollout(
             orchestrator script can emit progress logs for the
             configured long rollout.
     """
-    if isinstance(horizon, bool) or not isinstance(horizon, (int, np.integer)) or horizon < 2:
-        raise ValueError(f"horizon must be an integer ≥ 2, got {horizon}")
-    if not np.isfinite(steady_state_tol) or steady_state_tol < 0.0:
-        raise ValueError("steady_state_tol must be finite and nonnegative")
+    _validate_diagnostics(horizon, tail_window, steady_state_tol)
     _require_pymdp()
-    _validate_window(horizon, tail_window)
 
     spec = make_ising_ensemble(
         coupling_amplitude=float(coupling_lambda_gen),
@@ -229,12 +258,26 @@ def long_horizon_rollout(
         lam=float(lam),
         seed=int(seed),
         on_step=_on_step,
+        dynamics=dynamics,
     )
+    return analyze_rollout(rollout, tail_window=tail_window, steady_state_tol=steady_state_tol)
 
-    # Per-step total correlation.
-    tcs = rollout.total_correlations()
+
+def analyze_rollout(rollout: Rollout, *, tail_window: int, steady_state_tol: float) -> LongHorizonResult:
+    """Measure variation in an existing rollout without rerunning inference.
+
+    Accepts arbitrary stream models and either dynamics protocol. The legacy
+    threshold is marginal only. For changes in dependence use the result's
+    ``joint_tail_kl`` and ``joint_window_js`` diagnostics as well.
+    """
+    horizon = len(rollout.steps)
+    _validate_diagnostics(horizon, tail_window, steady_state_tol)
     joints = rollout.joint_trajectory()
-
+    if joints.shape[1:] != rollout.spec.policy_shape():
+        raise ValueError("rollout joint shape must match the ensemble's policy shape")
+    masses = joints.reshape(horizon, -1).sum(axis=1)
+    if not np.all(joints >= 0.0) or not np.allclose(masses, 1.0, atol=1e-8, rtol=0.0):
+        raise ValueError("each coupled joint must be a normalized probability table")
     marg_trajs = coupled_marginal_trajectories(rollout)
 
     # Tail-window mean per stream plus explicit first/mean/max KL
@@ -247,24 +290,25 @@ def long_horizon_rollout(
         max_tail_kls,
         adjacent_mean_kls,
         adjacent_max_kls,
-    ) = tail_window_kl_statistics(tuple(marg_trajs), int(tail_window))
+    ) = tail_window_kl_statistics(marg_trajs, int(tail_window))
 
     passes = all(kl <= float(steady_state_tol) for kl in max_tail_kls)
 
     return LongHorizonResult(
-        T=int(horizon),
-        lam=float(lam),
-        seed=int(seed),
-        total_correlations=tcs,
-        marginal_trajectories=tuple(marg_trajs),
-        joint_trajectory=joints.astype(np.float64),
-        tail_marginal_means=tuple(tail_means),
-        tail_kl_per_stream=tuple(first_tail_kls),
-        tail_kl_first_per_stream=tuple(first_tail_kls),
-        tail_kl_mean_per_stream=tuple(mean_tail_kls),
-        tail_kl_max_per_stream=tuple(max_tail_kls),
-        adjacent_kl_mean_per_stream=tuple(adjacent_mean_kls),
-        adjacent_kl_max_per_stream=tuple(adjacent_max_kls),
+        T=horizon,
+        lam=rollout.lam,
+        seed=rollout.seed,
+        dynamics=rollout.dynamics,
+        total_correlations=rollout.total_correlations(),
+        marginal_trajectories=marg_trajs,
+        joint_trajectory=joints.astype(np.float64, copy=False),
+        tail_marginal_means=tail_means,
+        tail_kl_per_stream=first_tail_kls,
+        tail_kl_first_per_stream=first_tail_kls,
+        tail_kl_mean_per_stream=mean_tail_kls,
+        tail_kl_max_per_stream=max_tail_kls,
+        adjacent_kl_mean_per_stream=adjacent_mean_kls,
+        adjacent_kl_max_per_stream=adjacent_max_kls,
         habit_accumulation=passes,
         steady_state_tol=float(steady_state_tol),
         tail_window=int(tail_window),
@@ -358,6 +402,7 @@ def tc_trajectory_recomputable(result: LongHorizonResult, atol: float = 1e-9) ->
 
 __all__ = [
     "LongHorizonResult",
+    "analyze_rollout",
     "long_horizon_rollout",
     "long_horizon_summary",
     "recompute_total_correlations",

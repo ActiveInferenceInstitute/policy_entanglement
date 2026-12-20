@@ -6,13 +6,24 @@ objects and calling the array-manipulation helpers directly.
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import numpy as np
 import pytest
 
 from lean.coupling import entangled_posterior
 from lean.free_energy import total_correlation
 from lean.joint_dist import mean_field_to_joint
-from simulation.rollout import Rollout, RolloutStep, _sample_from_joint
+from simulation.long_horizon import analyze_rollout
+from simulation.rollout import (
+    Rollout,
+    RolloutStep,
+    _advance,
+    _condition,
+    _Environment,
+    _sample_from_joint,
+    _sampled_generators,
+)
 from simulation.specs import CoupledEnsembleSpec, StreamSpec
 from simulation.sweep import LambdaSweepResult, coupled_marginal_trajectories, marginal_trajectory
 
@@ -204,3 +215,90 @@ def test_coupled_trajectories_reduce_actual_nonexchangeable_joints(k: int) -> No
         np.testing.assert_allclose(marginal_trajectory(rollout, axis), np.tile(priors[axis], (3, 1)), atol=1e-12)
     assert not np.allclose(trajectories[0], marginal_trajectory(rollout, 0))
     assert not np.allclose(trajectories[1], marginal_trajectory(rollout, 1))
+
+
+def test_sampled_transition_and_emission_frequencies_match_the_two_stream_law() -> None:
+    """Repeat one controlled step. Each state-emission pair has mass B[x', x, u] A[o, x']."""
+    stream = StreamSpec(
+        A=np.array([[0.7, 0.2], [0.3, 0.8]]),
+        B=np.array([[[0.8, 0.1], [0.3, 0.6]], [[0.2, 0.9], [0.7, 0.4]]]),
+        C=np.zeros(2),
+        D=np.array([0.4, 0.6]),
+    )
+    spec = CoupledEnsembleSpec((stream, stream), np.zeros((2, 2)), np.zeros((2, 2)))
+    spec.validate()
+    # Both streams occupy state 1 and take action 1. Their hidden states and
+    # emitted observations should still fluctuate independently.
+    filtered = np.array([0.4 * 0.7, 0.6 * 0.2])
+    filtered /= filtered.sum()
+    current = _Environment((stream.D, stream.D), (0, 0), (1, 1), (filtered, filtered))
+    actions, draws = _sampled_generators(187, 2)
+    counts = np.zeros((2, 2, 2, 2))
+    for _ in range(4096):
+        future = _advance(spec, current, (1, 1), actions, draws)
+        x, y = future.latent_states
+        a, b = future.observations
+        counts[x, a, y, b] += 1
+    expected = np.array([[0.6 * 0.7, 0.6 * 0.3], [0.4 * 0.2, 0.4 * 0.8]])
+    np.testing.assert_allclose(counts / counts.sum(), np.multiply.outer(expected, expected), atol=0.02, rtol=0)
+
+
+def test_random_channels_are_isolated_from_draws_in_other_channels() -> None:
+    action, streams = _sampled_generators(79, 2)
+    reference, original = _sampled_generators(79, 2)
+    streams[0].emission.random(50)
+    np.testing.assert_array_equal(action.random(12), reference.random(12))
+    np.testing.assert_array_equal(streams[0].state.random(12), original[0].state.random(12))
+    np.testing.assert_array_equal(streams[1].emission.random(12), original[1].emission.random(12))
+    np.testing.assert_array_equal(streams[1].state.random(12), original[1].state.random(12))
+
+
+def test_filter_preserves_tiny_possible_evidence_and_exact_zeros() -> None:
+    prior = np.array([1e-230, 2e-230, 1.0])
+    likelihood = np.array([2e-230, 1e-230, 0.0])
+    np.testing.assert_allclose(_condition(prior, likelihood, 0, 1), [0.5, 0.5, 0.0], atol=1e-13, rtol=0)
+
+
+def _joint_rollout(joints: list[np.ndarray]) -> Rollout:
+    rollout = _make_rollout([0.0] * len(joints))
+    steps = tuple(
+        replace(step, coupled_joint=q, total_correlation=total_correlation(q))
+        for step, q in zip(rollout.steps, joints, strict=True)
+    )
+    return replace(rollout, steps=steps)
+
+
+def test_joint_dispersion_detects_dependence_changes_hidden_by_stable_marginals() -> None:
+    diagonal = 0.5 * np.eye(2)
+    anti = diagonal[::-1]
+    result = analyze_rollout(_joint_rollout([diagonal, anti] * 2), tail_window=2, steady_state_tol=0.0)
+    assert result.habit_accumulation  # Legacy marginal criterion passes.
+    np.testing.assert_allclose(result.joint_tail_kl, np.log(2.0), atol=1e-12)
+    assert result.joint_window_js == pytest.approx(0.0, abs=1e-12)
+
+
+def test_disjoint_joint_windows_detect_abrupt_shift_with_zero_within_window_variation() -> None:
+    diagonal = 0.5 * np.eye(2)
+    anti = diagonal[::-1]
+    rollout = _joint_rollout([diagonal, diagonal, anti, anti])
+    result = analyze_rollout(rollout, tail_window=2, steady_state_tol=0.0)
+    np.testing.assert_array_equal(result.joint_tail_kl, np.zeros(2))
+    assert result.joint_window_js == pytest.approx(np.log(2.0))
+    assert analyze_rollout(rollout, tail_window=3, steady_state_tol=0.0).joint_window_js is None
+
+
+@pytest.mark.parametrize(
+    ("joint", "message"),
+    [
+        (np.ones((2, 1)) / 2, "shape"),
+        (np.full((2, 2), 0.4), "normalized"),
+        (np.array([[-0.1, 0.6], [0.6, -0.1]]), "normalized"),
+    ],
+)
+def test_analyze_rollout_rejects_malformed_joint_even_when_marginals_look_valid(
+    joint: np.ndarray, message: str
+) -> None:
+    rollout = _make_rollout([0.0, 0.0])
+    invalid = replace(rollout, steps=tuple(replace(step, coupled_joint=joint) for step in rollout.steps))
+    with pytest.raises(ValueError, match=message):
+        analyze_rollout(invalid, tail_window=2, steady_state_tol=1e-6)

@@ -160,9 +160,10 @@ def build_pymdp_agents(spec: CoupledEnsembleSpec, **kwargs: Any) -> list[Any]:
     return [build_pymdp_agent(s, gamma=spec.gamma, **kwargs) for s in spec.streams]
 
 
-def _infer_stream(agent: Any, observation: int) -> tuple[ArrayF, ArrayF, ArrayF]:
-    """Run one static inference from D, returning policy PMF, EFE costs and policy prior."""
-    qs = agent.infer_states([jnp.asarray([int(observation)])], agent.D)
+def _infer_stream(agent: Any, observation: int, *, state_prior: ArrayF | None = None) -> tuple[ArrayF, ArrayF, ArrayF]:
+    """Infer policies from an observation and predictive state prior (default D)."""
+    prior = agent.D if state_prior is None else [jnp.asarray(state_prior, dtype=jnp.float32)[None, ...]]
+    qs = agent.infer_states([jnp.asarray([int(observation)])], prior)
     q_pi, neg_efe = agent.infer_policies(qs)
     return (
         normalize(np.asarray(q_pi, dtype=np.float64).reshape(-1)),
