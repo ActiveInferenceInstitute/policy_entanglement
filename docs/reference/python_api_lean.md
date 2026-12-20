@@ -1,29 +1,10 @@
 # Python API: subpackage `lean/`
 
-*Latest generated audit.* The Lean track has
-**17 submodules** (round-3 adds `SpectralWitnesses` and
-`ConnectionsWitnesses` on top of round-2's `Convexity` and
-`MarkovBlanket`); the Python mirror list below is unchanged — all
-four round-2 / round-3 submodules are witness-form and consume Python
-helpers already exposed by `bernoulli_toy.py`, `free_energy.py`,
-`spectral.py`, `decomposition.py`, and `simulation/inference.py`.
-The Python signatures `pythagorean_residual(q, mf_reference)` (Prop
-7.5 mirror) and the TT-rank helper
-`tensor_train_ranks(q, atol=1e-12)` (replacing the round-0
-one-dimensional `schmidt_gap` proxy) are stable.
-
-**Round-3 additions** (not in `src/lean/` — they live under
-`scripts/`): `simulate_multi_k.py` (configured multi-K Ising sweep),
-`simulate_long_horizon.py` (configured `LONG_HORIZON_STEPS` coupled rollout),
-`simulate_revertibility.py` (m-projection KL identity sweep).  These
-exercise the new witnesses `schmidtRank_lowerSemicontinuous_witness`,
-`sparsityRank_tradeoff_witness`, `hierarchicalAIF_lambda_limit_witness`,
-and `sophisticatedInference_embedding_witness` numerically; see
-[`python_api_simulation.md`](python_api_simulation.md) for the
-underlying `src/simulation/` helpers.
-
-Analytical mirrors of the Lean boundary fragment.
-Imports: `from lean.<module> import …` (`pythonpath = src/`).
+The `lean` package implements finite policy distributions, dense and
+factored Gibbs inference, information measures and numerical tests of
+the real identities. Use `from lean.<module> import …` with `src/` on
+`PYTHONPATH`. The [simulation API](python_api_simulation.md) covers the
+separate pymdp harness.
 
 Companion: [`lean_reference.md`](lean_reference.md) (Lean theorem inventory),
 [`manuscript_map.md`](manuscript_map.md) (per-theorem four-track wiring),
@@ -63,6 +44,61 @@ def entangled_log_weight_affine_in_lambda(coupling_j, coupling_kc,
                                            gamma, pi_index) -> tuple[float, float]
 def coupling_log_weight(coupling_j, coupling_kc, gamma, lam) -> ArrayF
 ```
+
+### `factor_inference.py`
+
+[Source](../../src/lean/factor_inference.py) · [Worked examples](../guides/factor_inference.md)
+· [Sign conventions](../manuscript/S06_notation_and_concordance.md#sec:notation.sign_conventions)
+
+```python
+CouplingFactor(scope: tuple[int, ...], j: ArrayF, kc: ArrayF | None = None)
+
+def infer_factored(
+    mf_prior: Sequence[ArrayF], efe_per_stream: Sequence[ArrayF],
+    factors: Sequence[CouplingFactor], gamma: float, lam: float, *,
+    elimination_order: Sequence[int] | None = None,
+    max_table_entries: int = 1_000_000, max_total_entries: int = 10_000_000,
+) -> FactorInference
+
+def calibrate_expected_score(
+    mf_prior: Sequence[ArrayF], efe_per_stream: Sequence[ArrayF],
+    factors: Sequence[CouplingFactor], gamma: float, target: float, *,
+    bracket: tuple[float, float], score_tolerance: float = 1e-9,
+    max_iterations: int = 80, elimination_order: Sequence[int] | None = None,
+    max_table_entries: int = 1_000_000, max_total_entries: int = 10_000_000,
+) -> ScoreCalibration
+```
+
+All streams have finite nonnegative priors of positive total mass and
+matching finite cost vectors. Local factor axes follow the nonempty,
+distinct stream indices in `scope`. Repeated factors add. The posterior
+weights are $\prod_k E_k\,\exp(-\gamma\sum_k G_k + \lambda S)$, where
+$J=\sum_f J_f$ and $S=J-\gamma\sum_f K_{c,f}$. A missing `kc` is zero.
+Both signs of `lam` are allowed. Structural zeros stay excluded.
+
+| `FactorInference` fields | Meaning |
+|---|---|
+| `marginals`, `factor_marginals` | Tuples of posterior probabilities in stream order and input factor order, with original axes restored |
+| `log_partition`, `log_prior_partition`, `log_base_partition` | Log sums of posterior, coupled prior and zero-coupling posterior weights using the supplied prior scales |
+| `expected_score`, `score_variance` | Mean and variance of $S$ under the posterior |
+| `prior_expected_score`, `prior_score_variance` | Mean and variance of $J$ under the coupled prior |
+| `free_energy`, `free_energy_slope`, `free_energy_curvature` | Prior minus posterior log partition, and its first and second derivatives in $\lambda$ at fixed inputs |
+| `entropy`, `total_correlation`, `kl_to_base` | Joint entropy, KL to the product of current marginals and KL to the zero-coupling posterior, in nats |
+| `elimination_order`, `induced_width` | Chosen permutation and maximum number of remaining neighbors of an eliminated stream |
+| `peak_table_entries`, `total_table_entries`, `joint_states` | Largest and summed induced table sizes on positive support for one pass, and full Cartesian size before support reduction |
+
+The default order minimizes current table size with deterministic ties.
+The limits bound individual and aggregate entries for both induced and
+output tables, checked separately. Invalid or over-budget inputs raise
+`ValueError`.
+
+`ScoreCalibration` contains `lam`, the final `result` (`FactorInference`),
+bisection `iterations`, signed `residual` (mean minus target) and final
+`bracket`. Endpoints are admissible. The required bracket is finite and
+strictly increasing. A constant score, numerically collapsed bracket or
+target outside the observed endpoint means raises `ValueError`.
+Exhausted iterations or an unrepresentable midpoint raise `RuntimeError`.
+The absolute stopping tolerance applies to the expected score.
 
 ### `free_energy.py`
 
