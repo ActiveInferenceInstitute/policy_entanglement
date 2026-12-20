@@ -5,14 +5,15 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+from functools import lru_cache
 from typing import Any
 
 import numpy as np
 
-from dashboard_types.observations import StudioGrid, _looks
+from dashboard_types.experiment import run_experiment
+from dashboard_types.observations import StudioGrid, _looks, independent_case, trajectory_case
 from lean.observed_inference import mixture_log_threshold
 from simulation.sampled_trace import decode_sampled_trace
-from simulation.trajectory_inference import fit_sampled_trace
 
 _Record = dict[str, Any]
 
@@ -54,33 +55,41 @@ def _csv_horizon(case: _Record, spec: _Record) -> int:
     return len(rows)
 
 
-def _path_horizon(case: _Record, grid: StudioGrid) -> int:
-    """Replay the embedded draws from recorded marginals, without launching an agent."""
-    trace = decode_sampled_trace(case["input_json"])
-    steps = trace["rollout"]["steps"]
-    evidence = case["evidence"]
-    horizon = len(steps)
-    _looks(horizon)  # Bound the input before replay.
-    if len(evidence) != horizon or trace["diagnostics"]["horizon"] != horizon:
-        raise ValueError("incomplete studio trajectory evidence")
-    fit = fit_sampled_trace(trace, max_lambda=grid.max_lambda, profile_points=grid.profile_points, alpha=grid.alpha)
-    if (
-        fit["trace_sha256"] != case["sha256"]
-        or fit["seed"] != case["seed"]
-        or fit["true_lambda"] != case["true_lambda"]
-        or case["agent_verified"] is not False
-    ):
-        raise ValueError("studio trajectory input mismatch")
-    for t, (row, expected) in enumerate(zip(evidence, fit["steps"], strict=True)):
-        if (
-            type(row["t"]) is not int
-            or row["t"] != t
-            or row["actions"] != expected["actions"]
-            or any(type(action) is not int for action in row["actions"])
-            or any(not _close(row[key], value) for key, value in expected.items() if key not in {"actions", "t"})
-        ):
-            raise ValueError(f"inconsistent studio trajectory evidence at step {t}")
-    return horizon
+def _compare(actual: Any, expected: Any, field: str) -> None:
+    """Compare every value consumed by the viewer, including types and dimensions."""
+    if isinstance(expected, dict):
+        if not isinstance(actual, dict) or actual.keys() != expected.keys():
+            raise ValueError(f"incomplete or inconsistent viewer fields in {field}")
+        for key, value in expected.items():
+            _compare(actual[key], value, f"{field}.{key}")
+    elif isinstance(expected, (list, tuple)):
+        if not isinstance(actual, list) or len(actual) != len(expected):
+            raise ValueError(f"inconsistent viewer dimensions in {field}")
+        for i, value in enumerate(expected):
+            _compare(actual[i], value, f"{field}[{i}]")
+    elif isinstance(expected, float):
+        if not _close(actual, expected):
+            raise ValueError(f"viewer replay mismatch in {field}")
+    elif type(actual) is not type(expected) or actual != expected:
+        raise ValueError(f"viewer replay mismatch in {field}")
+
+
+# Cache only recomputed references keyed by immutable inputs, never the
+# submitted results or the decision. Repeated verifications in one process
+# must still compare every cell of each newly read file.
+@lru_cache(maxsize=8)
+def _generated(input_json: str, grid: StudioGrid, seed: int) -> _Record:
+    return independent_case(json.loads(input_json), grid, seed=seed)
+
+
+@lru_cache(maxsize=4)
+def _lab(input_json: str, steps: int, stop: float) -> _Record:
+    return run_experiment(json.loads(input_json), steps=steps, stop=stop)
+
+
+@lru_cache(maxsize=2)
+def _trajectory(input_json: str, grid: StudioGrid) -> _Record:
+    return trajectory_case(decode_sampled_trace(input_json), grid)
 
 
 def _check_prefix(case: _Record, look: _Record, grid: StudioGrid) -> None:
@@ -88,6 +97,14 @@ def _check_prefix(case: _Record, look: _Record, grid: StudioGrid) -> None:
     _check_coordinates([p["lam"] for p in profile], grid.max_lambda, grid.profile_points)
     likelihoods = [p["log_likelihood"] for p in profile]
     peak = look["fitted_log_likelihood"]
+    low, high = look["confidence_interval"]
+    if not (
+        0 <= low <= look["fitted_lambda"] <= high <= grid.max_lambda
+        and max(likelihoods) <= peak + 1e-9
+        and peak <= 1e-9
+        and look["information"] >= 0
+    ):
+        raise ValueError("inconsistent studio peak or confidence interval")
     null = likelihoods[0]
     mixture, threshold = mixture_log_threshold(likelihoods, grid.alpha)
     if (
@@ -124,6 +141,13 @@ def _check_prefix(case: _Record, look: _Record, grid: StudioGrid) -> None:
         flags = [profile[i]["relative"] >= look["relative_log_threshold"] for i in (0, -1)]
     if look["endpoint_accepted"] != flags or any(type(flag) is not bool for flag in look["endpoint_accepted"]):
         raise ValueError("inconsistent studio endpoint decisions")
+    if flags != [low == 0, high == grid.max_lambda]:
+        raise ValueError("inconsistent studio interval endpoints")
+    if any(
+        point["relative"] >= look["relative_log_threshold"] and not low <= point["lam"] <= high
+        for point in profile[1:-1]
+    ):
+        raise ValueError("inconsistent studio interval and accepted grid points")
 
 
 def _verify_viewer_inputs(name: str, bundle: _Record, presets: dict[str, _Record]) -> None:
@@ -141,13 +165,28 @@ def _verify_viewer_inputs(name: str, bundle: _Record, presets: dict[str, _Record
             if case["spec"] != presets[key]:
                 raise ValueError(f"inconsistent lab specification for {key}")
             _check_coordinates([row["lambda"] for row in case["rows"]], case["grid"]["stop"], case["grid"]["steps"])
+            _compare(case, _lab(case["input_json"], case["grid"]["steps"], case["grid"]["stop"]), key)
             continue
         if case["kind"] != ("trajectory" if key == "path" else "independent"):
             raise ValueError(f"inconsistent studio case kind for {key}")
-        horizon = _path_horizon(case, grid) if key == "path" else _csv_horizon(case, presets[key])
+        if key == "path":
+            expected = _trajectory(case["input_json"], grid)
+            horizon = len(expected["evidence"])
+            if len(case["evidence"]) != horizon:
+                raise ValueError("incomplete studio trajectory evidence")
+        else:
+            horizon = _csv_horizon(case, presets[key])
+            _looks(horizon)
+            seed = case["seed"]
+            if type(seed) is not int or not 0 <= seed < 2**32:
+                raise ValueError("inconsistent studio example seed")
+            expected = _generated(case["input_json"], grid, seed)
+            if case["csv"] != expected["csv"]:
+                raise ValueError("studio CSV mismatch with regenerated observations")
         looks = case["checkpoints"]
         horizons = [look["horizon"] for look in looks]
         if any(type(n) is not int for n in horizons) or horizons != _looks(horizon):
             raise ValueError(f"incomplete studio checkpoints for {key}")
         for look in looks:
             _check_prefix(case, look, grid)
+        _compare(case, expected, key)

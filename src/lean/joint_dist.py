@@ -29,6 +29,11 @@ def _as_float64(a: Any) -> ArrayF:
     """Cast to float64 ndarray without copy when possible."""
     _check_unmasked(a)
     raw = a if isinstance(a, np.ndarray) else np.asarray(a, dtype=object)
+    if raw.dtype.kind not in "iufO" or (
+        raw.dtype.kind == "O"
+        and any(isinstance(x, bool) or not isinstance(x, (int, float, np.integer, np.floating)) for x in raw.flat)
+    ):
+        raise ValueError("expected real numeric values without coercion")
     if raw.dtype.kind in "iuO" and any(
         isinstance(x, (int, np.integer)) and (abs(int(x)) > sys.float_info.max or int(x) != float(x)) for x in raw.flat
     ):

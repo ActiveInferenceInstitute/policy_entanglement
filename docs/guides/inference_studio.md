@@ -131,7 +131,10 @@ rescaling of λ leaves the law unchanged.
 The Studio and Lab commands require distinct, regular destinations
 for the page and sidecar. Neither may alias an input. They stage both
 files before replacing either one and roll back the sidecar on a page
-replacement error. Use a dedicated directory with a single writer.
+replacement error. On POSIX systems the commands create owner-only
+files and respect tighter owner permissions on existing files. Explicitly
+review permissions when sharing the results. Use a dedicated directory
+with a single writer.
 Each rename is atomic, but a crash or a concurrent reader can still
 expose a mixed pair. Verify the saved bundle before distributing it.
 
@@ -144,6 +147,11 @@ the original data are sensitive.
 The `inference-studio/v1` sidecar contains the shared `grid` and a map
 of `cases`. Each case stores `input_json`, its SHA-256 digest, checkpoint
 fits and either a normalized CSV and its digest or stepwise evidence.
+The `seed_text` string preserves the exact seed even beyond JavaScript's
+safe integer range. Each entry in `truth_accepted` corresponds to one
+checkpoint. It records the generating value's likelihood decision, or
+`null` for imported CSVs. Near a crossing, the displayed outer interval
+can touch a rejected point. Use the decision rather than the rounded bounds.
 The JSON uses full precision. The page rounds for readability. To
 reproduce a run, export the input and observations and rerun the command
 with the same grid. Use a separate output directory for exploratory

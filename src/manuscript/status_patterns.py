@@ -171,6 +171,11 @@ def live_status_line_issues(rel: str, line_no: int, line: str, live: LiveStatus)
                     issues.append(f"{rel}:{line_no}: coverage {got_cov:.2f}% != live {live.coverage_percent:.2f}%")
 
     if "pytest" in lowered or "test" in lowered or "python" in lowered:
+        for match in re.finditer(r"\b(\d+)[-\s]+(deselected|selected)\b", lowered):
+            value, kind = match.groups()
+            expected = live.tests_total if kind == "selected" else collected - live.tests_total
+            if int(value) != expected:
+                issues.append(f"{rel}:{line_no}: pytest {kind} count {value} != live {expected}")
         for match in re.finditer(r"\b(\d+)[-\s]+collected\b", line):
             got = int(match.group(1))
             if got != collected:

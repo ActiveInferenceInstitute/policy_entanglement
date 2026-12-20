@@ -133,9 +133,13 @@ def render_section(text: str, *, registry: Registry,
                    variables: Mapping[str, Any],
                    manuscript_dir: Path) -> RenderResult
 
+def render_sources(*, manuscript_dir: Path, registry: Registry,
+                   variables_path: Path, lean_dir: Path | None = None
+                   ) -> tuple[dict[str, RenderResult], dict[str, str]]
+
 def render_all(*, manuscript_dir: Path, output_dir: Path,
-               registry: Registry,
-               variables_path: Path) -> dict[str, RenderResult]
+               registry: Registry, variables_path: Path,
+               lean_dir: Path | None = None) -> dict[str, RenderResult]
 ```
 
 ### `bibliography.py`
@@ -144,6 +148,7 @@ def render_all(*, manuscript_dir: Path, output_dir: Path,
 def auto_bibliography(reg: CitationRegistry,
                       topic: str = "all") -> str
 
+def render_references_bib(reg: CitationRegistry) -> str
 def write_references_bib(reg: CitationRegistry, path: Path) -> None
 ```
 
@@ -524,6 +529,11 @@ then inventories their final bytes. With `--no-manifest` it still uses the
 current timings and leaves any historical inventory alone. Standalone
 readiness reads the saved timing rows when present.
 
+The Markdown renderers `render_readiness_report`, `readiness_emit.render_release_note`
+and `readiness_emit.render_release_index` share the recorded observation time.
+The JSON includes `worktree_counts` from the originating checkout. A reviewer
+can reproduce the summary even if their own working tree has different edits.
+
 ```python
 def write_release_readiness(project_root: Path, *, runtime_budget: dict[str, object] | None = None) -> Path
 ```
@@ -618,6 +628,11 @@ agreement among the regression, dashboard, viewer, proof and readiness
 records. The [viewer verifier](../../src/orchestration/release_viewers.py)
 replays the stored action trace, derives the required checkpoints from
 the data and checks consistency across the grid, fits and predictions.
+The verifier checks that the dashboard HTML embeds the saved JSON, rereads
+each audited theorem's dependencies from `output/reports/mathlib_axioms.txt`
+and recomputes the numerical Float residual report. This compares the
+ledger with the saved Lean transcript without running Lean again.
+
 Success returns `release_verified=True` plus the commit, input
 digest, test and inventory counts and coverage. Invalid records raise
 `ValueError`. File access failures may raise `OSError`. See the
@@ -627,6 +642,20 @@ digest, test and inventory counts and coverage. Invalid records raise
 from orchestration.run_all import verify_release
 def verify_release(project_root: Path) -> dict[str, object]
 ```
+
+### `orchestration/release_documents.py`
+
+- `verify_rendered_sections(root)` calls `render_sources` with the current
+  registry, Lean snippets and saved manuscript variables. It compares the
+  final section text, configuration, preamble, bibliography and TeX inputs
+  against the archived files. This checks rendering given the saved values.
+- `verify_pdf(pdf, pages, size)` checks the header, final cross-reference
+  offset, end marker and both TeX logs. When installed, `pdfinfo` also
+  reads the document's page count and size. Without it, the page count
+  relies on the logs. Verification does not recompile the paper.
+- `verify_reviewer_reports(root, payload, status, snapshot, figures)`
+  reconstructs the readiness report, reviewer note and index and requires
+  their Markdown bytes to match the release.
 
 ### `index_generator.py`
 

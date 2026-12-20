@@ -144,6 +144,9 @@ canonical `input_json` and its SHA-256, sweep options, optional fit,
 elimination plan and rows. A row contains scalar diagnostics and
 `pairs` in input factor order. The CSV excludes nested tables. The
 joint state count is a decimal string to preserve large integers.
+The replay command prints large integral arguments in full to preserve
+their exact value. New HTML and JSON exports use owner-only permissions
+on POSIX systems. Replacement also respects stricter owner permissions.
 The digest covers the exact exported model bytes. Retain the full sweep
 and source revision to reproduce a run.
 

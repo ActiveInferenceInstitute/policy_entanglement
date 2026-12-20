@@ -71,13 +71,16 @@ def _mirror_render_auxiliary_files(*, source_manuscript: Path, injected_manuscri
     """Copy rendering-critical config/bibliography files into the injected tree."""
     if not source_manuscript.is_dir() or not injected_manuscript.is_dir():
         return
+    # Copy data and permissions, but let the write set a fresh mtime.
+    # Restoring the source timestamp (copy2) makes an identical rebuild
+    # indistinguishable from an omitted stage to the release verifier.
     for name in ("config.yaml", "preamble.md"):
         src = source_manuscript / name
         dst = injected_manuscript / name
         if src.is_file():
-            shutil.copy2(src, dst)
+            shutil.copy(src, dst)
     for bib in sorted(source_manuscript.glob("*.bib")):
-        shutil.copy2(bib, injected_manuscript / bib.name)
+        shutil.copy(bib, injected_manuscript / bib.name)
 
 
 def _section_sort_key(path: Path) -> tuple[int, str]:
@@ -512,7 +515,7 @@ def render_combined_pdf(*, project_root: Path) -> Path:
     )
     references = injected_manuscript / "references.bib"
     if references.exists():
-        shutil.copy2(references, pdf_dir / "references.bib")
+        shutil.copy(references, pdf_dir / "references.bib")
 
     _write_combined_markdown(source_files, combined_md=combined_md)
     _write_preamble_tex(source_manuscript=source_manuscript, preamble_tex=preamble_tex)

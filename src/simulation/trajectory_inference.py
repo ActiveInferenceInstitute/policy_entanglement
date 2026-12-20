@@ -19,7 +19,7 @@ from scipy.optimize import brentq
 from scipy.special import logsumexp, softmax
 
 from lean._numeric_json import _canonical_input
-from lean.coupling import _centered_score, coupling_log_weight
+from lean.coupling import _product_parts
 from lean.joint_dist import _as_float64, _check_unmasked, _log_product, mean_field_to_joint
 from lean.observed_inference import likelihood_interval
 
@@ -32,52 +32,98 @@ _DEFAULT_ALPHA = 0.05
 _MIN_NORMAL = np.finfo(np.float64).tiny
 
 
+def _contrasts(terms: ArrayF, support: NDArray[np.bool_], anchors: NDArray[np.intp]) -> tuple[ArrayF, ArrayF]:
+    """Return each supported score difference and its rounding remainder.
+
+    Sum the habit, scaled penalty and multiplication error relative to
+    the same reference. One rounded difference suffices for the tilt,
+    but the remainder can matter when opposing contributions cancel.
+    """
+    high = np.zeros(support.shape, dtype=np.float64)
+    low = np.zeros_like(high)
+    for index in np.unique(anchors):
+        group = anchors == index
+        active = support[group].any(axis=0)
+        parts = np.zeros((2, len(terms)))
+        reference = -terms[index]
+        for cell in np.flatnonzero(active):
+            values = (*terms[cell], *reference)
+            parts[0, cell] = math.fsum(values)
+            parts[1, cell] = math.fsum((*values, -parts[0, cell]))
+        high[group] = np.where(support[group], parts[0], 0.0)
+        low[group] = np.where(support[group], parts[1], 0.0)
+    return high, low
+
+
+def _row_products(weights: ArrayF, values: ArrayF) -> ArrayF:
+    """Use Python floats so sumprod retains product and addition residuals."""
+    return np.asarray([math.sumprod(w.tolist(), v.tolist()) for w, v in zip(weights, values, strict=True)])
+
+
 @dataclass(frozen=True)
 class _History:
     # One row per decision, one column per joint policy. Centering on the
     # observed action makes its log probability the negative log partition.
     base_probabilities: ArrayF
+    log_base: ArrayF
     log_ratios: ArrayF
     contrasts: ArrayF
-    observed: ArrayF
+    contrast_residual: ArrayF
+    raw_scores: ArrayF
     actions: list[list[int]]
+    indices: NDArray[np.intp]
+    score_terms: ArrayF
 
     def log_probs(self, lam: float) -> ArrayF:
         return np.asarray(-logsumexp(self.log_ratios + lam * self.contrasts, axis=1))
 
-    def derivatives(self, lam: float) -> tuple[ArrayF, ArrayF, float]:
-        """Return the per-decision score and information and the total score."""
-        # At zero use the original PMFs. A log/exp round trip can change
-        # an exact score tie into an apparent interior maximum.
-        logits = self.log_ratios + lam * self.contrasts
+    def derivatives(self, lam: float) -> tuple[ArrayF, ArrayF, ArrayF, float]:
+        """Return decision scores, means and information and the total score."""
+        # Center moments on a likely action. Differences between two competing
+        # policies can disappear if both are far from the observed action.
+        provisional = self.log_ratios + lam * self.contrasts
+        anchors = np.where(provisional.max(axis=1) == 0, self.indices, provisional.argmax(axis=1))
+        support = np.isfinite(self.log_base)
+        delta, residual = _contrasts(self.score_terms, support, anchors)
+        logits = self.log_base + lam * delta
+        # The original probabilities preserve exact ties at zero.
         probabilities = self.base_probabilities if lam == 0 else softmax(logits, axis=1)
-        # A joint probability can underflow before multiplying by a large
-        # contrast. Apply the weight to each moment in log space in that tail.
-        tails = (probabilities < _MIN_NORMAL) & (self.contrasts != 0)
-        weighted = probabilities * self.contrasts
+        tails = (probabilities < _MIN_NORMAL) & support
+        log_p = None
         if np.any(tails):
             log_p = (logits - logsumexp(logits, axis=1, keepdims=True))[tails]
-            delta = self.contrasts[tails]
-            weighted[tails] = np.copysign(np.exp(log_p + np.log(np.abs(delta))), delta)
-        score = -np.sum(weighted, axis=1)
-        # Weight before squaring. A rare contrast may have a finite
-        # contribution to the variance even when its square overflows.
-        centered = self.contrasts + score[:, None]
+        weights = np.column_stack((np.where(tails, 1.0, probabilities), probabilities))
+
+        def values(high: ArrayF, low: ArrayF) -> ArrayF:
+            # A probability can underflow before multiplication by a large
+            # contrast. Supply that combined term with unit weight.
+            if log_p is not None:
+                high = high.copy()
+                with np.errstate(divide="ignore"):
+                    high[tails] = np.copysign(np.exp(log_p + np.log(np.abs(high[tails]))), high[tails])
+            return np.column_stack((high, low))
+
+        mean = _row_products(weights, values(delta, residual))
+        centered = (delta - mean[:, None]) + residual
         variance = (probabilities * centered) * centered
-        if np.any(tails):
+        if log_p is not None:
+            # The contrast itself can vanish while its centered value does not.
             with np.errstate(divide="ignore"):
                 variance[tails] = np.exp(log_p + 2 * np.log(np.abs(centered[tails])))
-            total = -math.fsum(weighted.flat)
-        elif lam == 0.0:
-            # Sum the unrounded products across decisions. sumprod's extended
-            # precision path needs Python floats rather than NumPy scalars.
-            total = -math.sumprod(map(float, probabilities.flat), map(float, self.contrasts.flat))
-        else:
-            total = math.fsum(score)
-        return score, variance.sum(axis=1), total
+
+        # Sum observed contrasts directly. Separately adding a large
+        # reference times an assumed probability sum of exactly one
+        # can amplify even a one-bit normalization error. The total
+        # also has to retain products until opposing rows have canceled.
+        differences = values(self.contrasts, self.contrast_residual)
+        scores = -_row_products(weights, differences)
+        total = -math.sumprod(map(float, weights.flat), map(float, differences.flat))
+        raw, low = np.broadcast_to(self.raw_scores[:, None, :], (2, *delta.shape))
+        expected = _row_products(weights, values(raw, low))
+        return scores, expected, variance.sum(axis=1), total
 
     def gradient(self, lam: float, *, extremum: bool = False) -> float:
-        _, information, value = self.derivatives(lam)
+        _, _, information, value = self.derivatives(lam)
         # Opposing subnormal terms can spuriously tie or change sign.
         if not extremum and abs(value) < _MIN_NORMAL and not np.any(information >= _MIN_NORMAL):
             raise ValueError("conditional likelihood gradient collapsed at float64 precision")
@@ -156,18 +202,18 @@ def _history(
         observed.append([int(a) for a in action])
 
     base = np.stack(rows)
-    chosen = (np.arange(len(rows)), np.array(indices))
+    selected = np.asarray(indices, dtype=np.intp)
     support = np.isfinite(base)
-    # Center directly on the observed policy. Subtracting a different
-    # extreme first can erase small differences between likely policies.
-    contrasts = np.zeros_like(base)
-    for index in np.unique(chosen[1]):
-        group = chosen[1] == index
-        active = support[group].any(axis=0).reshape(j.shape)
-        delta = _centered_score(j, kc, active, gamma, 1.0, reference=int(index))
-        contrasts[group] = np.where(support[group], delta.ravel(), 0.0)
-    scores = coupling_log_weight(j.ravel()[indices], kc.ravel()[indices], gamma, 1.0)
-    return _History(probabilities, base - base[chosen][:, None], contrasts, scores, observed)
+    active = support.any(axis=0)
+    penalty, residual = _product_parts(np.where(active, kc.ravel(), 0.0), gamma)
+    terms = np.column_stack((j.ravel(), -penalty, -residual))
+    contrasts, residual = _contrasts(terms, support, selected)
+    raw_scores = np.zeros((2, len(terms)))
+    for cell in np.flatnonzero(active):
+        raw_scores[0, cell] = math.fsum(terms[cell])
+        raw_scores[1, cell] = math.fsum((*terms[cell], -raw_scores[0, cell]))
+    ratios = base - base[np.arange(len(rows)), selected][:, None]
+    return _History(probabilities, base, ratios, contrasts, residual, raw_scores, observed, selected, terms)
 
 
 def _fit(history: _History, upper: float, points: int, alpha: float) -> dict[str, Any]:
@@ -186,7 +232,7 @@ def _fit(history: _History, upper: float, points: int, alpha: float) -> dict[str
     fitted_probs = history.log_probs(mle)
     gain = fitted_probs - null_probs
     cumulative = np.cumsum(gain)
-    score, information, total_score = history.derivatives(mle)
+    score, expected, information, total_score = history.derivatives(mle)
 
     # A fixed uniform prior over hypotheses is updated with the entire
     # observed prefix. Accumulate the scaled mass relative to its running
@@ -197,7 +243,7 @@ def _fit(history: _History, upper: float, points: int, alpha: float) -> dict[str
     for lam in grid:
         log_probs = history.log_probs(float(lam))
         prefix = np.cumsum(log_probs - null_probs)
-        _, info, gradient = history.derivatives(float(lam))
+        _, _, info, gradient = history.derivatives(float(lam))
         profile.append(
             {
                 "lam": float(lam),
@@ -233,8 +279,8 @@ def _fit(history: _History, upper: float, points: int, alpha: float) -> dict[str
         {
             "t": t,
             "actions": action,
-            "observed_score": float(history.observed[t]),
-            "expected_score": float(history.observed[t] - score[t]),
+            "observed_score": float(history.raw_scores[0, history.indices[t]]),
+            "expected_score": float(expected[t]),
             "score": float(score[t]),
             "information": float(information[t]),
             "null_log_prob": float(null_probs[t]),

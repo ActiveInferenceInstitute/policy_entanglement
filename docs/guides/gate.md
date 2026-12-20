@@ -314,14 +314,20 @@ exit indicates missing or inconsistent evidence. Checks cover the following.
   a trusted run with the same test tree, plugins and environment.
   They cannot identify an undiscovered file on their own or authenticate
   third-party plugins. The verifier also reconciles the bounded log with
-  captured stdout and stderr, and line and branch counts with the detailed
-  coverage arrays and totals.
+  captured stdout and stderr. It checks the collection header when present,
+  the coverage verdict, the nonempty command paths and the separately
+  reported statement and branch percentages. Line and arc numbers must
+  fit the current source files. Partial branch counts must agree with
+  the missing arcs that start on executed statements.
 - PDF assembly and release verification compare the rendered manuscript
   bodies with the current sources. Full releases require all body sources
   to be tracked. A retired file stops the run and
   stays on disk for inspection.
-  Verification recombines the rendered sections in publication order
-  and compares the result with the saved combined Markdown. The full
+  Verification renders each section again using the source registry,
+  Lean snippets and saved variables. It checks the bibliography, config,
+  preamble, combined Markdown and corresponding TeX inputs. It also checks
+  the PDF trailer and cross-reference location, both engine logs and,
+  when available, the page count from `pdfinfo`. The full
   pipeline also compares the manuscript and PDF inventory at the end
   of PDF assembly with the snapshot before regression.
 - The full run retains a SHA-256 inventory across regression. It excludes
@@ -336,14 +342,19 @@ exit indicates missing or inconsistent evidence. Checks cover the following.
   release cases, input digests, grid sizes, checkpoint endpoint decisions,
   complete axiom lists and consistent readiness results.
   The [viewer checks](../../src/orchestration/release_viewers.py)
-  derive the expected checkpoints from the input, compare the grid
-  coordinates and reconcile likelihoods and gains. For the sampled
-  path they replay actions with the recorded agent marginals and check
-  step values to an absolute tolerance of `1e-9`. They do not rerun the
-  agent or independently refit every CSV.
+  rerun the bundled Lab sweeps, regenerate the Studio observations from
+  each preset and seed, and refit the prefixes. The sampled path uses
+  the recorded agent marginals. Every displayed checkpoint, pair table,
+  step, profile coordinate and decision must agree with replay. Floating
+  results allow an absolute difference of `1e-9`. The verifier does not
+  launch the agent or refit arbitrary user uploads. It compares the axiom
+  ledger with the saved `mathlib_axioms.txt` transcript. To establish the
+  actual dependencies on a new build, run the live Mathlib gate.
 - Readiness details must agree with proof results, rendered section
   counts and PDF artifacts. Dashboard checks compare the ordered names
-  and status of each invariant across the saved formats.
+  and status of each invariant across the saved formats. The verifier
+  also regenerates the three reviewer-facing Markdown reports using the
+  captured build time and worktree counts.
 
 ### What this evidence covers
 

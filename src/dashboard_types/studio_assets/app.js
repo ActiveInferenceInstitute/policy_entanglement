@@ -28,7 +28,7 @@ function update(next, trial = null) {
     [low, high] = f.confidence_interval,
     flat = f.status === "flat";
   const truth = study.true_lambda,
-    inside = truth !== null && containsValue(f, truth);
+    inside = study.truth_accepted[look];
   $("look").value = look;
   $("look").setAttribute("aria-valuetext", f.horizon + " observations");
   $("back").disabled = !look;
@@ -108,7 +108,7 @@ function init(hash) {
     "source",
     (study.seed === null
       ? "Imported CSV"
-      : "Seed " + study.seed + " · Generating λ = " + fmt(study.true_lambda)) +
+      : "Seed " + study.seed_text + " · Generating λ = " + fmt(study.true_lambda)) +
       " · " +
       grid.profile_points +
       " fixed alternatives",

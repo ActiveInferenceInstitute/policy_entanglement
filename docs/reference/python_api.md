@@ -268,6 +268,7 @@ def parse_pytest_counts(output: str) -> dict[str, int]
 def coverage_percent_from_json(path: Path) -> float
 def critical_module_coverage_issues(path: Path, thresholds: dict[str, float] | None = None) -> list[str]
 def clear_bytecode_cache(project_root: Path) -> int
+def validate_recorded_pytest(tests: dict[str, Any], log: str, percent: float) -> None
 def write_fresh_test_results(*, project_root: Path, test_results_path: Path, pytest_log_path: Path, coverage_json_path: Path) -> dict[str, Any] | None
 def count_invariants(invariants_path: Path) -> tuple[int, int] | None
 def embedded_git_rev(invariants_path: Path) -> str | None

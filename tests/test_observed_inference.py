@@ -623,3 +623,85 @@ def test_unrepresentable_integer_parameter_is_rejected_before_rounding():
             call(inexact)
     with pytest.raises(ValueError, match="bracket"):
         model.fit([[0]], bracket=(0, inexact))
+
+
+def _redundant_binary_model():
+    d = float(3 * 2**110)
+    opposing = [CouplingFactor((0,), np.zeros(2), np.array([0, h])) for h in (d, -d)]
+    return PreparedFactorModel([np.ones(2)], [np.zeros(2)], [*opposing, CouplingFactor((0,), np.array([0, 1]))], 0.1)
+
+
+def test_roundoff_does_not_change_the_sampled_law_or_its_log_probabilities():
+    model = _redundant_binary_model()
+    lam = log(3)
+    logs = [model.log_likelihood(lam, [[i]]) for i in range(2)]
+    assert_allclose(np.exp(logs), [0.25, 0.75], rtol=0, atol=1e-12)
+    draws = model.sample(lam, n_samples=20000, seed=83)
+    assert_allclose(draws.mean(), 0.75, rtol=0, atol=0.02)
+
+
+def test_roundoff_preserves_finite_mixture_coverage_at_all_counts():
+    model = _redundant_binary_model()
+    truth, n, rejected = log(3), 10, 0
+    grid = np.linspace(1, 2, 5)
+    for k in range(n + 1):
+        rows = [[0]] * (n - k) + [[1]] * k
+        fit = model.fit(rows, bracket=(1, 2), profile_points=5, alpha=0.05)
+        expected = k * grid - n * np.logaddexp(0, grid)
+        assert_allclose([point.log_likelihood for point in fit.profile], expected, rtol=0, atol=1e-12)
+        low, high = fit.confidence_interval
+        if not low <= truth <= high:
+            rejected += comb(n, k) * 3**k
+    assert rejected / 4**n <= 0.05
+
+
+def test_sample_mean_accumulates_before_division():
+    d = 2**53
+    model = PreparedFactorModel([np.ones(3)], [np.zeros(3)], [CouplingFactor((0,), np.array([d, 1 - d, -1]))], 1)
+    fit = model.fit([[0], [1], [2]], bracket=(-1 / d, 1 / d), profile_points=3)
+    assert fit.observed_mean_score == 0
+    assert fit.gradient == 3 * (fit.observed_mean_score - fit.expected_score)
+
+
+@pytest.mark.parametrize("sign", [-1, 1])
+def test_normal_second_moment_does_not_certify_a_quantized_first_moment(sign):
+    # The last state's first moment vanishes but its second moment is
+    # normal. The other tails round to equality at zero. The true interior
+    # optimum has magnitude 0.25 to six decimals.
+    model = PreparedFactorModel(
+        [np.ones(4)],
+        [[744.5, 0, 745, 789]],
+        [CouplingFactor((0,), sign * np.array([-1.0, 0.0, 1.0, -1.0e18]))],
+        1,
+    )
+    bracket = (0.0, 40.0) if sign == 1 else (-40.0, 0.0)
+    with pytest.raises(ValueError, match="gradient collapsed"):
+        model.fit([[1]], bracket=bracket, profile_points=3)
+
+
+@pytest.mark.parametrize(
+    "logs", [np.array([0 + 7j, complex(1, np.nan)]), ["9007199254740992", "9007199254740993"], [0, True]]
+)
+def test_mixture_rejects_coercion_of_nonreal_grid_values(logs):
+    with pytest.raises(ValueError, match="real"):
+        mixture_log_threshold(logs, 0.05)
+
+
+@pytest.mark.parametrize("preference", [False, True])
+def test_opposing_unary_and_preference_costs_leave_a_resolvable_contrast(preference):
+    # The individually favored state of one term is strongly suppressed by
+    # the other. The surviving states differ only by their unit score.
+    d = 1e34
+    a, b = np.array([0.0, d, d]), np.array([3 * d, 0.0, 0.0])
+    g, kc = (b, a) if preference else (a, b)
+    model = PreparedFactorModel([np.ones(3)], [g], [CouplingFactor((0,), np.array([0.0, 0.0, 1.0]), kc)], 1.1)
+    assert_allclose(model.infer(log(3)).marginals[0], [0, 0.25, 0.75], rtol=0, atol=1e-12)
+    fit = model.fit([[1]] * 10 + [[2]] * 30, bracket=(0.5, 2.0), profile_points=5)
+    assert_allclose(fit.lam, log(3), rtol=0, atol=1e-10)
+
+
+def test_representable_sample_mean_when_the_unscaled_sum_overflows():
+    model = PreparedFactorModel([np.ones(2)], [np.zeros(2)], [CouplingFactor((0,), np.full(2, 1e308))], 1.0)
+    fit = model.fit([[0], [1]], bracket=(-0.25, 0.25), profile_points=3)
+    assert fit.status == "flat"
+    assert fit.observed_mean_score == 1e308

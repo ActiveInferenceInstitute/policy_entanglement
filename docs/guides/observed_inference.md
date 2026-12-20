@@ -149,9 +149,16 @@ rounded absolute log likelihoods can erase this change.
   even when the inputs are representable. The fitter keeps corrections
   when subtracting costs and forming `J - gamma * Kc`. It accumulates
   observed score contributions across occupied cells before rounding.
+  Opposing preference tables in one bucket are combined before scaling.
+  Normalization subtracts both the leading value and the residual at
+  the same reference cell. A useful diagnostic on a tiny model is to
+  sum the exponentiated one-observation log likelihoods over its support.
+  The sum should equal one even after adding cancelling factors.
   Precision already lost in an input float cannot be recovered.
 - A computed zero or subnormal derivative need not imply stationarity.
-  If the local score information is also too small to resolve the sign,
+  A very rare, high-score alternative can have a representable second
+  moment even when its first moment underflows. The endpoint check
+  accounts for the supported score range. If the sign is unresolved,
   the solver needs independent evidence for a boundary optimum, such
   as all observations attaining the supported extremum. An unresolved
   search raises `ValueError`. Check the units and rescale the scores and

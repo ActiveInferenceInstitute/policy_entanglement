@@ -296,7 +296,11 @@ It does not assume independent, identically distributed time steps.
 The derivative contribution at time $t$ is
 $S(a_t)-\mathbb E_{p_{t,\lambda}} S$. The negative second derivative is
 $\operatorname{Var}_{p_{t,\lambda}}S$. Their sums give `score` and
-`information`. The solver locates the maximum on the whole bracket,
+`information`. The numerical calculation centers moments on a likely
+action at each decision and keeps rounding residuals through the score
+sums. A cell with zero raw contrast can still contribute to the centered
+variance, including when its joint probability underflows. The solver
+locates the maximum on the whole bracket,
 including between grid points. The recorded λ and coupled joints serve
 only replay and benchmarking. For a different model or a prefix, call
 [`fit_conditional_actions`](../reference/python_api_simulation.md#trajectory_inferencepy)

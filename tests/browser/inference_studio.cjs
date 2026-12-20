@@ -21,6 +21,9 @@ async function check(browser) {
   const text = (id) => page.locator("#" + id).textContent();
   const data = JSON.parse(await text("data"));
   assert.equal(data.schema, "inference-studio/v1");
+  assert.equal(data.cases.pair.truth_accepted.length, data.cases.pair.checkpoints.length);
+  assert.match(await text("source"), /^Seed 17 /);
+  assert.match(await text("insight"), data.cases.pair.truth_accepted.at(-1) ? /lies inside/ : /is outside/);
   assert.equal(await text("count"), "256 / 256");
   await page.locator("#look").press("Home");
   assert.equal(await text("count"), "4 / 256");
