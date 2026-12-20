@@ -8,6 +8,27 @@ const fmt = (v, places = 3) => {
   if (Math.abs(v) >= 1e5 || Math.abs(v) < 10 ** -places) return v.toExponential(2);
   return String(Number(v.toFixed(places)));
 };
+// A numerical enclosure can touch a rejected endpoint. Use the stored decision.
+function acceptedPoint(fit, index) {
+  if (index === 0) return fit.endpoint_accepted[0];
+  if (index === fit.profile.length - 1) return fit.endpoint_accepted[1];
+  return fit.profile[index].relative >= fit.relative_log_threshold;
+}
+function containsValue(fit, value) {
+  const index = fit.profile.findIndex((point) => point.lam === value);
+  if (index !== -1) return acceptedPoint(fit, index);
+  const [low, high] = fit.confidence_interval;
+  return low <= value && value <= high;
+}
+function boundsLabel(fit) {
+  const [low, high] = fit.confidence_interval;
+  const [left, right] = fit.endpoint_accepted;
+  const lower = !left && low === 0 ? "> 0" : fmt(low);
+  const upper = !right && fmt(high) === fmt(fit.profile.at(-1).lam)
+    ? "< " + String(fit.profile.at(-1).lam)
+    : fmt(high);
+  return lower + " – " + upper;
+}
 const pct = (v) => fmt(100 * v, 2) + "%";
 const signed = (v) => (v > 0 ? "+" : "") + fmt(v);
 function element(name, text = "", style = "") {
@@ -137,7 +158,7 @@ function plotLikelihood(fit, grid, truth, index, score, select) {
       : "Nats relative to the best fit. Values below " + fmt(lo, 1) + " are clipped.",
   );
   put("lambda", fmt(p.lam, 5));
-  const accepted = p.relative >= fit.relative_log_threshold;
+  const accepted = acceptedPoint(fit, index);
   put(
     "probeInfo",
     (accepted ? "Inside" : "Outside") +
@@ -180,7 +201,7 @@ function forest(study, grid, active, select) {
     }
     const status = flat ? "Flat" : fmt(fit.fitted_lambda);
     row.title =
-      fit.horizon + " observations, fit " + status + ", set from " + fmt(low) + " to " + fmt(high);
+      fit.horizon + " observations, fit " + status + ", set " + boundsLabel(fit);
     row.setAttribute("aria-label", row.title);
     row.setAttribute("aria-pressed", i === active);
     row.append(element("span", fit.horizon), track, element("span", status));

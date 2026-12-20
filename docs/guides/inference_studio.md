@@ -23,10 +23,16 @@ The peak is inside the bracket.
 
 - **Observations** selects a prefix, using every row through that point. The forest shows all checkpoints, including later ones, for retrospective comparison.
 - **Profile** plots log likelihood relative to the maximum in nats. A line joins evaluated points for orientation. The lower display limit keeps the cutoff visible. Use **Score** to see the derivative instead.
-- **Probe λ** reads an actual stored grid evaluation. The fit and confidence endpoints come from continuous optimization. A narrow confidence set can lie between grid points. **Near fit** moves to the nearest stored alternative.
+- **Probe λ** reads an actual stored grid evaluation. The optimum and confidence endpoints can lie between grid points. The best grid point is always accepted because its positive likelihood is at least the grid mean and the cutoff is α times that mean. **Near fit** moves to the nearest stored alternative.
 - **Predictive gain** compares one fixed mixture of laws with λ = 0. A positive value means the mixture assigned more probability to the observed sequence. The fitted maximum uses the whole selected prefix and can look optimistic.
 - Choose the **Frustrated triangle** and inspect each stream pair. Counts are empirical. Fitted frequencies come from the exact factor marginals. Total variation is half the sum of the absolute cell differences.
 - Switch to **Noisy trajectory** with the `sim` group installed. Move through individual decisions. At each step compare latent state, emitted observation, filtered belief and sampled action. Only the actions enter the conditional likelihood. Each prediction uses the current base policies and mixture weights updated by the preceding decisions.
+
+The shaded band shows a numerical enclosure. A crossing can be closer
+to a search limit than one screen pixel. Each checkpoint stores the
+direct decisions at zero and the maximum in `endpoint_accepted`.
+The probe, summary and profile CSV use those decisions. The checkpoint
+CSV lists them in `zero_accepted` and `max_lambda_accepted`.
 
 Use arrow keys on either slider. Buttons and rows work by keyboard.
 The URL fragment stores the data set, checkpoint, probe, mode and stream

@@ -21,7 +21,7 @@ import numpy as np
 from numpy.typing import NDArray
 from scipy.special import entr
 
-from .coupling import _finite_array, _stream_costs
+from .coupling import _finite_array, _product_parts, _stream_costs
 from .free_energy import shannon_entropy
 from .joint_dist import _nonnegative_mass
 
@@ -248,14 +248,44 @@ class _Model:
     active: list[NDArray[np.intp]]
 
 
-def _bucket_score(model: _Model, bucket: _Bucket, gamma: float) -> _Sum:
+def _cost_parts(cost: ArrayF, gamma: float, offsets: list[float] | None) -> tuple[ArrayF, ArrayF]:
+    """Separate even the residual of a large common cost before combining terms."""
+    product, error = _product_parts(cost, -gamma)
+    shared = float(error.flat[0])
+    if shared and np.all(error == shared):
+        if offsets is not None:
+            offsets.append(shared)
+        error = np.zeros_like(error)
+    return product, error
+
+
+def _bucket_score(model: _Model, bucket: _Bucket, gamma: float, offsets: list[float] | None = None) -> _Sum:
     score = _Sum(np.zeros(bucket.shape), np.zeros(bucket.shape))
     for index in bucket.factors:
         factor = model.compact[index]
         score.add(_align(factor.j, factor.scope, bucket.scope))
         if gamma != 0 and factor.kc is not None:
-            score.add(_align(-gamma * factor.kc, factor.scope, bucket.scope))
+            penalty, error = _cost_parts(factor.kc, gamma, offsets)
+            score.add(_align(penalty, factor.scope, bucket.scope))
+            score.correction += _align(error, factor.scope, bucket.scope)
     return score
+
+
+def _tilt(score: _Sum, lam: float, offsets: list[float]) -> _Sum:
+    """Remove a common score origin before scaling near-equal values.
+
+    Within a factor of two, subtraction of the reference is exact. Keep
+    its product separately so absolute partitions and free energies also
+    retain the contribution of that offset.
+    """
+    values = score.value
+    low, high = float(values.min()), float(values.max())
+    if (low > 0 and low >= high / 2) or (high < 0 and high <= low / 2):
+        values = values - low
+        common, error = _product_parts(np.asarray(low), lam)
+        offsets.extend((float(common), float(error)))
+    product, error = _product_parts(values, lam)
+    return _Sum(product, error + lam * score.correction)
 
 
 def _conditional(
@@ -302,10 +332,18 @@ def _eliminate(
     plan = model.plan
     for i, bucket in enumerate(plan):
         v = bucket.scope[0]
-        score = _bucket_score(model, bucket, gamma)
-        logits = _Sum(lam * score.value, lam * score.correction)
+        offsets: list[float] = []
+        score = _bucket_score(model, bucket, gamma, offsets)
+        mean_terms.extend(offsets)
+        for offset in offsets:
+            common, remainder = _product_parts(np.asarray(offset), lam)
+            log_terms.extend((float(common), float(remainder)))
+        logits = _tilt(score, lam, log_terms)
         if gamma != 0:
-            logits.add((-gamma * model.costs[v]).reshape((-1,) + (1,) * (len(bucket.scope) - 1)))
+            cost, error = _cost_parts(model.costs[v], gamma, log_terms)
+            shape = (-1,) + (1,) * (len(bucket.scope) - 1)
+            logits.add(cost.reshape(shape))
+            logits.correction += error.reshape(shape)
         variance = np.zeros(bucket.shape)
         for child in bucket.children:
             msg = messages.pop(child)

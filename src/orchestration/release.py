@@ -5,7 +5,6 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import re
 import shlex
 import stat
 import subprocess
@@ -23,6 +22,7 @@ from gates.regression_pytest import (
     embedded_git_rev,
     parse_pytest_counts,
 )
+from manuscript.meta_files import manuscript_bodies, require_current_bodies
 
 from .manifest import _STUDIO_OUTPUTS, _check_release_seal, _VerifiedManifest, _verify_inventory
 
@@ -82,7 +82,6 @@ _FIXED_OUTPUTS = (
 def _required_outputs(root: Path) -> set[str]:
     import yaml
 
-    from manuscript.meta_files import MANUSCRIPT_NON_BODY_MD
     from manuscript.readiness_audit import registered_figure_paths
     from simulation.hyperparameters import MULTI_K_VALUES
 
@@ -92,11 +91,7 @@ def _required_outputs(root: Path) -> set[str]:
         raise ValueError("invalid figure registry for release") from exc
     if not figures or any(Path(name).parent != Path("output/figures") or not name.endswith(".png") for name in figures):
         raise ValueError("release requires registered output/figures/*.png paths")
-    manuscript = {
-        f"output/manuscript/{path.name}"
-        for path in (root / "docs/manuscript").glob("*.md")
-        if path.name not in MANUSCRIPT_NON_BODY_MD
-    }
+    manuscript = {f"output/manuscript/{name}" for name in manuscript_bodies(root / "docs/manuscript")}
     if not manuscript:
         raise ValueError("release requires manuscript body sections")
     interactive = {path for paths in _STUDIO_OUTPUTS.values() for path in paths}
@@ -118,6 +113,9 @@ def _source_identity(root: Path) -> tuple[str, str]:
     if Path(toplevel).resolve() != root:
         raise ValueError("release root must be the top level of its Git checkout")
     tracked = {os.fsdecode(name) for name in git("ls-files", "--cached", "-z").split(b"\0") if name} - _GENERATED
+    bodies = {f"docs/manuscript/{name}" for name in manuscript_bodies(root / "docs/manuscript")}
+    if missing := bodies - tracked:
+        raise ValueError(f"untracked manuscript bodies: {sorted(missing)}")
     digest = hashlib.sha256()
     for name in sorted(tracked):
         path = root / name
@@ -138,11 +136,11 @@ def _source_identity(root: Path) -> tuple[str, str]:
     return commit, digest.hexdigest()
 
 
-def _check_selection(options: object) -> None:
+def _check_selection(options: object) -> str:
     if isinstance(options, str):
         selectors = [arg for arg in shlex.split(options) if arg not in {"-q", "-v", "-vv", "--quiet", "--verbose"}]
         if selectors in ([], ["-m", "not slow"]):
-            return
+            return selectors[-1] if selectors else ""
     raise ValueError("release requires all tests or the canonical -m 'not slow' selection")
 
 
@@ -205,9 +203,11 @@ def _object(path: Path) -> dict[str, Any]:
 
 
 def _verify_regression(root: Path, commit: str) -> tuple[dict[str, int], float]:
+    from gates.regression_pytest import _validate_selection
+
     reports = root / "output/reports"
     tests = _object(reports / "test_results.json")
-    _check_selection(tests.get("pytest_addopts"))
+    marker = _check_selection(tests.get("pytest_addopts"))
     command = tests.get("pytest_command")
     if (
         tests.get("generated_by") != "scripts/regression_gate.py"
@@ -225,7 +225,9 @@ def _verify_regression(root: Path, commit: str) -> tuple[dict[str, int], float]:
         raise ValueError("recorded tests or coverage fail the current regression thresholds")
     if issues := critical_module_coverage_issues(coverage):
         raise ValueError("critical module coverage: " + ", ".join(issues))
-    counts = parse_pytest_counts((reports / "pytest_regression_gate.log").read_text(encoding="utf-8"))
+    log = (reports / "pytest_regression_gate.log").read_text(encoding="utf-8")
+    _validate_selection(tests["selection"], total, marker=marker, log=log)
+    counts = parse_pytest_counts(log)
     errors = counts.pop("errors")
     if errors or counts["failed"] or sum(counts.values()) != total:
         raise ValueError("pytest log disagrees with reported test totals")
@@ -249,20 +251,15 @@ def _verify_regression(root: Path, commit: str) -> tuple[dict[str, int], float]:
 
 def _verify_mathlib(root: Path) -> None:
     """Check the saved axiom ledger against the current source declarations."""
-    from lean.mathlib_proofs_gate import ALLOWED_AXIOMS, audit_targets
-    from manuscript.variables import decomposition_certificate_grid
+    from lean.mathlib_proofs_gate import ALLOWED_AXIOMS, _sweep_certificate, audit_targets
 
     reports = root / "output/reports"
     ledger = _object(reports / "mathlib_axioms.json")
-    proof = (reports / "IsingSweep.lean").read_text(encoding="utf-8")
-    samples = re.findall(r"(?m)^theorem (point[0-9]+) :", proof)
-    expected = [f"point{i}" for i in range(decomposition_certificate_grid().num)]
-    if samples != expected or ledger.get("allowed") != sorted(ALLOWED_AXIOMS):
+    sweep, samples = _sweep_certificate()
+    expected = ("import MathlibProofs\n" + sweep).encode()
+    if (reports / "IsingSweep.lean").read_bytes() != expected or ledger.get("allowed") != sorted(ALLOWED_AXIOMS):
         raise ValueError("invalid Mathlib axiom policy or incomplete Ising sweep")
-    required = {
-        "theorems": audit_targets(root / "lean/MathlibProofs"),
-        "sweep": [f"Sweep.{name}" for name in samples],
-    }
+    required = {"theorems": audit_targets(root / "lean/MathlibProofs"), "sweep": samples}
     for group, names in required.items():
         dependencies = ledger.get(group)
         if not isinstance(dependencies, dict) or sorted(dependencies) != sorted(names):
@@ -271,20 +268,68 @@ def _verify_mathlib(root: Path) -> None:
             raise ValueError(f"unexpected Mathlib axiom in {group} ledger")
 
 
+def _verify_viewer_inputs(name: str, bundle: dict[str, Any]) -> None:
+    """Cross-check input digests, grids and endpoint decisions before rendering."""
+    from dashboard_types.observations import StudioGrid
+
+    for key, case in bundle["cases"].items():
+        if hashlib.sha256(case["input_json"].encode()).hexdigest() != case["sha256"]:
+            raise ValueError(f"{name} input digest mismatch for {key}")
+        if name == "policy_lab":
+            if (
+                case["spec"] != json.loads(case["input_json"])
+                or len(case["rows"]) != case["grid"]["steps"]
+                or len(case["rows"]) < 2
+                or case["rows"][0]["lambda"] != 0
+                or case["rows"][-1]["lambda"] != case["grid"]["stop"]
+            ):
+                raise ValueError(f"inconsistent lab sweep for {key}")
+            continue
+        grid = StudioGrid(**bundle["grid"])
+        if key == "path":
+            horizon = len(case["evidence"])
+        else:
+            if hashlib.sha256(case["csv"].encode()).hexdigest() != case["csv_sha256"]:
+                raise ValueError(f"studio CSV digest mismatch for {key}")
+            horizon = len(case["csv"].splitlines()) - 1
+        looks = case["checkpoints"]
+        if not looks or horizon <= 0 or looks[-1]["horizon"] != horizon:
+            raise ValueError(f"incomplete studio checkpoints for {key}")
+        for look in looks:
+            profile = look["profile"]
+            if len(profile) != grid.profile_points or profile[0]["lam"] != 0 or profile[-1]["lam"] != grid.max_lambda:
+                raise ValueError(f"inconsistent studio profile for {key}")
+            if key == "path":
+                flags = [profile[i]["log_likelihood"] >= look["log_threshold"] for i in (0, -1)]
+            else:
+                flags = [profile[i]["relative"] >= look["relative_log_threshold"] for i in (0, -1)]
+            if look["endpoint_accepted"] != flags or any(type(flag) is not bool for flag in look["endpoint_accepted"]):
+                raise ValueError(f"inconsistent studio endpoint decisions for {key}")
+
+
 def _verify_viewers(root: Path) -> None:
-    for name, schema in (("policy_lab", "policy-lab/v1"), ("inference_studio", "inference-studio/v1")):
+    from dashboard_types.experiment import lab_presets
+    from dashboard_types.lab import render_lab
+    from dashboard_types.studio import render_studio
+
+    presets = set(lab_presets())
+    for name, schema, cases, render in (
+        ("policy_lab", "policy-lab/v1", presets, render_lab),
+        ("inference_studio", "inference-studio/v1", (presets - {"chain"}) | {"path"}, render_studio),
+    ):
         bundle = _object(root / f"output/data/{name}.json")
         if bundle.get("schema") != schema or not isinstance(bundle.get("cases"), dict) or not bundle["cases"]:
             raise ValueError(f"invalid {name} data schema or empty cases")
-        html = (root / f"output/web/{name}.html").read_text(encoding="utf-8")
-        data = json.dumps(bundle, separators=(",", ":"), allow_nan=False).replace("<", "\\u003c")
-        marker = '<script type="application/json" id="data">'
-        if html.count(marker) != 1 or f"{marker}{data}</script>" not in html:
-            raise ValueError(f"{name} HTML does not embed the recorded data")
+        if set(bundle["cases"]) != cases:
+            raise ValueError(f"invalid {name} release cases, expected {sorted(cases)}")
+        _verify_viewer_inputs(name, bundle)
+        if (root / f"output/web/{name}.html").read_bytes() != render(bundle).encode():
+            raise ValueError(f"{name} HTML does not embed the recorded data in the current viewer")
 
 
 def _verify_readiness(root: Path, snapshot: _VerifiedManifest, counts: dict[str, int], percent: float) -> None:
     from manuscript.readiness_audit import _runtime_budget
+    from manuscript.status import format_test_summary
 
     payload = _object(root / "output/reports/release_readiness.json")
     if payload.get("runtime_budget") != _runtime_budget(snapshot.stages, snapshot.total, manifest_present=True):
@@ -294,6 +339,12 @@ def _verify_readiness(root: Path, snapshot: _VerifiedManifest, counts: dict[str,
         type(tests[key]) is not int or tests[key] != value for key, value in counts.items()
     ):
         raise ValueError("readiness test evidence is inconsistent")
+    collected = _object(root / "output/reports/test_results.json")["selection"]["collected"]
+    summary = format_test_summary(collected, counts["total"], counts["passed"], counts["skipped"])
+    if counts["xfailed"] or counts["xpassed"]:
+        summary += f" + {counts['xfailed']} xfailed + {counts['xpassed']} xpassed"
+    if tests["summary"] != summary:
+        raise ValueError("readiness summary disagrees with pytest selection")
     if payload["coverage"]["percent"] != percent:
         raise ValueError("readiness coverage disagrees with regression")
     if payload["artifacts"]["pipeline_manifest_present"] is not True:
@@ -341,6 +392,7 @@ def _verify_release(root: Path, scripts: tuple[str, ...]) -> dict[str, object]:
         raise ValueError(f"missing or empty release artifacts: {missing}")
     counts, percent = _verify_regression(root, commit)
     _verify_mathlib(root)
+    require_current_bodies(root)
     _verify_viewers(root)
     _verify_readiness(root, snapshot, counts, percent)
     return {

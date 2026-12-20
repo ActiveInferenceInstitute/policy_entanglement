@@ -28,7 +28,7 @@ function update(next, trial = null) {
     [low, high] = f.confidence_interval,
     flat = f.status === "flat";
   const truth = study.true_lambda,
-    inside = truth !== null && low <= truth && truth <= high;
+    inside = truth !== null && containsValue(f, truth);
   $("look").value = look;
   $("look").setAttribute("aria-valuetext", f.horizon + " observations");
   $("back").disabled = !look;
@@ -45,7 +45,7 @@ function update(next, trial = null) {
     }[f.status],
   );
   put("level", (grid.alpha < 0.0001 ? "α = " + grid.alpha : pct(1 - grid.alpha)) + " confidence set");
-  put("bounds", fmt(low) + " – " + fmt(high));
+  put("bounds", boundsLabel(f));
   put("span", "Width " + fmt(high - low) + " · within [0, " + fmt(max) + "]");
   put("info", fmt(f.information));
   put("gain", signed(f.mixture_log_gain));
@@ -63,7 +63,7 @@ function update(next, trial = null) {
                 : " is outside this set.") +
             " "
           : "") +
-          (f.profile[0].relative >= f.relative_log_threshold
+          (acceptedPoint(f, 0)
             ? "The set still includes λ = 0 for this model."
             : "The set excludes λ = 0 for this model.") +
           (f.status === "upper" ? " The peak reaches the upper search limit." : ""),
@@ -203,7 +203,7 @@ $("csv").onclick = () =>
         "relative_log_threshold",
         "accepted",
       ],
-      ...fit().profile.map((p) => [
+      ...fit().profile.map((p, index) => [
         fit().horizon,
         p.lam,
         p.log_likelihood,
@@ -211,7 +211,7 @@ $("csv").onclick = () =>
         p.information,
         p.relative,
         fit().relative_log_threshold,
-        p.relative >= fit().relative_log_threshold,
+        acceptedPoint(fit(), index),
       ]),
     ]),
   );
@@ -231,6 +231,8 @@ $("history").onclick = () =>
         "log_likelihood",
         "log_mixture",
         "log_null",
+        "zero_accepted",
+        "max_lambda_accepted",
       ],
       ...study.checkpoints.map((f) => [
         f.horizon,
@@ -243,6 +245,7 @@ $("history").onclick = () =>
         f.fitted_log_likelihood,
         f.log_mixture,
         f.null_log_likelihood,
+        ...f.endpoint_accepted,
       ]),
     ]),
   );

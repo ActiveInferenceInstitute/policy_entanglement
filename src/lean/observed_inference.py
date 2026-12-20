@@ -16,7 +16,7 @@ from typing import Literal
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
-from ._policy_samples import _compact_rows, _draw, _Observations, _parts, _summarize
+from ._policy_samples import _compact_rows, _draw, _Observations, _parts, _score_extreme, _summarize
 from .factor_inference import (
     ArrayF,
     CouplingFactor,
@@ -96,19 +96,25 @@ def likelihood_interval(
     if not accepted(mle):
         raise ValueError("log likelihood at mle is below log_threshold")
 
-    def boundary(outside: float) -> float:
-        if accepted(outside):
-            return outside
-        inside = float(mle)
+    def boundary(endpoint: float) -> float:
+        if accepted(endpoint):
+            return endpoint
+        outside, inside = endpoint, float(mle)
         for _ in range(max_iterations):
             mid = _midpoint(outside, inside)
-            if abs(outside - inside) <= lambda_tolerance or mid in (outside, inside):
+            if mid in (outside, inside):
+                if outside == endpoint:
+                    raise RuntimeError("no representable outer crossing separates a rejected bracket endpoint")
+                return outside
+            # A rejected endpoint must remain outside the returned set,
+            # even when the crossing is closer than the nominal tolerance.
+            if outside != endpoint and abs(outside - inside) <= lambda_tolerance:
                 return outside
             if accepted(mid):
                 inside = mid
             else:
                 outside = mid
-        if abs(outside - inside) <= lambda_tolerance:
+        if outside != endpoint and abs(outside - inside) <= lambda_tolerance:
             return outside
         raise RuntimeError(f"likelihood interval did not converge in {max_iterations} bisection steps")
 
@@ -165,6 +171,12 @@ class ObservedFit(LikelihoodPoint):
     iterations: int
     result: FactorInference
 
+    @property
+    def endpoint_accepted(self) -> tuple[bool, bool]:
+        """Evaluate each original bracket endpoint against the mixture cutoff."""
+        profile, cutoff = self.relative_profile, self.relative_log_threshold
+        return profile[0] >= cutoff, profile[-1] >= cutoff
+
 
 @dataclass(frozen=True, slots=True)
 class _Evaluation:
@@ -204,11 +216,21 @@ def _maximize(
     high: float,
     tolerance: float,
     max_iterations: int,
+    *,
+    all_minima: bool,
+    all_maxima: bool,
 ) -> tuple[LikelihoodPoint, _Status, int]:
     """Solve the decreasing score equation for a nonconstant supported score."""
     left, right = evaluate(low), evaluate(high)
     if left.gradient < right.gradient or left.gradient == right.gradient == 0:
         raise ValueError("likelihood gradient collapsed or lost monotonicity at float64 precision")
+    # A vanishing derivative and curvature can mean that both tails
+    # underflowed. Only accept this sign if every observed row attains
+    # the corresponding supported score extremum.
+    if (left.gradient == left.fisher_information == 0 and not all_minima) or (
+        right.gradient == right.fisher_information == 0 and not all_maxima
+    ):
+        raise ValueError("likelihood gradient collapsed at a bracket endpoint at float64 precision")
     if left.gradient <= 0:
         return left, "lower", 0
     if right.gradient >= 0:
@@ -325,6 +347,11 @@ class PreparedFactorModel:
         grid size independently of the data. The confidence interval is
         continuous even when the profile grid is coarse. Impossible rows
         raise ValueError because every candidate gives them zero likelihood.
+
+        For a supported score range R, interval bisection uses coupling
+        tolerance lambda_tolerance / max(1, R). A saturated endpoint with
+        no resolvable gradient or information requires independent evidence
+        that every observed score attains the corresponding extremum.
         """
         _check_alpha(alpha)
         low, high = _check_search(bracket, lambda_tolerance, max_iterations)
@@ -335,6 +362,9 @@ class PreparedFactorModel:
             raise ValueError("observations include a policy with zero prior mass")
         with _arithmetic():
             data = _summarize(model, gamma, rows)
+            minima, all_minima = _score_extreme(model, gamma, data, maximum=False)
+            maxima, all_maxima = _score_extreme(model, gamma, data, maximum=True)
+            span = fsum(maxima + [-x for x in minima])
             flat = _constant_score(model, gamma)
             if flat:
                 representative = _evaluate(model, gamma, _midpoint(low, high), data)
@@ -350,7 +380,13 @@ class PreparedFactorModel:
                 point, status, steps = representative.point, "flat", 0
             else:
                 point, status, steps = _maximize(
-                    lambda x: evaluate(x).point, low, high, lambda_tolerance, max_iterations
+                    lambda x: evaluate(x).point,
+                    low,
+                    high,
+                    lambda_tolerance,
+                    max_iterations,
+                    all_minima=all_minima,
+                    all_maxima=all_maxima,
                 )
             reference = evaluate(point.lam)
 
@@ -359,13 +395,15 @@ class PreparedFactorModel:
 
             profile = tuple(evaluate(lam).point for lam in grid)
             relative_profile = tuple(relative(lam) for lam in grid)
+            if max(relative_profile) > 1e-8:
+                raise ValueError("profile exceeds the fitted maximum at float64 precision")
             mixture, threshold = mixture_log_threshold(relative_profile, alpha)
             interval = likelihood_interval(
                 relative,
                 bracket=(low, high),
                 mle=point.lam,
                 log_threshold=threshold,
-                lambda_tolerance=lambda_tolerance,
+                lambda_tolerance=max(lambda_tolerance / max(1.0, span), float(np.finfo(float).smallest_subnormal)),
                 max_iterations=max_iterations,
             )
             result = _infer(model, gamma, point.lam)

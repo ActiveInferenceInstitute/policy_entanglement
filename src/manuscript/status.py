@@ -24,6 +24,12 @@ from manuscript.status_patterns import (
 )
 
 
+def format_test_summary(collected: int | None, selected: int, passed: int, skipped: int) -> str:
+    """Only display collection totals when supported by the regression record."""
+    prefix = "" if collected is None else f"{collected} collected, {collected - selected} deselected, "
+    return f"{prefix}{selected} selected, {passed} passed + {skipped} skipped"
+
+
 @dataclass(frozen=True)
 class ProjectStatus:
     """Live status summary derived from generated artifacts."""
@@ -35,6 +41,7 @@ class ProjectStatus:
     coverage_percent: float
     pdf_pages: int
     pdf_size_bytes: int
+    tests_collected: int | None = None
 
     @property
     def pdf_size_mb(self) -> float:
@@ -44,7 +51,7 @@ class ProjectStatus:
     @property
     def test_summary(self) -> str:
         """Human-readable pytest summary used in docs."""
-        return f"{self.tests_total} collected; {self.tests_passed} passed + {self.tests_skipped} skipped"
+        return format_test_summary(self.tests_collected, self.tests_total, self.tests_passed, self.tests_skipped)
 
     @property
     def pdf_summary(self) -> str:
@@ -114,9 +121,20 @@ def load_project_status(project_root: Path) -> ProjectStatus:
             coverage = float(cov_data.get("totals", {}).get("percent_covered", 0.0))
         else:
             raise KeyError("coverage_percent missing from test_results.json and coverage.json")
+    collected = None
+    selection = data.get("selection")
+    if selection is not None:
+        from gates.regression_pytest import _validate_selection
+
+        try:
+            _validate_selection(selection, project["total"])
+        except ValueError as exc:
+            raise RuntimeError(str(exc)) from exc
+        collected = selection["collected"]
     pages, size_bytes = _parse_pdfinfo(pdf_path)
     return ProjectStatus(
         tests_total=int(project["total"]),
+        tests_collected=collected,
         tests_passed=int(project["passed"]),
         tests_skipped=int(project["skipped"]),
         tests_failed=int(project["failed"]),

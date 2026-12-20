@@ -340,6 +340,11 @@ over zero. `log_mixture` is the log of the uniform mixture likelihood.
 the seed, `trace_sha256` and `agent_verified`. Ordinary replay uses
 recorded base probabilities and requires only the core dependencies.
 `verify_agent=True` requires the matching simulation environment.
+After validating the trace within the replay tolerance, the generating
+benchmark uses the normalized joint reconstructed from the recorded
+base probabilities. A rounded endpoint derivative alone cannot certify
+an optimum. Unresolved saturation raises `ValueError`. Replay of a
+saved trace with `verify_agent=False` runs without the simulation extra.
 
 ### `multi_k_pipeline.py`
 

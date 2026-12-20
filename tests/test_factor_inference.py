@@ -409,3 +409,55 @@ def test_prior_and_posterior_coincide_with_structurally_zero_costs():
     factors.append(CouplingFactor((1, 2), ising_coupling(), np.zeros((2, 2))))
     r = infer_factored(p, g, factors, gamma=0.7, lam=0.8)
     assert_allclose([r.free_energy, r.free_energy_slope, r.free_energy_curvature], 0.0, rtol=0.0, atol=1e-14)
+
+
+@pytest.mark.parametrize("field", ["prior", "cost", "j", "kc"])
+@pytest.mark.parametrize("hidden", [0.0, 1.0])
+def test_masked_model_input_rejected_by_both_dense_and_factor_models(field, hidden):
+    p = np.ma.array([1.0, hidden], mask=[False, field == "prior"])
+    g = np.ma.array([0.0, hidden], mask=[False, field == "cost"])
+    j = [np.ma.array([0.0, hidden], mask=[False, field == "j"]), np.ones(2)]
+    kc = [np.zeros(2), np.ma.array([0.0, hidden], mask=[False, field == "kc"])]
+    priors = [p, np.ones(2)]
+    costs = [g, np.zeros(2)]
+    with pytest.raises(ValueError, match="masked"):
+        infer_factored(priors, costs, [CouplingFactor((0, 1), j, kc)], 1.0, 1.0)
+    with pytest.raises(ValueError, match="masked"):
+        entangled_posterior(priors, costs, j, kc, 1.0, 1.0)
+
+
+def test_unmasked_numpy_model_and_compensated_dense_score_match_integer_oracle():
+    priors = [np.ma.array([1.0, 1.0], mask=False)]
+    costs = [np.ma.array([0.0, 0.0], mask=False)]
+    j = np.ma.array([0, 2**53], mask=False)
+    kc = np.ma.array([0, 3002399751580331], mask=False)
+    # In exact integer arithmetic J − 3 Kc has contrast −1.
+    expected = [0.75, 0.25]
+    dense = entangled_posterior(priors, costs, j, kc, 3.0, log(3))
+    sparse = infer_factored(priors, costs, [CouplingFactor((0,), j, kc)], 3.0, log(3))
+    assert_allclose(dense, expected, rtol=0, atol=1e-12)
+    assert_allclose(sparse.marginals[0], expected, rtol=0, atol=1e-12)
+    assert_allclose(sparse.expected_score, -0.25, rtol=0, atol=1e-12)
+
+
+@pytest.mark.parametrize("preference", [False, True])
+def test_large_constant_cost_product_residual_is_an_absolute_offset(preference):
+    # At γ=1.1 the rounding residual of the large product itself exceeds
+    # the contrast. Its constant contribution must stay outside softmax.
+    prior = [np.ones(2)]
+    costs = [np.zeros(2) if preference else np.full(2, 1e40)]
+    j = np.array([0.0, 1.0])
+    kc = np.full(2, 1e40) if preference else np.zeros(2)
+    expected = [0.25, 0.75]
+    result = infer_factored(prior, costs, [CouplingFactor((0,), j, kc)], 1.1, log(3.0))
+    dense = entangled_posterior(prior, costs, j, kc, 1.1, log(3.0))
+    assert_allclose(result.marginals[0], expected, rtol=0, atol=1e-12)
+    assert_allclose(dense, expected, rtol=0, atol=1e-12)
+    assert_allclose(result.free_energy, 1.1e40 * (log(3.0) if preference else 1.0), rtol=1e-14)
+    assert_allclose(result.free_energy_slope, 1.1e40 if preference else 0.0, rtol=1e-14, atol=1e-12)
+
+
+@pytest.mark.parametrize("score", [[2**53, 2**53 + 1], np.array([2**53, 2**53 + 1], dtype=np.uint64)])
+def test_unrepresentable_input_integer_cannot_silently_erase_contrast(score):
+    with pytest.raises(ValueError, match="exactly representable"):
+        infer_factored([np.ones(2)], [np.zeros(2)], [CouplingFactor((0,), score)], 1.0, 1.0)

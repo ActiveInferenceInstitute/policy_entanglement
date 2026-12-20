@@ -137,13 +137,13 @@ policy per row, one column per stream and zero-based original indices.
 Limits are 1 to 1,000,000 rows and at most 10,000,000 cells. Sampling
 uses an explicit nonnegative integer seed. A prior-zero policy gives
 total log likelihood $-\infty$ and makes fitting invalid. A malformed
-matrix or invalid index raises `ValueError` in both operations.
+matrix, masked entry (including nested rows) or invalid index raises `ValueError` in both operations.
 
 | Result | Fields and interpretation |
 |---|---|
 | `LikelihoodPoint` | `lam`, total `log_likelihood` in nats, one-draw `expected_score` and `score_variance`, total `gradient` and `fisher_information`. The `curvature` property is minus the information. |
 | `ObservedFit` | All point fields at the constrained maximum, plus `status`, `bracket`, `iterations` for the maximum search, `n_samples`, `observed_mean_score` and `result` (full `FactorInference`). |
-| `ObservedFit` uncertainty | `alpha`, `profile` (tuple of equally spaced `LikelihoodPoint` values including both endpoints), `log_mixture`, `log_threshold` and continuous `confidence_interval`. |
+| `ObservedFit` uncertainty | `alpha`, `profile` (tuple of equally spaced `LikelihoodPoint` values including both endpoints), `log_mixture`, `log_threshold` continuous `confidence_interval` and `endpoint_accepted` (a boolean pair for the lower and upper search limits). |
 
 `ObservedFit.relative_profile` lists the grid log likelihoods minus the
 fitted log likelihood in profile order. `relative_log_mixture` and

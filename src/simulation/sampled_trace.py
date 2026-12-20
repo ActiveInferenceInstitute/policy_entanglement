@@ -40,7 +40,10 @@ def decode_sampled_trace(data: str | bytes) -> dict[str, Any]:
         return record
 
     def finite(token: str) -> float:
-        return _number(float(token), "JSON number")
+        value = _number(float(token), "JSON number")
+        if value == 0.0 and any(c in "123456789" for c in token.lower().partition("e")[0]):
+            raise ValueError("nonzero JSON number underflowed to zero")
+        return value
 
     try:
         record = json.loads(data, object_pairs_hook=unique, parse_float=finite, parse_constant=finite)
@@ -55,6 +58,8 @@ def _number(value: Any, name: str) -> float:
     """A finite JSON number, excluding booleans (a subclass of int)."""
     if type(value) not in (int, float) or abs(value) > sys.float_info.max or not math.isfinite(value):
         raise ValueError(f"{name} must be a finite number")
+    if type(value) is int and value != float(value):
+        raise ValueError(f"{name} must be exactly representable as float64")
     return float(value)
 
 
@@ -159,7 +164,7 @@ def _marginals(row: Any, t: int, spec: CoupledEnsembleSpec) -> tuple[ArrayF, ...
     return tuple(result)
 
 
-def _validate_trace(trace: dict[str, Any], *, verify_agent: bool) -> CoupledEnsembleSpec:
+def _validate_trace(trace: dict[str, Any], *, verify_agent: bool) -> Rollout:
     """Replay all random channels and the Bayes filter before scoring actions.
 
     Only the recorded policy marginals and version strings are trusted by
@@ -202,4 +207,4 @@ def _validate_trace(trace: dict[str, Any], *, verify_agent: bool) -> CoupledEnse
         _check_record(versions, {name: version(name) for name in _PACKAGES}, "versions")
         regenerated = simulate_coupled_rollout(spec, horizon=len(rows), lam=lam, seed=seed, dynamics="sampled")
         _check_record(trace, _report(regenerated, window, transition_noise, emission_noise, versions))
-    return spec
+    return replay

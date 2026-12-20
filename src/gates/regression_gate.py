@@ -30,6 +30,8 @@ from gates.regression_pytest import (
     _file_digest,
     _source_digest,
     _valid_percent,
+    _validate_coverage_scope,
+    _validate_selection,
     subprocess,  # noqa: F401 — test monkeypatch target
 )
 from gates.regression_pytest import (
@@ -119,6 +121,13 @@ def _test_metrics(
         raise ValueError("Python inputs have changed or their digest is missing. Run a fresh regression gate.")
     if percent != _coverage_percent_from_json(coverage_path):
         raise ValueError("coverage.json total disagrees with test_results.json")
+    if (
+        "selection" in report
+        or release_commit is not None
+        or report.get("generated_by") == "scripts/regression_gate.py"
+    ):
+        _validate_selection(report.get("selection"), total)
+        _validate_coverage_scope(project_root, coverage_path)
     return total, failed, float(percent)
 
 

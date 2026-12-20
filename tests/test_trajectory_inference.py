@@ -184,6 +184,40 @@ def test_compensated_contrast_survives_a_large_constant_habit_offset() -> None:
     assert fit["fitted_lambda"] == pytest.approx(math.log(3) / 2, abs=1e-12)
 
 
+def test_product_rounding_cannot_hide_a_unit_contrast() -> None:
+    rows = [[[0.5, 0.5]]] * 40
+    actions = [[0]] * 30 + [[1]] * 10
+    # Both operands are representable, while their product is 2**53 + 1.
+    fit = fit_conditional_actions(rows, actions, coupling_j=[0, 2**53], coupling_kc=[0, 3002399751580331], gamma=3)
+    reduced = fit_conditional_actions(rows, actions, coupling_j=[0, -1], coupling_kc=[0, 0])
+    assert fit == reduced
+    assert fit["status"] == "interior"
+    assert fit["fitted_lambda"] == pytest.approx(math.log(3), abs=1e-12)
+    assert fit["information"] == pytest.approx(7.5)
+    assert fit["fitted_log_likelihood"] >= max(p["log_likelihood"] for p in fit["profile"])
+
+
+def test_representable_shift_preserves_the_fit_and_interval() -> None:
+    rows = [[[0.5, 0.5]]] * 100
+    actions = [[0]] * 25 + [[1]] * 75
+
+    def fit(offset):
+        return fit_conditional_actions(rows, actions, coupling_j=[offset, offset + 2], coupling_kc=[0, 0], max_lambda=2)
+
+    baseline, shifted = fit(0), fit(2**53)
+    for key in ("status", "fitted_lambda", "confidence_interval", "profile", "information", "score"):
+        assert baseline[key] == shifted[key]
+    assert shifted["fitted_lambda"] == pytest.approx(math.log(3) / 2, abs=1e-12)
+
+
+@pytest.mark.parametrize("scale", [1.0, 1e-10, 1e-17])
+def test_zero_score_at_the_null_is_a_lower_boundary_optimum(scale) -> None:
+    fit = fit_conditional_actions([[[0.25, 0.75]]] * 4, [[0], [1], [1], [1]], coupling_j=[0, scale], coupling_kc=[0, 0])
+    assert fit["status"] == "lower"
+    assert fit["fitted_lambda"] == fit["score"] == fit["fitted_log_gain"] == 0.0
+    assert fit["information"] == pytest.approx(0.75 * scale**2, rel=1e-14, abs=0)
+
+
 def test_impossible_high_score_in_another_row_cannot_erase_contrasts() -> None:
     rows = [[[0.5, 0.5, 0]], [[0, 0, 1]]]
     fit = fit_conditional_actions(
@@ -214,6 +248,42 @@ def test_numerical_gradient_collapse_is_not_a_boundary_optimum() -> None:
             coupling_j=[[0, 1], [1, 1]],
             coupling_kc=np.zeros((2, 2)),
         )
+
+
+def test_saturation_at_the_lower_endpoint_cannot_certify_a_maximum() -> None:
+    # The tiny supported tails exp(-850 - λ), exp(-1150 + λ) balance at 150.
+    tiny = [1.0, math.exp(-425), math.exp(-575)]
+    with pytest.raises(ValueError, match="gradient collapsed"):
+        fit_conditional_actions(
+            [[tiny, tiny]], [[0, 0]], coupling_j=np.diag([0, -1, 1]), coupling_kc=np.zeros((3, 3)), max_lambda=1150
+        )
+
+
+@pytest.mark.parametrize("upper", [2.4, 3.0], ids=["upper-endpoint", "interior-search"])
+def test_opposing_tails_cannot_certify_an_optimum_after_underflow(upper) -> None:
+    # The true maximum is near 2.0723. Both tails round to zero over a
+    # whole range, including the first bound and an interior solver iterate.
+    rows = [[[0.5, 0.5], [0, 1], [0, 1]], [[1.0, 1e-300]] * 3]
+    score = np.zeros((2, 2, 2))
+    score[1, 1, 1] = 500
+    with pytest.raises(ValueError, match="gradient collapsed"):
+        fit_conditional_actions(
+            rows, [[1, 1, 1], [0, 0, 0]], coupling_j=score, coupling_kc=np.zeros_like(score), max_lambda=upper
+        )
+
+
+def test_certified_maximal_actions_allow_saturation_and_exclude_zero() -> None:
+    fit = fit_conditional_actions(
+        [_UNIFORM] * 20,
+        [[0, 0]] * 20,
+        coupling_j=np.eye(2) * 1e12,
+        coupling_kc=np.zeros((2, 2)),
+        max_lambda=4.0,
+        profile_points=81,
+    )
+    assert fit["status"] == "upper"
+    assert fit["profile"][0]["log_likelihood"] < fit["log_threshold"]
+    assert 0.0 < fit["confidence_interval"][0] < 1e-10
 
 
 @pytest.mark.parametrize(
@@ -249,6 +319,10 @@ def test_fully_observed_masked_array_is_accepted() -> None:
         {"sampled_actions": [[0, 1.0]]},
         {"sampled_actions": [[0]]},
         {"coupling_j": [[0, 1]]},
+        {"coupling_j": [[10**20, 10**20 + 1], [0, 1]]},
+        {"coupling_kc": np.array([[0, 1], [2, 2**53 + 1]], dtype=np.uint64)},
+        {"gamma": 2**53 + 1},
+        {"max_lambda": 2**53 + 1},
         {"coupling_kc": [[0, 1], [0, float("nan")]]},
         {"gamma": -0.1},
         {"max_lambda": 0.0},
@@ -271,7 +345,9 @@ def test_invalid_observations_and_inference_parameters_fail(overrides) -> None:
         fit_conditional_actions(**(inputs | overrides))
 
 
-@pytest.mark.parametrize("payload", ['{"x":1,"x":2}', '{"a":{"x":1,"x":2}}', "[0]", '{"n":NaN}', '{"n":1e900}'])
+@pytest.mark.parametrize(
+    "payload", ['{"x":1,"x":2}', '{"a":{"x":1,"x":2}}', "[0]", '{"n":NaN}', '{"n":1e900}', '{"n":1e-900}']
+)
 def test_decode_rejects_ambiguous_input(payload: str) -> None:
     with pytest.raises(ValueError):
         decode_sampled_trace(payload)
@@ -291,14 +367,33 @@ def test_sampled_report_rejects_invalid_parameters_before_importing_agent(kwargs
 
 @pytest.fixture(scope="module")
 def trace():
+    # Generated with sampled_report at d87ba0e using the live fixture's inputs.
+    # Keep prior-version replay independent of optional Agent availability.
+    return decode_sampled_trace((Path(__file__).parent / "fixtures" / "sampled_rollout_v1.json").read_bytes())
+
+
+def test_recorded_joint_rounding_cannot_shift_the_generating_benchmark(trace) -> None:
+    reference = fit_sampled_trace(trace)
+    rounded = deepcopy(trace)
+    for step in rounded["rollout"]["steps"]:
+        step["coupled_joint"] = (np.asarray(step["coupled_joint"]) * (1 + 9e-12)).tolist()
+    replay = fit_sampled_trace(rounded)
+    assert replay["trace_sha256"] != reference["trace_sha256"]
+    assert replay["true_log_likelihood"] == reference["true_log_likelihood"]
+    assert replay["true_log_gain"] == reference["true_log_gain"]
+    assert replay["steps"] == reference["steps"]
+
+
+@pytest.fixture(scope="module")
+def live_trace():
     if not pymdp_available():
         pytest.skip("trace generation requires the real pymdp Agent")
     return sampled_report(seed=17, horizon=12, lam=0.75, transition_noise=0.1, emission_noise=0.2)
 
 
 def test_trace_fit_uses_only_history_and_known_score_for_estimation(trace) -> None:
-    fit = fit_sampled_trace(trace, verify_agent=True)
-    assert fit["agent_verified"] is True
+    fit = fit_sampled_trace(trace)
+    assert fit["agent_verified"] is False
     assert fit["schema"] == "trajectory-fit/v1"
     digest = hashlib.sha256(json.dumps(trace, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
     assert fit["trace_sha256"] == digest
@@ -369,8 +464,10 @@ def test_replay_rejects_missing_or_unknown_model_fields(trace) -> None:
         fit_sampled_trace(trace, verify_agent="no")
 
 
-def test_agent_replay_requires_matching_software(trace) -> None:
-    changed = deepcopy(trace)
+@pytest.mark.requires_pymdp
+def test_agent_replay_requires_matching_software(live_trace) -> None:
+    assert fit_sampled_trace(live_trace, verify_agent=True)["agent_verified"] is True
+    changed = deepcopy(live_trace)
     changed["versions"]["jax"] = "unknown"
     assert not fit_sampled_trace(changed)["agent_verified"]
     with pytest.raises(ValueError, match=r"versions.jax"):
@@ -404,7 +501,7 @@ sys.argv = sys.argv[1:]
 runpy.run_path(sys.argv[0], run_name="__main__")
 """
     completed = subprocess.run(
-        [sys.executable, "-I", "-c", code, str(script), *args],
+        [sys.executable, "-I", "-B", "-c", code, str(script), *args],
         cwd=tmp_path,
         check=True,
         capture_output=True,

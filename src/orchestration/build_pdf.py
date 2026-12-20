@@ -19,7 +19,7 @@ from typing import Any
 
 import yaml
 
-from manuscript.meta_files import MANUSCRIPT_NON_BODY_MD
+from manuscript.meta_files import manuscript_bodies, require_current_bodies
 
 COMBINED_STEM = "_combined_manuscript"
 
@@ -86,7 +86,7 @@ def _section_sort_key(path: Path) -> tuple[int, str]:
 
 
 def _discover_manuscript_files(injected_manuscript: Path) -> list[Path]:
-    files = [path for path in injected_manuscript.glob("*.md") if path.name not in MANUSCRIPT_NON_BODY_MD]
+    files = [injected_manuscript / name for name in manuscript_bodies(injected_manuscript)]
     return sorted(files, key=_section_sort_key)
 
 
@@ -498,6 +498,7 @@ def render_combined_pdf(*, project_root: Path) -> Path:
     source_files = _discover_manuscript_files(injected_manuscript)
     if not source_files:
         raise FileNotFoundError(f"no injected manuscript markdown files found in {injected_manuscript}")
+    require_current_bodies(project_root)
     _clean_combined_artifacts(
         pdf_dir=pdf_dir,
         pdf_path=pdf_path,

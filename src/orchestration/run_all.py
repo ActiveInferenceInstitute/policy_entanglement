@@ -22,6 +22,7 @@ from gates.regression_pytest import run_captured_bounded
 from .manifest import (
     _MANIFEST_EXCLUDED_FILENAMES,
     _SHA256_MAX_BYTES,
+    ReleaseInventory,
     StageSummary,
     check_stage_outputs,
     verify_manifest,
@@ -334,6 +335,7 @@ def _execute(plan: PipelinePlan, *, project_root: Path, scripts_dir: Path) -> in
         except (OSError, ValueError) as exc:
             print(f"Release preflight failed: {exc}", file=sys.stderr)
             return 1
+    inventory = ReleaseInventory() if release else None
     failures: list[str] = []
     stages: list[StageSummary] = []
     started = time.perf_counter()
@@ -345,6 +347,7 @@ def _execute(plan: PipelinePlan, *, project_root: Path, scripts_dir: Path) -> in
                 run_summary={"stages": stages, "total_wall_s": total},
                 hash_all=plan.hash_all,
                 provisional=provisional,
+                release_inventory=inventory if not failures else None,
                 release_source=release.finish() if release and not provisional and not failures else None,
             )
         except (OSError, ValueError) as exc:

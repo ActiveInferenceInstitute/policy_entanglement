@@ -425,3 +425,94 @@ def test_rare_policy_in_the_informative_stream_preserves_tilt_and_interval(order
     assert_allclose(fit.relative_profile, relative, rtol=0, atol=1e-12)
     assert_allclose(fit.relative_log_threshold, threshold, rtol=0, atol=1e-12)
     assert_allclose(fit.confidence_interval, [upper + threshold / copies, upper], rtol=0, atol=1e-9)
+
+
+@pytest.mark.parametrize("hidden", [0, 1])
+def test_masked_policy_cannot_select_an_estimate_even_inside_a_row_list(hidden):
+    model = PreparedFactorModel([np.ones(2)], [np.zeros(2)], [CouplingFactor((0,), np.array([0.0, 2.0]))], 1.0)
+    for rows in (np.ma.array([[hidden]], mask=True), [np.ma.array([hidden], mask=True)], [[np.ma.masked]]):
+        with pytest.raises(ValueError, match="masked"):
+            model.fit(rows, bracket=(0.0, 2.0))
+        with pytest.raises(ValueError, match="masked"):
+            model.log_likelihood(0.0, rows)
+    active = [np.ma.array([hidden], mask=False)]
+    assert model.fit(active, bracket=(0.0, 2.0)).status == ("upper" if hidden else "lower")
+    assert_allclose(model.log_likelihood(0.0, active), -log(2.0))
+
+
+def test_additive_score_offset_keeps_the_fit_and_every_likelihood_ratio():
+    rows = [[0], [1], [1], [1]] * 25
+    fits = [
+        fit_observed_coupling(
+            [np.ones(2)],
+            [np.zeros(2)],
+            [CouplingFactor((0,), np.array([offset, offset + 2]))],
+            1.0,
+            rows,
+            bracket=(0.0, 2.0),
+        )
+        for offset in (0, 2**53)
+    ]
+    base, shifted = fits
+    assert_allclose(shifted.lam, log(3) / 2, rtol=0, atol=1e-12)
+    assert_allclose(shifted.gradient, 0.0, atol=1e-12)
+    assert_allclose(shifted.fisher_information, 75, rtol=0, atol=1e-12)
+    assert_allclose(shifted.confidence_interval, base.confidence_interval, rtol=0, atol=1e-12)
+    assert_allclose(shifted.relative_profile, base.relative_profile, rtol=0, atol=1e-12)
+    assert max(shifted.relative_profile) <= 1e-12
+
+
+def test_rounded_product_cannot_turn_an_informative_score_into_a_constant():
+    # Every input integer is exactly representable, but γ K_c = 2^53+1 rounds.
+    factor = CouplingFactor((0,), np.array([0, 2**53]), np.array([0, 3002399751580331]))
+    fit = fit_observed_coupling(
+        [np.ones(2)],
+        [np.zeros(2)],
+        [factor],
+        3.0,
+        [[0]] * 30 + [[1]] * 10,
+        bracket=(0, 6),
+    )
+    assert fit.status == "interior"
+    assert_allclose([fit.lam, fit.gradient, fit.fisher_information], [log(3), 0, 7.5], rtol=0, atol=1e-12)
+    assert_allclose(fit.observed_mean_score, -0.25, rtol=0, atol=1e-12)
+
+
+@pytest.mark.parametrize(
+    "costs,bracket",
+    [([850, 0, 1150], (0, 1150)), ([1000, 0, 1000], (-1000, 200))],
+)
+def test_saturation_at_one_endpoint_does_not_certify_a_boundary_maximum(costs, bracket):
+    # The true stationary point is (costs[2]-costs[0])/2. Both opposing
+    # tails underflow at one end of the interval, obscuring its sign.
+    truth = (costs[2] - costs[0]) / 2
+    assert bracket[0] < truth < bracket[1]
+    with pytest.raises(ValueError, match="gradient collapsed"):
+        fit_observed_coupling(
+            [np.ones(3)],
+            [np.array(costs)],
+            [CouplingFactor((0,), np.array([-1.0, 0.0, 1.0]))],
+            1.0,
+            [[1]],
+            bracket=bracket,
+        )
+
+
+@pytest.mark.parametrize("sign", [1.0, -1.0])
+def test_steep_aligned_pairs_distinguish_a_rejected_zero_from_a_nearby_crossing(sign):
+    # The default Studio grid. A policy pair agrees with probability expit(10^12 |λ|).
+    args = [np.ones(2)] * 2, [np.zeros(2)] * 2, [CouplingFactor((0, 1), sign * 1e12 * np.eye(2))]
+    bracket = (0.0, 4.0) if sign > 0 else (-4.0, 0.0)
+    fit = fit_observed_coupling(*args, 1.0, [[0, 0]] * 20, bracket=bracket, profile_points=81)
+    expected = -np.log(np.expm1(-fit.relative_log_threshold / 20)) / 1e12
+    assert fit.endpoint_accepted == ((False, True) if sign > 0 else (True, False))
+    assert fit.status == ("upper" if sign > 0 else "lower")
+    assert fit.confidence_interval[0] > 0 or fit.confidence_interval[1] < 0
+    assert_allclose(min(map(abs, fit.confidence_interval)), expected, rtol=0, atol=1e-22)
+
+
+def test_interval_resolves_rejected_endpoint_inside_a_coarse_absolute_tolerance():
+    lower, upper = likelihood_interval(lambda x: x, bracket=(0.0, 1.0), mle=1.0, log_threshold=1e-13)
+    assert 0 < lower <= 1e-13 and upper == 1.0
+    with pytest.raises(RuntimeError, match="representable"):
+        likelihood_interval(lambda x: x, bracket=(np.nextafter(1.0, 0.0), 1.0), mle=1.0, log_threshold=1.0)

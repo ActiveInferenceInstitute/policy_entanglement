@@ -43,7 +43,7 @@ import numpy as np
 from numpy.typing import NDArray
 from scipy.special import softmax
 
-from .joint_dist import _log_product
+from .joint_dist import _as_float64, _log_product
 
 ArrayF = NDArray[np.float64]
 
@@ -54,7 +54,7 @@ def trivial_coupling(shape: Sequence[int]) -> ArrayF:
 
 
 def _finite_array(value: ArrayF, name: str) -> ArrayF:
-    a = np.asarray(value, dtype=np.float64)
+    a = _as_float64(value)
     if not np.all(np.isfinite(a)):
         raise ValueError(f"{name} must be finite")
     return a
@@ -85,26 +85,51 @@ def _center(values: ArrayF, support: NDArray[np.bool_], scale: float) -> ArrayF:
     return np.asarray(values - ref, dtype=np.float64)
 
 
+def _product_parts(values: ArrayF, scale: float) -> tuple[ArrayF, ArrayF]:
+    """Return a binary64 product and the part lost to rounding.
+
+    Dekker's two-product runs on normalized significands so splitting a
+    finite operand cannot overflow. Scale the residual back only once.
+    """
+    product = np.multiply(values, scale)
+    if scale in (0.0, 1.0, -1.0):
+        return product, np.zeros_like(product)
+    a, ae = np.frexp(values)
+    b, be = np.frexp(float(scale))
+    splitter = 2**27 + 1
+    aa, bb = a * splitter, b * splitter
+    ah, bh = aa - (aa - a), bb - (bb - b)
+    al, bl = a - ah, b - bh
+    error = (((ah * bh - a * b) + al * bh) + ah * bl) + al * bl
+    with np.errstate(under="ignore"):
+        return product, np.ldexp(error, ae + be)
+
+
 def _centered_score(J: ArrayF, Kc: ArrayF, support: NDArray[np.bool_], gamma: float, lam: float) -> ArrayF:
     """Shift J − γ Kc while retaining small differences between supported cells.
 
     Subtracting separately shifted potentials can lose a small contrast
     when the two potentials share a large peak. Direct subtraction alone
-    can lose it under a large *constant* offset. TwoDiff recovers the
-    subtraction residual so it can be added after the common shift.
+    can lose it under a large *constant* offset. Preserve both the
+    multiplication and subtraction residuals through the common shift.
     """
     if lam == 0:
         return np.zeros_like(J)
     habit = np.where(support, J, 0.0)
     with np.errstate(over="ignore"):
-        penalty = np.multiply(Kc, gamma, out=np.zeros_like(Kc), where=support)
+        penalty, product_error = _product_parts(np.where(support, Kc, 0.0), gamma)
         score = habit - penalty
     if not np.isfinite(score).all():
         # Overflow of a common offset can still leave a finite contrast.
         score = _center(habit, support, lam) - gamma * _center(Kc, support, -gamma * lam)
         return _center(_finite_array(score, "coupling score"), support, lam)
     virtual = habit - score
-    residual = (habit - (score + virtual)) + (virtual - penalty)
+    # Even the product residual can dwarf all informative contrasts.
+    # Cancel a shared residual before combining it with the subtraction.
+    supported_errors = product_error[support]
+    if np.all(supported_errors == supported_errors[0]):
+        product_error = np.zeros_like(product_error)
+    residual = (habit - (score + virtual)) + (virtual - penalty) - product_error
     shifted = _center(score, support, lam)
     return _center(shifted + residual, support, lam)
 
@@ -230,8 +255,8 @@ def _posterior_components(
 
 def expected_value(q: ArrayF, f: ArrayF) -> float:
     """`E_q[f] = ∑_pi q(pi) · f(pi)`."""
-    qa = np.asarray(q, dtype=np.float64)
-    fa = np.asarray(f, dtype=np.float64)
+    qa = _as_float64(q)
+    fa = _as_float64(f)
     if qa.shape != fa.shape:
         raise ValueError(f"expected_value shape mismatch: q={qa.shape}, f={fa.shape}")
     return float(np.sum(qa * fa))
@@ -246,10 +271,8 @@ def entangled_log_weight_affine_in_lambda(
     used in the Lean boundary), `b` is the slope ``J(pi) − gamma · K_c(pi)``.
     The structural lemma underlying Theorem 7.4 (e-geodesic).
     """
-    Ja = np.asarray(coupling_j, dtype=np.float64)
-    Kc = np.asarray(coupling_kc, dtype=np.float64)
     a = 0.0
-    b = float(Ja[pi_index] - gamma * Kc[pi_index])
+    b = float(coupling_log_weight(coupling_j, coupling_kc, gamma, 1.0)[pi_index])
     return a, b
 
 
@@ -266,8 +289,9 @@ def coupling_log_weight(coupling_j: ArrayF, coupling_kc: ArrayF, gamma: float, l
     which is used by the geometry and decomposition modules to test the
     affine-in-λ property numerically.
     """
-    Ja = np.asarray(coupling_j, dtype=np.float64)
-    Kc = np.asarray(coupling_kc, dtype=np.float64)
+    Ja = _as_float64(coupling_j)
+    Kc = _as_float64(coupling_kc)
     if Ja.shape != Kc.shape:
         raise ValueError("J and K_c must have identical shapes")
-    return lam * (Ja - gamma * Kc)
+    penalty, residual = _product_parts(Kc, gamma)
+    return lam * ((Ja - penalty) - residual)

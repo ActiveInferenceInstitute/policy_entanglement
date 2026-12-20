@@ -33,6 +33,8 @@ async function check(browser) {
   const interval = await text("bounds");
   await page.locator("#trial").press("Home");
   assert.match(await text("probeInfo"), /^Outside/);
+  assert.match(await text("insight"), /excludes λ = 0/);
+  assert.equal(data.cases.pair.checkpoints.at(-1).endpoint_accepted[0], false);
   await page.locator("#trial").press("ArrowRight");
   assert.equal(await text("lambda"), "0.05");
   await page.click("#score");
@@ -68,10 +70,15 @@ async function check(browser) {
   const triangle = data.cases.triangle;
   assert.equal(hash(await download("rows")), triangle.csv_sha256);
   assert.equal(hash(await download("input")), triangle.sha256);
-  assert.equal((await download("history")).trim().split("\n").length, triangle.checkpoints.length + 1);
+  const history = (await download("history")).trim().split("\n");
+  assert.equal(history.length, triangle.checkpoints.length + 1);
+  assert.match(history[0], /zero_accepted,max_lambda_accepted$/);
+  const flags = triangle.checkpoints.at(-1).endpoint_accepted.map(String);
+  assert.deepEqual(history.at(-1).split(",").slice(-2), flags);
   const profile = (await download("csv")).trim().split("\n");
   assert.equal(profile.length, data.grid.profile_points + 1);
   assert.match(profile[1], /^128,0,/);
+  assert.deepEqual([profile[1], profile.at(-1)].map((row) => row.split(",").at(-1)), flags);
   assert.deepEqual(JSON.parse(await download("all")), data);
   await page.setViewportSize({ width: 375, height: 800 });
   for (const key of Object.keys(data.cases)) {

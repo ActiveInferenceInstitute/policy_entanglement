@@ -304,11 +304,22 @@ UNCERTAINTY_CAPTION_TEXT: dict[str, str]
 `UNCERTAINTY_CAPTION_TEXT` maps supported uncertainty semantics to the
 standard caption prose injected into rendered figure/manuscript text.
 
+### `meta_files.py`
+
+`manuscript_bodies(directory: Path) -> set[str]` returns the Markdown
+body names after excluding front matter, the abstract alias and registry
+files. `require_current_bodies(root: Path) -> None` compares source and
+rendered names and raises `ValueError` for extra or missing sections.
+It leaves the files intact.
+
 ### `status.py`
 
 Live status helpers used by `scripts/validate_manuscript.py` and
 `tests/test_status_docs.py` to keep volatile README / AGENTS / docs
-counts synchronized with generated artifacts.
+counts synchronized with generated artifacts. `tests_total` counts
+selected tests. The optional `tests_collected` also includes tests
+deselected by markers. Older evidence without collection metadata
+omits the collected and deselected counts from the summary.
 
 ```python
 @dataclass(frozen=True)
@@ -320,6 +331,7 @@ class ProjectStatus:
     coverage_percent: float
     pdf_pages: int
     pdf_size_bytes: int
+    tests_collected: int | None = None
     @property
     def pdf_size_mb(self) -> float
     @property
@@ -327,6 +339,7 @@ class ProjectStatus:
     @property
     def pdf_summary(self) -> str
 
+def format_test_summary(collected: int | None, selected: int, passed: int, skipped: int) -> str
 def load_project_status(project_root: Path) -> ProjectStatus
 def stale_reference_issues(project_root: Path) -> list[str]
 def mathlibproofs_claim_issues(project_root: Path) -> list[str]
@@ -568,7 +581,10 @@ def build_plan(*, stages, mathlib, pdf, readiness, parallel_stems, validators,
 
 `StageSummary` contains the script, duration in seconds and return code.
 `write_manifest` accepts a run summary with `stages` and `total_wall_s` and
-atomically replaces the Markdown file. `parse_stage_timings` rejects
+atomically replaces the Markdown file. The full pipeline uses a single
+`ReleaseInventory` instance for its provisional and final manifests.
+The guard compares full digests and paths for every artifact except
+explicitly named late reports and captures. `parse_stage_timings` rejects
 ambiguous timing evidence. `check_stage_outputs` requires the page and
 JSON sidecar for each selected interactive viewer. A successful full
 release includes a `release_source` pair containing the full commit and
@@ -581,8 +597,10 @@ or unsupported entries.
 MANIFEST_STAGE_RE: re.Pattern[str]
 MANIFEST_TOTAL_RE: re.Pattern[str]
 class StageSummary(TypedDict): ...
+class ReleaseInventory: ...
 def write_manifest(*, project_root: Path, run_summary: dict[str, object], hash_all: bool = False,
-                   provisional: bool = False, release_source: tuple[str, str] | None = None) -> Path
+                   provisional: bool = False, release_source: tuple[str, str] | None = None,
+                   release_inventory: ReleaseInventory | None = None) -> Path
 def parse_stage_timings(text: str) -> tuple[list[dict[str, object]], float]
 def check_stage_outputs(project_root: Path, scripts: Iterable[str]) -> None
 def verify_manifest(project_root: Path, *, hash_all: bool = False) -> dict[str, int]
