@@ -1,11 +1,9 @@
 """Numerical witnesses for manuscript theorems whose Lean companions
 are witness-consuming boundary contracts.
 
-* `thm_4_3` — *Convexity of F in λ* (Theorem 5.6).  The closed-form
-  Lean proof routes through Brascamp–Lieb / Mathlib log-concavity
-  machinery and remains a witness payload.  Here we verify the
-  convexity claim numerically on the K = 2 Ising specialization described in
-  ``docs/manuscript/S02_convexity_of_free_energy.md``.
+* thm_4_3 covers conditional convexity. Mathlib proves the variance
+  criterion for real finite tilts. These numerical checks use a
+  symmetric binary specialization with zero preference coupling.
 * `thm_7_3` — *Sparsity-rank tradeoff* (Theorem 8.3).  The ranks
   of exponentiated crossing factors bound posterior bond dimensions.
   Lean formalization is supplied as a witness-form theorem in
@@ -19,10 +17,8 @@ are witness-consuming boundary contracts.
   layer (the embedding image) has the same variational free energy as
   the boundary-fragment computation at the same `(logE, G, γ)`.
 
-These tests are intentional companions: they raise the empirical
-veridicality of the witness boundary so the manuscript's
-quantitative claims remain anchored to executable code even before
-the formal Mathlib proofs land.
+A finite grid exercises particular examples. Each floating-point
+boundary witness requires an inequality on its entire stated domain.
 """
 
 from __future__ import annotations
@@ -56,10 +52,7 @@ from simulation.inference import (  # noqa: E402
 
 
 def _ising_F_curve(utility: float, lams: np.ndarray) -> np.ndarray:
-    """`F[q_λ*]` evaluated on the K=2 Ising specialization from
-    ``S02_convexity_of_free_energy.md`` — symmetric MF prior, bilinear
-    ``J``, vanishing ``K_c``, per-stream EFE ``G_k = (0, utility)``.
-    """
+    """Evaluate the optimized VFE for two uniform priors and J = ±1."""
     mf = [np.array([0.5, 0.5]), np.array([0.5, 0.5])]
     J = np.array([[1.0, -1.0], [-1.0, 1.0]])  # (2π¹−1)(2π²−1)
     Kc = np.zeros((2, 2))
@@ -72,10 +65,7 @@ def _ising_F_curve(utility: float, lams: np.ndarray) -> np.ndarray:
 
 
 def test_thm_4_3_F_convex_in_lambda_K2_ising():
-    """`F[q_λ]` is convex in λ on ``[0, 4]`` for each utility surplus
-    ``u ∈ {0, 0.5, 1, 2}`` (the manuscript's S02 panel) — second
-    central differences are non-negative up to machine precision.
-    """
+    """Second central differences stay nonnegative up to numerical error."""
     lams = np.linspace(0.0, 4.0, 401)
     h = float(lams[1] - lams[0])
     for utility in (0.0, 0.5, 1.0, 2.0):

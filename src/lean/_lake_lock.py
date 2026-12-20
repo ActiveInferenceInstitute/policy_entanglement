@@ -28,6 +28,5 @@ def mathlib_proofs_lock(project_root: Path) -> Iterator[None]:
             yield
         finally:
             fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
-            if lock_path.exists() and lock_path.stat().st_size == 0:
-                with contextlib.suppress(OSError):
-                    lock_path.unlink()
+            # Keep the inode stable. Waiters can still hold descriptors to it
+            # after unlock, and recreating the path would let a newcomer bypass them.

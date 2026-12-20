@@ -5,7 +5,7 @@ points at one or more of:
 
 * a manuscript label (`theorem`, `equation`, `section`),
 * a Lean declaration in `lean/ActinfPolicyEntanglement/`,
-* a MathlibProofs declaration in `lean/MathlibProofs/MathlibProofs.lean`,
+* a MathlibProofs declaration in `lean/MathlibProofs/MathlibProofs/FiniteKL.lean`,
 * a Python function `simulation.module.function`.
 
 This test gate pins each of those resolutions so a future rename anywhere
@@ -37,7 +37,7 @@ from simulation.cross_references import (  # noqa: E402
 
 LABELS_PATH = PROJECT / "docs" / "manuscript" / "refs" / "labels.yaml"
 LEAN_DIR = PROJECT / "lean" / "ActinfPolicyEntanglement"
-MATHLIB_PROOFS = PROJECT / "lean" / "MathlibProofs" / "MathlibProofs.lean"
+MATHLIB_PROOFS = PROJECT / "lean" / "MathlibProofs" / "MathlibProofs" / "FiniteKL.lean"
 
 
 def _entries_with(field_name: str) -> tuple[CrossReference, ...]:

@@ -115,6 +115,7 @@ which the CI workflow calls directly.
 | Pythagorean residual ≈ 0 (Prop 7.5) | `test_pythagorean_residual_zero_for_any_reference` |
 | Schmidt rank 1 ⇔ mean-field (Prop 8.1) | `test_schmidt_rank_one_for_outer_product`, `test_schmidt_rank_two_for_correlated_joint`, `test_schmidt_rank_one_iff_mean_field_holds_for_*` |
 | Support, finite attainment and the strict verdict | `test_decomposition_agrees_on_structural_zeros`, `test_free_energy_slopes_ignore_forbidden_maximizers_and_detect_interior_minimum`, `test_verdict_is_strict_and_finite` |
+| Curvature, local Taylor bound and chord orientation | `test_thm_4_3_curvature_matches_variance_gap`, `test_prop_10_1_zero_coupling_taylor_bound`, `test_prop_10_1_chord_reverses_with_variance_gap` |
 | Lower semicontinuity and crossing-factor bounds | `test_rank_can_drop_at_an_interior_coupling`, `test_rank_one_score_can_give_full_rank_after_exponentiation`, `test_rank_bounds_track_crossing_factors_and_stream_order` |
 | Coupling tax ≥ 0; = 0 for pure-mode ensembles | `test_coupling_tax_zero_for_purely_reflexive`, `test_coupling_tax_zero_for_purely_planning`, `test_coupling_tax_positive_for_heterogeneous_at_nonzero_lambda` |
 | O(λ²) coupling-tax bound (Theorem 9.1) | `test_coupling_tax_within_quadratic_bound_holds_for_small_lambda` |

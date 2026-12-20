@@ -80,7 +80,7 @@ def _write_release_note(
             f"proofSliceVersion={mathlib_status['proofSliceVersion']}, "
             f"{mathlib_status['theorem_count']} theorem declarations, "
             f"latest manifest status: {mathlib_status['build_status']}. "
-            "The package validates separate Mathlib plumbing but does not promote any manuscript theorem row."
+            "The real proofs and finite Ising certificates are independent of the stock Lean witness registry."
             if mathlib_status["present"]
             else "- Optional MathlibProofs source is not present."
         ),

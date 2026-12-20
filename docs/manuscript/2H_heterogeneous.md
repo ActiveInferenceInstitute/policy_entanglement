@@ -82,8 +82,10 @@ the mixed ensemble, with the dashed curve calculated from $R$.
 The [Lean boundary](../../lean/ActinfPolicyEntanglement/Heterogeneous.lean)
 accepts the quadratic envelope and tolerance as hypotheses through
 the witnesses consumed by `couplingTax_quadratic_bound` and
-`couplingTax_small_lambda_tolerance`. The finite-sum proof above
-remains a manuscript argument.
+`couplingTax_small_lambda_tolerance`. The real proofs
+`CouplingTax.pinned_product_supported_range` and
+`CouplingTax.pinned_product_tolerance` allow structural zeros, any
+subset of pinned streams and either sign of the coupling.
 
 [[LEAN:thm_8_1]]
 

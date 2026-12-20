@@ -32,8 +32,9 @@ sep(q)  :=  1  −  I(q) / H(q),
 
 where `I(q)` is the total correlation under the joint `q` and `H(q)` is
 the Shannon entropy.  When `q` is mean-field, `I(q) = 0` and the
-separation saturates at `1`; as `λ` increases and the joint becomes more
-coupled, `I(q)` grows and `sep(q)` shrinks toward `0`.
+separation equals `1`. For K streams it can be as small as `2 − K`.
+There is no general monotonicity in λ. See the separate real proofs in
+`MathlibProofs.Information`.
 
 We expose this as a witness-consuming boundary identity: the caller
 supplies `Hq = shannonEntropy q s`, `Iq = totalCorrelation q s`, the

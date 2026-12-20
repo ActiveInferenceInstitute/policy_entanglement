@@ -24,6 +24,7 @@ fall out of sync with reality.
 
 from __future__ import annotations
 
+import importlib
 import importlib.util
 from pathlib import Path
 
@@ -148,3 +149,15 @@ def test_every_current_theorem_has_mathlib_readiness_metadata(generator_module) 
     assert set(readiness) == labels
     empty = [label for label, row in readiness.items() if len(row) != 3 or not all(str(cell).strip() for cell in row)]
     assert not empty, "empty Mathlib readiness rows: " + ", ".join(empty)
+
+
+def test_companion_names_and_real_results_resolve(generator_module) -> None:
+    from lean.mathlib_proofs_gate import audit_targets
+
+    for label, (qualified, _) in generator_module.PYTHON_COMPANION.items():
+        module, name = qualified.rsplit(".", 1)
+        assert callable(getattr(importlib.import_module(module), name, None)), label
+    targets = audit_targets(PROJECT / "lean" / "MathlibProofs")
+    for label, (layer, name, _) in generator_module.MATHLIB_READINESS.items():
+        if layer != "Boundary":
+            assert f"MathlibProofs.{name}" in targets, label

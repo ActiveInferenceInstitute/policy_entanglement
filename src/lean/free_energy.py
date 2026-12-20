@@ -30,7 +30,7 @@ from collections.abc import Sequence
 import numpy as np
 from numpy.typing import NDArray
 
-from .joint_dist import _log_product, _nonnegative_mass, joint_marginal, joint_marginals
+from .joint_dist import _log_product, _nonnegative_mass, is_pmf, joint_marginal, joint_marginals
 
 ArrayF = NDArray[np.float64]
 
@@ -120,6 +120,26 @@ def total_correlation_via_kl(q: ArrayF) -> float:
     log_product = _log_product(joint_marginals(qa))
     support = qa > 0.0
     return float(np.sum(qa[support] * (np.log(qa[support]) - log_product[support])))
+
+
+def policy_blanket_leakage(q: ArrayF) -> float:
+    """Compute I(q)/H(q) for a joint PMF with positive entropy.
+
+    For K streams the sharp upper bound is K - 1. Structural zeros are
+    allowed. No clipping is applied to floating point roundoff.
+    """
+    qa = _nonnegative_mass(q, "q")
+    if not is_pmf(qa):
+        raise ValueError("q must be a normalized probability distribution")
+    entropy = joint_entropy(qa)
+    if entropy <= 0.0:
+        raise ValueError("policy-blanket leakage requires positive joint entropy")
+    return total_correlation_via_kl(qa) / entropy
+
+
+def policy_separation(q: ArrayF) -> float:
+    """Return 1 - I(q)/H(q), which can be negative for three or more streams."""
+    return 1.0 - policy_blanket_leakage(q)
 
 
 def free_energy(q: ArrayF, prior: ArrayF, G: ArrayF, gamma: float) -> float:

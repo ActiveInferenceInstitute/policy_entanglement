@@ -32,8 +32,8 @@ the product distribution induced by mean-field marginals *is*
 mean-field — definitional membership `IsMeanField (mfToJoint m)`,
 discharged by `rfl`.  It does **NOT** prove the named manuscript
 proposition "the MF submanifold is e-flat" (closure under exponential
-geodesics / affine-in-θ); that real-analytic content is the open
-target scoped to the separate Mathlib layer (cf.
+geodesics / affine-in-θ); that statement is proved separately by
+`MathlibProofs.Geodesic.meanField_eFlat` (cf.
 `entangledFamily_eGeodesic` for the affine-in-λ identity).  The name
 was deliberately changed from the prior `mfSubmanifold_eFlat` so the
 declaration's name states what it actually proves. -/
@@ -69,8 +69,8 @@ only the conditional equality `KL(q ‖ mfToJoint m) = KL(q ‖ q)` *under
 the hypothesis* `h : q = mfToJoint m` (i.e. `q` is already mean-field).
 It does **NOT** prove the named manuscript proposition that the
 m-projection *minimises* KL — the information-projection optimality
-`∀ p ∈ M_MF, D_KL(q‖m̂(q)) ≤ D_KL(q‖p)` is the open analytic target
-for the separate Mathlib layer.  The name was deliberately changed
+`∀ p ∈ M_MF, D_KL(q‖m̂(q)) ≤ D_KL(q‖p)` is proved separately by
+`MathlibProofs.entanglement_decomposition_generalK` for positive laws.  The name was deliberately changed
 from the prior `mProjection_minimises_kl` so the declaration's name
 states what it actually proves (an equality when `q` is already the
 projection, not a minimality result). -/

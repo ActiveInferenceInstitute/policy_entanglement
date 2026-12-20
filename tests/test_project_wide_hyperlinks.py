@@ -32,6 +32,7 @@ from urllib.parse import unquote
 
 import pytest
 
+from manuscript.status import _source_files
 from manuscript.validation import validate_hyperlinks
 
 PROJECT = Path(__file__).resolve().parent.parent
@@ -74,8 +75,8 @@ def _candidate_files() -> list[Path]:
     and the generated ``output/`` subtree.
     """
     out: list[Path] = []
-    for p in PROJECT.rglob("*.md"):
-        if set(p.relative_to(PROJECT).parts) & EXCLUDED_PARTS:
+    for p in _source_files(PROJECT, EXCLUDED_PARTS):
+        if p.suffix != ".md":
             continue
         out.append(p)
     return sorted(out)

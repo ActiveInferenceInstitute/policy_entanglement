@@ -153,7 +153,9 @@ The opposite divergence is infinite whenever $M$ excludes a supported
 policy, because that policy retains positive mass at every finite
 coupling. The Lean contract `hierarchicalAIF_lambda_limit_witness`
 requires a caller-supplied concentration bound in the first direction
-using the boundary's floating-point logarithm.
+using the boundary's floating-point logarithm. For finite real weights,
+`Concentration.kl_tendsto_zero` proves convergence and
+`Concentration.reverse_infinite` proves the support obstruction.
 
 For adjacent levels, deterministic coordination requires every
 maximizing configuration to respect the proposed relation.
@@ -164,40 +166,35 @@ concentration calculation alone cannot establish those dynamics.
 
 ## Sophisticated Inference (recursive EFE)
 
-Sophisticated inference [@friston-2021] introduces beliefs about
-beliefs — the agent reasons about counterfactual consequences of its
-actions for its own beliefs. Recursive EFE has the form
+Sophisticated inference [@friston-2021] anticipates how observations
+will change future decisions. Consider a finite-horizon model with
+finite actions and observations, positive normalized reference policies
+$r(a\mid s)$ and observation kernels $P(o\mid s,a)$, and a state update
+$T(s,a,o)$. The state may include a belief. Let $c$ be the immediate
+cost in nats and $V_0=0$. The recursion is
 
 [[EQ:sophisticated_efe_recursion]]
 
-This can be represented within our template by treating one stream
-$\pi$ as the current policy and another stream $\pi'$ as the next-step
-policy posterior conditional on observations, with a specific
-source-supplied choice of $J$ that encodes the recursive
-belief-about-beliefs structure.
+**[[THMREF:prop_11_2]] Observation-conditioned lookahead.** At each
+node choose an action with probability proportional to
+$r(a\mid s)\exp[-C_{d+1}(s,a)]$. This minimizes expected backed-up
+cost plus KL to the reference policy. Let $Q_d$ denote the resulting
+path law and $R_d$ the path law under the reference actions. Both
+laws use the same observation kernel and state update. Then $V_d(s)$
+equals the expected sum of costs under $Q_d$ plus
+$D_{\mathrm{KL}}(Q_d\|R_d)$. To see this, factor each path probability
+into action and observation probabilities. The observation factors
+cancel in the log ratio. Conditioning the remaining cost on the first
+action and observation gives the recursion, with zero cost on the
+empty path.
 
-**[[THMREF:prop_11_2]] Sophisticated inference as a tree-structured
-coupling (witness-form).** With $K = d+1$ streams indexed by lookahead
-depth and a $J$ that scores joint trajectories by their sophisticated
-EFE, the entangled posterior $q_\lambda$ tracks coordinated lookahead
-policies.  The Lean companion
-`ConnectionsWitnesses.sophisticatedInference_embedding_witness` is now
-live in the boundary fragment as a *witness-consuming* form: the
-caller supplies an opaque sophisticated-inference source type, an
-embedding map into the entangled-posterior family, and the
-VFE-preservation identity as a `SophisticatedInferenceEmbedding`
-structure; the boundary fragment certifies that the embedding lifts
-into the boundary-fragment `variationalFreeEnergy` primitive without
-`sorry`.  We emphasize that the substantive content of sophisticated
-inference [@friston-2021] — recursive conditioning of next-step EFE on
-*anticipated* observations $o_\tau$ — requires an explicit form for
-$J$ that integrates over $q(o_\tau, s_\tau \mid \pi_\tau)$. Spelling
-out this $J$ is straightforward but voluminous; we treat it here as a
-*structural analogy* with the recursive content discharged into the
-construction of $J$. The connection is machine-checked at the level
-of VFE-preservation through a witness-form Lean embedding; the
-observation-conditioning recursion is a constraint on $J$, not a
-consequence of the $\lambda$-deformation.
+`Lookahead.gibbs_minimizes` and `Lookahead.value_eq_path_vfe` prove
+the decision rule and the path identity for every finite depth. The
+stock-Lean `SophisticatedInferenceEmbedding` separately asks callers
+to supply an embedding and preservation proof. Applying the result to
+a particular sophisticated-inference model requires identifying its
+costs, belief update and observation kernel. A scalar coupling alone
+does not specify those choices.
 
 ## Branching-Time Active Inference
 

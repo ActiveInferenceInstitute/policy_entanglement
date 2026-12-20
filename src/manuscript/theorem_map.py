@@ -36,7 +36,7 @@ PYTHON_COMPANION: dict[str, tuple[str, str]] = {
     "cor_4_3": ("lean.decomposition.decomposition_at_zero", "lean/decomposition.py"),
     "cor_4_4": ("lean.free_energy.total_correlation", "lean/free_energy.py"),
     "thm_4_3": ("lean.decomposition.free_energy_against_entangled_prior", "lean/decomposition.py"),
-    "prop_6_1": ("lean.geometry.is_e_flat", "lean/geometry.py"),
+    "prop_6_1": ("lean.geometry.exponential_interpolation", "lean/geometry.py"),
     "prop_6_2": ("lean.geometry.m_projection", "lean/geometry.py"),
     "prop_6_3": ("lean.free_energy.total_correlation_via_kl", "lean/free_energy.py"),
     "thm_6_4": ("lean.coupling.entangled_log_weight_affine_in_lambda", "lean/coupling.py"),
@@ -46,14 +46,14 @@ PYTHON_COMPANION: dict[str, tuple[str, str]] = {
     "thm_7_3": ("lean.spectral.tensor_train_rank_bounds", "lean/spectral.py"),
     "thm_8_1": ("lean.heterogeneous.coupling_tax_within_quadratic_bound", "lean/heterogeneous.py"),
     "cor_8_2": ("lean.heterogeneous.coupling_tax_lambda_limit", "lean/heterogeneous.py"),
-    "prop_10_1": ("lean.bernoulli_toy.ising_free_energy_curve", "lean/bernoulli_toy.py"),
+    "prop_10_1": ("lean.decomposition.free_energy_against_entangled_prior", "lean/decomposition.py"),
     # thm_11_1 / prop_11_2 deliberately ABSENT (RedTeam 2026-05-19 R2):
     # their prior mappings (free_energy_against_entangled_prior /
     # coupled_policy_posterior) do NOT exercise the Lean obligation
     # (a (ε,λ₀) concentration quantifier; the embedding VFE-preservation
     # identity). No genuine content-binding Python witness exists; the
     # honest marker is rendered instead of a misleading link.
-    "prop_11_3": ("lean.free_energy.total_correlation", "lean/free_energy.py"),
+    "prop_11_3": ("lean.free_energy.policy_separation", "lean/free_energy.py"),
     "roadmap_float_real_residual": (
         "manuscript.variables.build_float_real_residual",
         "manuscript/variables.py",
@@ -67,7 +67,7 @@ TEST_GATE: dict[str, str] = {
     "cor_4_2": "test_decomposition",
     "cor_4_3": "test_decomposition",
     "cor_4_4": "test_free_energy",
-    "thm_4_3": "test_witness_theorems",
+    "thm_4_3": "test_witness_conformance",
     "prop_6_1": "test_geometry",
     "prop_6_2": "test_geometry",
     "prop_6_3": "test_free_energy",
@@ -78,122 +78,88 @@ TEST_GATE: dict[str, str] = {
     "thm_7_3": "test_spectral",
     "thm_8_1": "test_heterogeneous",
     "cor_8_2": "test_heterogeneous",
-    "prop_10_1": "test_bernoulli_toy",
+    "prop_10_1": "test_witness_conformance",
     "thm_11_1": "test_witness_theorems",
     "prop_11_2": "test_witness_theorems",
     "prop_11_3": "test_free_energy",
     "roadmap_float_real_residual": "test_meta_files_and_float_residual",
 }
 
-# Per-theorem Mathlib4 discharge readiness. This table is intentionally
-# hand-authored: it captures proof-engineering judgement rather than
-# registry metadata. Keep labels exhaustive so new theorem rows force an
-# explicit Mathlib integration decision.
+# Each real result names the declaration exercised by the axiom audit.
+# The first column distinguishes real results from the boundary API.
 MATHLIB_READINESS: dict[str, tuple[str, str, str]] = {
     "thm_4_1": (
-        "High",
-        "Finite KL / entropy chain rule",
-        "Build the `ℝ` + finite-support PMF scaffold, then discharge the KL bookkeeping.",
+        "Real",
+        "PolicyEnergy.posterior_decomposition",
+        "Positive normalized stream priors, fixed stream costs and both coupling potentials.",
     ),
-    "cor_4_2": (
-        "No current need",
-        "Boundary algebra already proved",
-        "Keep Mathlib out unless the surrounding scalar layer is specialized to `ℝ`.",
-    ),
-    "cor_4_3": (
-        "No current need",
-        "Zero-coupling algebra already proved",
-        "Keep as a fast boundary theorem; reuse from the Mathlib layer if needed.",
-    ),
+    "cor_4_2": ("Boundary", "Coupling verdict", "Algebraic comparison given the decomposition terms."),
+    "cor_4_3": ("Boundary", "Uncoupled specialization", "Algebraic cancellation when the coupling vanishes."),
     "cor_4_4": (
-        "Medium",
-        "Total-correlation non-negativity / strictness",
-        "After KL is available, add the Mathlib proof of `I(q) ≥ 0` and equality cases.",
+        "Real",
+        "Information.zero_iff_product",
+        "Strictly positive normalized joint and its product projection.",
     ),
     "thm_4_2": (
-        "Medium",
-        "Closed log-partition identity",
-        "Discharge once the finite exponential-family normalizers live over `ℝ`.",
+        "Real",
+        "FiniteCriterion.unique_iff_max_gap",
+        "Negative initial derivative and convexity on the nonnegative ray. See also PolicyEnergy.freeEnergy_eq_logPartition_difference.",
     ),
     "thm_4_3": (
-        "High",
-        "Convexity of `F(λ)`",
-        "Use Mathlib convex-analysis and second-derivative facts after scalar specialization.",
+        "Real",
+        "PolicyEnergy.freeEnergy_convexOn_iff_variance",
+        "Variance comparison on the interior of a convex domain.",
     ),
     "prop_6_1": (
-        "No current need",
-        "Definition-level e-flat boundary contract",
-        "Only revisit if the Mathlib layer introduces a full manifold API.",
+        "Real",
+        "Geodesic.meanField_eFlat",
+        "Exponential interpolation of positive product laws on finite alphabets.",
     ),
-    "prop_6_2": (
-        "Medium",
-        "m-projection optimality",
-        "Tie the boundary marginalization statement to the finite KL minimizer theorem.",
-    ),
-    "prop_6_3": (
-        "High",
-        "Total correlation as KL to m-projection",
-        "First KL identity after the finite PMF scaffold is in place.",
-    ),
-    "thm_6_4": (
-        "No current need",
-        "Affine log-weight forwarder",
-        "Reuse the existing boundary forwarder; no analytic discharge needed.",
-    ),
+    "prop_6_2": ("Real", "entanglement_decomposition_generalK", "Minimum over normalized positive product references."),
+    "prop_6_3": ("Real", "Information.entropy_gap", "Entropy gap equals divergence to the product of marginals."),
+    "thm_6_4": ("Real", "Geodesic.posterior_log_affine", "Affine log weight after adding the log normalizer."),
     "prop_6_5": (
-        "High",
-        "KL Pythagorean identity",
-        "Discharge from the finite KL chain rule and m-projection optimality.",
+        "Real",
+        "Information.pythagorean",
+        "The residual divergence is evaluated under the product projection.",
     ),
     "prop_7_1": (
-        "Medium",
-        "Rank-one matrix factorization",
-        "Specialize the bipartite joint to Mathlib matrices over `ℝ`.",
+        "Real",
+        "schmidtEntropy_eq_zero_iff_product_marginals",
+        "Unit-mass matrix, exact singular values, structural zeros allowed.",
     ),
-    "prop_7_2": (
-        "Medium",
-        "Rank semicontinuity",
-        "Use Mathlib topology/rank facts once matrix-valued joints are available.",
-    ),
-    "thm_7_3": (
-        "Longer-term",
-        "Tensor-train rank envelope",
-        "Develop project-local TT rank lemmas on top of Mathlib tensor products.",
-    ),
+    "prop_7_2": ("Real", "schmidtRank_lowerSemicontinuous", "Exact rank along continuous matrix families."),
+    "thm_7_3": ("Real", "sparsityRank_scope_bound", "Cut rank bounded using crossing factors and local dimensions."),
     "thm_8_1": (
-        "Medium",
-        "Quadratic coupling-tax envelope",
-        "Combine product-reference KL with the tilted variance bound on the supported score range.",
+        "Real",
+        "CouplingTax.pinned_product_supported_range",
+        "Supported score range and arbitrary subsets of pinned streams.",
     ),
     "cor_8_2": (
-        "Medium",
-        "Small-λ tolerance",
-        "Invert the score-range bound, with a separate constant-score case.",
+        "Real",
+        "CouplingTax.pinned_product_tolerance",
+        "Sufficient tolerance window including constant scores.",
     ),
     "prop_10_1": (
-        "High",
-        "Local Taylor concavity at zero",
-        "A compact early Mathlib target after `F(λ)` is moved to `ℝ`.",
+        "Real",
+        "Curvature.local_concavity_taylor",
+        "Strict variance gap at the origin and a local remainder bound.",
     ),
     "thm_11_1": (
-        "Longer-term",
-        "Hierarchical concentration as `λ → ∞`",
-        "Use measure/tightness and filter convergence after finite-discrete proofs land.",
+        "Real",
+        "Concentration.concentration_threshold",
+        "Finite support. KL from the limiting law to the tilted law.",
     ),
-    "prop_11_2": (
-        "Longer-term",
-        "Sophisticated-inference embedding",
-        "Requires project-local recursive-policy infrastructure; Mathlib is supporting substrate.",
-    ),
+    "prop_11_2": ("Real", "Lookahead.value_eq_path_vfe", "Finite horizons and a shared observation kernel."),
     "prop_11_3": (
-        "High",
-        "Markov-blanket separation identity",
-        "Good first visible discharge once entropy and real arithmetic are wired.",
+        "Real",
+        "Information.separation",
+        "Positive joint entropy. Leakage can exceed one for three or more streams.",
     ),
     "roadmap_float_real_residual": (
-        "Longer-term",
-        "Verified Float↔ℝ residual bridge",
-        "Flocq/interval formalization; currently bound by dashboard invariants and float_real_residual.json only.",
+        "Grid",
+        "PolicyEnergy.zero_cost_residual",
+        "Exact dyadic measurements of the zero-cost Ising sweep. General roundoff analysis remains open.",
     ),
 }
 
@@ -251,10 +217,13 @@ def _row(theorem) -> str:
 
 
 def _mathlib_row(theorem) -> str:
-    readiness, payload, first_action = MATHLIB_READINESS[theorem.label]
-    return (
-        f"| {theorem.number} | `{theorem.label}` | {theorem.status or '—'} | {readiness} | {payload} | {first_action} |"
-    )
+    layer, evidence, scope = MATHLIB_READINESS[theorem.label]
+    if layer in {"Real", "Grid"}:
+        module = (
+            evidence.split(".")[0] if "." in evidence else ("FiniteKL" if theorem.label == "prop_6_2" else "Spectral")
+        )
+        evidence = f"[`{evidence}`](../../lean/MathlibProofs/MathlibProofs/{module}.lean)"
+    return f"| {theorem.number} | `{theorem.label}` | {theorem.status or '—'} | {layer} | {evidence} | {scope} |"
 
 
 def render(refs_dir: Path) -> str:
@@ -323,27 +292,16 @@ def render(refs_dir: Path) -> str:
             "",
             "## Mathlib4 Discharge Readiness",
             "",
-            "This second table is a proof-engineering map, not a claim that "
-            "Mathlib-backed proofs already exist. It identifies where a "
-            "separate `lean/MathlibProofs/` package should supply witness "
-            "structures from Mathlib4 lemmas while the current boundary "
-            "fragment remains stock-Lean and fast to audit.",
+            "The registry records the stock Lean API. Links identify the independent "
+            "real statements under the `MathlibProofs` namespace. The release gate "
+            "checks their transitive axioms and the measured sweep separately.",
             "",
-            "| # | Label | Current status | Mathlib readiness | Analytic payload | First integration action |",
+            "| # | Label | Registry | Layer | Evidence | Scope |",
             "|---|---|---|---|---|---|",
         ]
     )
     for label in ordered:
         body.append(_mathlib_row(theorems[label]))
-    body.append("")
-    body.append(
-        "**Recommended order.** Start with the high-readiness finite-KL and "
-        "real-arithmetic rows (`prop_11_3`, `prop_6_3`, `thm_4_1`, "
-        "`prop_6_5`), then convex/Taylor rows, then matrix-rank rows. "
-        "Tensor-train and recursive sophisticated-inference embeddings are "
-        "best treated as project-local developments that use Mathlib as a "
-        "substrate rather than as drop-in lemmas."
-    )
     body.append("")
     return "\n".join(body)
 

@@ -122,14 +122,12 @@ figures:
   schmidt_rank:
     path: output/figures/schmidt_rank.png
     caption: |
-      **Schmidt rank is integer-valued and steps up from 1
-      (mean-field manifold) to 2 as soon as $\lambda$ exceeds the
-      rank-detection tolerance under pure-$J$ Ising coupling
-      ($K_c = 0$, $\gamma = 0$).**  This step is the visual signature
-      of the "rank-1 iff mean-field" identity [[THMREF:prop_7_1]]
-      (Lean companion `Spectral.Bipartite.isBipartiteMeanField_factors`)
-      and the lower-semicontinuity prediction [[THMREF:prop_7_2]] — a
-      birth-of-archetype crossover at small positive $\lambda$.  Joint
+      **For pure-$J$ Ising coupling the exact rank is one at zero
+      and two at every positive finite $\lambda$.** With $K_c=0$
+      and $\gamma=0$, the numerical rank steps up when the second
+      singular value exceeds the tolerance. The exact results are
+      [[THMREF:prop_7_1]] and [[THMREF:prop_7_2]], proved in
+      `MathlibProofs.Spectral`.  Joint
       posterior built by `lean.coupling.entangled_posterior`; rank
       extracted by `lean.spectral.schmidt_rank`
       (`atol = [[VAR:spectral_rank_atol:.0e]]`) on the
@@ -622,16 +620,11 @@ figures:
   log_weight_flow:
     path: output/figures/log_weight_flow.png
     caption: |
-      **Every policy's log-weight is consistent with exact linearity in
-      $\lambda$ (slope error within floating-point round-off) — the
-      numerical signature of an exponential geodesic.**  Four straight
-      lines (one per policy $\pi \in \{0,1\}^2$) with slopes
-      $J(\pi) - \gamma K_c(\pi)$ depart from the same point at
-      $\lambda = 0$ (the mean-field log-weight).  Linearity is the
-      e-geodesic identity [[EQREF:e_geodesic]] and the numerical
-      witness of [[THMREF:thm_6_4]] (Lean forwarder
-      `Geometry.entangledFamily_eGeodesic`).  Unnormalized log-weight
-      $\log \mathcal{E}_\lambda(\pi) - \gamma \lambda K_c(\pi)$ from
+      **The coupling contribution is linear in $\lambda$.**
+      Each policy contributes $\lambda(J-\gamma K_c)$, excluding the
+      base log weight and the log normalizer. Symmetry makes four
+      traces coincide in two pairs. See [[EQREF:e_geodesic]] and
+      [[THMREF:thm_6_4]]. The figure evaluates
       `lean.coupling.coupling_log_weight` on the
       [[VAR:log_weight_flow_grid_points]]-point sweep
       `LOG_WEIGHT_FLOW_LAMBDAS` under symmetric Ising coupling with
@@ -935,11 +928,10 @@ figures:
       [[VAR:kl_geodesic_lambda_max:g]]]$
       (`simulation.hyperparameters.KL_GEODESIC_LAMBDAS`), traced in a
       2-D summary plane spanned by aligned-corner mass
-      $q(0,0)+q(1,1)$ (horizontal) and off-diagonal disparity
-      $|\Delta_{\rm row}|+|\Delta_{\rm col}|$ (vertical).  The trace
-      departs the mean-field anchor (red star) at $\lambda = 0$ and
-      bends toward an archetypal corner — a visual e-geodesic in the
-      simplex coordinates used here.
+      $q(0,0)+q(1,1)$ (horizontal) and disparity
+      $|q(0,0)-q(1,1)|+|q(0,1)-q(1,0)|$ (vertical).
+      Ising symmetry makes the disparity zero. The trace is horizontal
+      as aligned mass rises from one half toward one.
     short: "KL geodesic in the 2-D summary plane"
     sections: ["§7"]
     source: scripts/generate_figures.py::figure_kl_geodesic_in_simplex
@@ -1075,7 +1067,7 @@ theorems:
   # `sketch` / `deferred` buckets are retired and should remain empty.
   # The `[[LEAN:label]]` token embeds the actual Lean source extracted
   # from `lean/ActinfPolicyEntanglement/<lean_module>.lean`.
-  thm_4_1:    {kind: "Theorem",     number: "5.1",  name: "Entanglement Decomposition",       section: decomposition.statement, lean_module: Decomposition,  lean_name: entanglement_decomposition,                       status: boundary, faithfulness: typed-witness, mathlib_analytic_proof: "MathlibProofs.entanglement_decomposition_generalK", analytic_status: "FULL S01 free-energy identity machine-checked-in-R (MathlibProofs.free_energy_decomposition_full; axiom-clean foundational-only, no sorryAx; logZE genuine definitional normalizer; I(q) via the verified general-K kernel; two independent negative controls; enforced by scripts/build_mathlib_proofs.py). One residual: verified Float<->R bridge (R proof vs Float pipeline = numerically-corroborated shadow). See docs/reference/methods_and_assumptions.md"}
+  thm_4_1:    {kind: "Theorem",     number: "5.1",  name: "Entanglement Decomposition",       section: decomposition.statement, lean_module: Decomposition,  lean_name: entanglement_decomposition,                       status: boundary, faithfulness: typed-witness, mathlib_analytic_proof: "MathlibProofs.PolicyEnergy.posterior_decomposition", analytic_status: "The full S01 identity holds for the Gibbs posterior with costs. The specialization free_energy_decomposition_full uses tilted prior weights. scripts/build_mathlib_proofs.py enforces the axiom-clean audit with negative controls in the test suite. The Float<->R grid certificate covers observed zero-cost Ising outputs. General rounding analysis remains open. See docs/reference/methods_and_assumptions.md."}
   cor_4_2:    {kind: "Corollary",   number: "5.2",  name: "Coupling-pays-for-itself",          section: decomposition.reading,   lean_module: Decomposition,  lean_name: couplingVerdict_correct,                          status: proved, faithfulness: substantive}
   cor_4_3:    {kind: "Corollary",   number: "5.3",  name: "Mean-field at λ = 0",                section: decomposition.reading,   lean_module: Decomposition,  lean_name: couplingLogWeight_pointwise_at_zero,              status: proved, faithfulness: substantive}
   cor_4_4:    {kind: "Corollary",   number: "5.4",  name: "Strict gain when q is non-mean-field", section: decomposition.reading, lean_module: Decomposition,  lean_name: totalCorrelation_def_unfold,                      status: boundary, faithfulness: typed-witness}
@@ -1424,7 +1416,10 @@ equations:
 
   sophisticated_efe_recursion:
     latex: |
-      G_{\mathrm{soph}}(\pi) = \mathbb{E}_{q(o\mid\pi)}\!\left[G(\pi') + \log q(\pi'\mid o)\right].
+      \begin{aligned}
+      C_{d+1}(s,a)&=c(s,a)+\sum_o P(o\mid s,a)V_d(T(s,a,o)),\\
+      V_{d+1}(s)&=-\log\sum_a r(a\mid s)\exp[-C_{d+1}(s,a)].
+      \end{aligned}
     name: "Sophisticated EFE recursion"
     sections: ["§17"]
 
@@ -1448,7 +1443,7 @@ equations:
 
   normalized_correlation_ratio:
     latex: |
-      \eta(q) = I(q) / H(q) \in [0, 1].
+      \eta(q) = I(q) / H(q) \in [0, K-1], \qquad H(q)>0.
     name: "Normalized correlation ratio"
     sections: ["§19"]
 

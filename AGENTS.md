@@ -33,14 +33,13 @@ The Lean fragment is currently:
 - **`unsafe` / `partial` / `noncomputable`-free** — every declaration
   is total and constructive
 
-The Mathlib4 analytic payload (KL chain rule, matrix SVD, Bregman
-Taylor expansion) sits behind the witness boundary; a separate
-`MathlibProofs` library can discharge those payloads without touching
-the boundary fragment. The current `lean/MathlibProofs/` tree now
-discharges the headline real-valued free-energy decomposition through
-`free_energy_decomposition_full` and the general-$K$ finite-KL kernel,
-while the remaining witness-form rows still require row-specific
-payload proofs before promotion. See
+Keep analytic results in `lean/MathlibProofs/`. The Gibbs posterior
+theorem `PolicyEnergy.posterior_decomposition` uses the general-$K$
+finite-KL kernel and includes the stream and preference costs.
+The release gate audits named public theorems, a pinned list of
+required results and the exact dyadic observations in the Ising sweep.
+Keep new public theorem declarations at the start of a line inside
+one namespace per module. Update the generated theorem map and see
 [`lean/ActinfPolicyEntanglement/MathlibRefinementRoadmap.md`](lean/ActinfPolicyEntanglement/MathlibRefinementRoadmap.md)
 for the witness-payload-discharge plan.
 

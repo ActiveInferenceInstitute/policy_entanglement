@@ -1,9 +1,9 @@
 # Lean 4 Boundary Fragment: Live `ActinfPolicyEntanglement` Source Excerpts and Validation Wiring
 
-The Lean 4 boundary fragment — the type-checked statements of every
-formal claim in this manuscript — lives under
-[`lean/`](../../lean/) of the companion repository.  This appendix
-indexes the modules; the full source is in the companion repository.
+This appendix shows the stock Lean declarations attached to the
+numbered manuscript results. Their hypotheses and conclusions define
+the scope of each excerpt. [[SECREF:app.mathlib_proofs]] lists the
+independent real-valued proofs.
 
 ## Package structure
 
@@ -28,73 +28,34 @@ lean/
 │   ├── Convexity.lean                ← thm_4_3, prop_10_1
 │   ├── MarkovBlanket.lean            ← prop_11_3
 │   ├── ConnectionsWitnesses.lean     ← thm_11_1, prop_11_2
+│   ├── FloatRealResidualWitness.lean
 │   └── Scalar.lean
+├── MathlibProofs/               ← separate real-valued package
 ├── FepSketches.lean
 └── FepSketches/
     └── PolicyEntanglementBoundary.lean   ← re-exports
 ```
 
-## Mathlib-free boundary
+## Building and checking the packages
 
-The package compiles against a stock Lean 4 [[VAR:lean_toolchain_version]] with **no Mathlib
-dependency** at the boundary layer.  This was a deliberate design
-choice: the boundary fragment encodes the *type signatures* of every
-analytic claim so that downstream agents can `lake build` immediately
-and discharge witness payloads in a separate Mathlib4 layer without
-changing the boundary theorem names.
+The stock package uses Lean 4 [[VAR:lean_toolchain_version]] without
+Mathlib. It contains [[VAR:lean_submodule_count]] boundary submodules
+with [[VAR:lean_def_count]] definitions, [[VAR:lean_theorem_count]]
+theorems or lemmas and [[VAR:lean_structure_count]] structures.
+[[SECREF:app.lean_modules]] indexes the modules.
 
-## Status snapshot
-
-Live `grep` count, source-of-truth verified on each render
-(strict-form `sorry` count = blocking sorries in proof bodies; the
-"sorry" mentions inside `/-! … -/` docstrings advertising
-`sorry`-free status are not blocking and are not counted):
-
-| Lean module | Defs | Theorems / Lemmas | Structures | Strict `sorry` | Manuscript section |
-|---|---:|---:|---:|---:|---|
-| `Basic`        |  3 |  1 | 0 | 0 | [[SECREF:setup]] |
-| `JointDist`    |  5 |  0 | 0 | 0 | [[SECREF:setup]], [[SECREF:geometry]] |
-| `Coupling`     |  3 |  2 | 0 | 0 | [[SECREF:lambda_deformation]] |
-| `FreeEnergy`   |  8 |  1 | 0 | 0 | [[SECREF:decomposition]] |
-| `Geometry`     |  0 |  4 | 0 | 0 | [[SECREF:geometry]] |
-| `Spectral`     |  1 |  2 | 0 | 0 | [[SECREF:spectral]] |
-| `SpectralWitnesses` | 0 | 3 | 2 | 0 | [[SECREF:spectral]] |
-| `Heterogeneous`|  1 |  2 | 2 | 0 | [[SECREF:heterogeneous]] |
-| `BernoulliToy` | 14 |  2 | 0 | 0 | [[SECREF:examples]], [[SECREF:app.bernoulli]] |
-| `Decomposition`|  2 |  5 | 0 | 0 | [[SECREF:decomposition]], [[SECREF:app.proof_decomp]] |
-| `Constructive` |  0 |  4 | 0 | 0 | [[SECREF:decomposition]], [[SECREF:geometry]] |
-| `Monotonicity` |  0 | 16 | 0 | 0 | [[SECREF:decomposition]], [[SECREF:phase]] |
-| `Convexity`    |  0 |  2 | 2 | 0 | [[SECREF:decomposition]], [[SECREF:comparative]] |
-| `MarkovBlanket`|  0 |  2 | 1 | 0 | [[SECREF:connections_multi_agent_geometry]] |
-| Connections / Witnesses | 0 | 4 | 2 | 0 | [[SECREF:connections]] |
-| `Scalar`       |  0 |  6 | 0 | 0 | [[SECREF:lambda_deformation]] |
-
-Totals: **[[VAR:lean_submodule_count]] boundary submodules**, **[[VAR:lean_def_count]] defs**, **[[VAR:lean_theorem_count]] theorems / lemmas**,
-**[[VAR:lean_structure_count]] structures**, **0 strict `sorry`**, **0 axioms**
-beyond stock Lean 4.
-
-The current registry's `status` distribution is:
-**0 `deferred`, 0 `sketch`, 0 strict `sorry`** — every numbered
-theorem in the manuscript resolves through `[[LEAN:<label>]]` to a
-live Lean source block in `lean/ActinfPolicyEntanglement/`.  The
-witness-form theorems are tracked in
-[`docs/reference/lean_reference.md`](../reference/lean_reference.md)
-and [`lean/ActinfPolicyEntanglement/MathlibRefinementRoadmap.md`](../../lean/ActinfPolicyEntanglement/MathlibRefinementRoadmap.md)
-as Mathlib4 analytic-discharge targets (i.e. work to derive the witness
-payloads in a separate library, not new statements to ship).
-
-## Building locally
+From the repository root, run the stock and Mathlib checks separately.
 
 ```bash
-cd lean
-lake build
+uv run --locked --group sim python scripts/build_lean.py
+uv run --locked --group sim python scripts/build_mathlib_proofs.py
 ```
 
-Expected: `Build completed successfully ([[VAR:lean_lake_jobs_total]] jobs).`  The [[VAR:lean_lake_jobs_total]] jobs are
-the [[VAR:lean_submodule_count]] `ActinfPolicyEntanglement.*` submodules, the
-`ActinfPolicyEntanglement` root, the
-`FepSketches.PolicyEntanglementBoundary` re-export, the `FepSketches`
-root, and two Lake-internal targets.
+The first command checks the stock build and its restrictions on
+declarations and imports. The second builds the analytic package,
+checks the zero-cost Ising observations and audits the resulting
+proof dependencies. The [refinement roadmap](../../lean/ActinfPolicyEntanglement/MathlibRefinementRoadmap.md)
+relates the two sets of declarations.
 
 ## FepSketches Re-exports for the Sibling fep_lean Layout
 
@@ -107,12 +68,10 @@ matching the import layout used alongside the
 
 ## Where each manuscript theorem lives in Lean
 
-The `lean_module` / `lean_name` columns of
-[`docs/manuscript/refs/labels.yaml`](refs/labels.yaml) are the wiring; the
-renderer's `[[LEAN:<theorem-label>]]` token extracts the live source.
-The 20 theorem rows with manuscript `[[THMREF:...]]` tokens resolve at
-render time; the separate Float↔ℝ roadmap row resolves through the
-registry but is not inlined in this Lean-code supplement:
+The [registry](refs/labels.yaml) gives each entry a `lean_module`
+and `lean_name`. The following list covers the numbered results.
+The separate `FloatRealResidualWitness` roadmap entry records supplied
+values and has no numbered theorem excerpt.
 
 * [[THMREF:thm_4_1]]   → `Decomposition.entanglement_decomposition`
 * [[THMREF:thm_4_2]]   → `Decomposition.freeEnergy_closedForm_witness`
@@ -135,24 +94,24 @@ registry but is not inlined in this Lean-code supplement:
 * [[THMREF:prop_11_2]] → `ConnectionsWitnesses.sophisticatedInference_embedding_witness`
 * [[THMREF:prop_11_3]] → `MarkovBlanket.markovBlanket_separation_identity_witness`
 
-## The twenty live Lean companions
+## Live Lean companions
 
-The blocks below are produced by `[[LEAN:<label>]]` tokens that
-`src/manuscript/lean_extract.py` resolves against the live `.lean`
-sources in `lean/ActinfPolicyEntanglement/`. Each block carries a
-`-- From <file>:<line> [status: ...]` caption pointing at the exact
-source coordinates so the supplement is a verbatim window onto the
-formalization, not a hand-curated copy. If a registered theorem is
-ever renamed in Lean, the next render either updates the inlined
-source or fails fast with a `[[MISSING:LEAN:...]]` marker — there is
-no way for the supplement to drift silently from the boundary
-fragment.
+The renderer resolves `[[LEAN:<label>]]` against
+`lean/ActinfPolicyEntanglement/`. Each block identifies the file,
+line and registry status. A missing declaration fails manuscript
+validation.
 
 ### Decomposition fragment
 
 #### Entanglement decomposition
 
 [[LEAN:thm_4_1]]
+
+The displayed equality is a caller hypothesis. For comparison,
+`MathlibProofs.free_energy_decomposition_at` derives the identity for
+a positive normalized trial law. `PolicyEnergy.posterior_decomposition`
+specializes it to the Gibbs posterior with stream costs and both
+coupling potentials.
 
 #### Closed partition identity used in the attainment argument
 
@@ -176,17 +135,17 @@ witness contracts separate.
 
 [[LEAN:cor_4_3]]
 
-#### Total correlation unfolds to KL-self
+#### Total correlation unfolds to the entropy gap
 
 [[LEAN:cor_4_4]]
 
 ### Geometry fragment
 
-#### Mean-field submanifold is e-flat
+#### Membership of the mean-field image
 
 [[LEAN:prop_6_1]]
 
-#### m-projection minimizes KL
+#### KL equality when the joint is already mean-field
 
 [[LEAN:prop_6_2]]
 
@@ -204,7 +163,7 @@ witness contracts separate.
 
 ### Spectral fragment
 
-#### Bipartite mean-field ⇔ Schmidt rank 1
+#### Bipartite mean-field factorization predicate
 
 [[LEAN:prop_7_1]]
 
@@ -218,7 +177,7 @@ witness contracts separate.
 
 ### Convexity fragment
 
-#### Convexity of $F$ in $\lambda$
+#### Conditional convexity of $F$ in $\lambda$
 
 [[LEAN:thm_4_3]]
 
@@ -252,50 +211,14 @@ witness contracts separate.
 
 [[LEAN:prop_11_3]]
 
-## How drift is prevented
+## Reading a witness
 
-The `[[LEAN:...]]` injection turns each Lean theorem in this appendix
-into a *single source of truth* shared with the boundary fragment
-itself:
-
-1. `docs/manuscript/refs/labels.yaml` declares the theorem registry with
-   `lean_module` / `lean_name` for each entry.
-2. At render time, `src/manuscript/lean_extract.py::load_lean_snippets`
-   parses every `.lean` file under `lean/ActinfPolicyEntanglement/`
-   and indexes each declaration by `(module, qualified_name)`.
-3. `src/manuscript/renderer.py::_lean` resolves the registry pair
-   against this index and emits a fenced Lean block carrying the
-   source coordinates and the registry-declared status.
-4. If the qualified name is missing or has been renamed, the renderer
-   substitutes a `[[MISSING:LEAN:...]]` marker that `scripts/validate_manuscript.py`
-   refuses to ship — so a Lean rename either flows through to the
-   manuscript or fails CI.
-
-This eliminates every form of stale-quote risk: the supplement above
-*is* the boundary fragment, sliced theorem-by-theorem.
-
-## How a witness is consumed today
-
-The stock-Lean boundary is now zero-sorry **and zero-`deferred`**.  For a
-`status: witness` theorem, the current source consumes a typed `structure`
-whose fields bind the analytic payload to boundary-fragment primitives.  The
-validated contract is:
-
-1. The theorem row in `docs/manuscript/refs/labels.yaml` names the live Lean
-   declaration.
-2. The Lean declaration type-checks without Mathlib and without hidden
-   axioms.
-3. The corresponding Python witness or pymdp run computes the same payload
-   numerically.
-4. The relevant test file and dashboard invariant fail if the numerical
-   payload drifts.
-5. The manuscript renderer embeds only the live Lean declaration, never a
-   hand-written replacement.
-
-Mathlib4 enters only at the analytic-discharge boundary described in
-[[SECREF:lean_plan]]: a separate Mathlib-backed library may later construct
-these witness structures from `Real`, `PMF`, KL, convexity, rank, and
-measure-theoretic lemmas.  Until such a module builds, it is not cited as a
-current result and is not rendered as source code.
+For example, `FreeEnergy.totalCorrelation_eq_kl_to_mprojection`
+accepts the entropy-gap identity in `hWitness`. Its proof unfolds
+the stock definition and uses that equality. The independent theorem
+`MathlibProofs.Information.entropy_gap` derives the equality for
+positive finite laws. Transferring that proof to the stock computation
+would also require a relation between real logarithms and the
+floating-point `safeLog` used there.
 
 ---

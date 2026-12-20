@@ -9,6 +9,15 @@ those counts moved between rounds.
 
 ## Unreleased — analytical and simulation corrections
 
+- The Mathlib proof now covers the Gibbs posterior with both cost terms.
+  Finite proofs cover curvature, projections, spectral rank and entropy,
+  the pinned coupling tax, concentration, lookahead and separation.
+  The release gate records transitive axiom dependencies and checks
+  both measured sides of the zero-cost Ising sweep against exact zero.
+- The policy-blanket leakage bound is `K − 1` for positive joint entropy.
+  The new Python helpers reject degenerate laws. Convexity witnesses
+  now require endpoints in the specified window and weights in `[0,1]`.
+
 - The posterior and free energy now respect zero prior support and use log
   weights. The new `entangled_posterior_limit` preserves relative weights
   across tied maximizers. `free_energy_slopes` gives the initial and limiting

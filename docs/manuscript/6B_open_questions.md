@@ -23,10 +23,10 @@ items by category are:
   observed behavior can proceed until the gauge orbit is
   characterised; this is the bottleneck for *any* identifiability
   result downstream.
-- **Q14 (Mathlib4 analytic discharge) — practical, immediate
-  follow-on.** The central result is discharged at $\mathbb{R}$-level
-  by `MathlibProofs.free_energy_decomposition_full`; the open question
-  is the Mathlib4 abstraction layer for the remaining typed-API rows.
+- **Q14 (verified numerical error).** Extend the finite Ising checks
+  to bounds on the actual floating-point computation for a specified
+  input domain. The analytic identity already holds in $\mathbb{R}$
+  ([[SECREF:lean_plan]]).
 
 Beyond these three, **Q4 (continuous-state extension)** is the
 single highest-impact scope-broadening item, **Q9 / Q10** are
@@ -51,8 +51,8 @@ baseline for Q9 over $T = [[VAR:long_horizon_steps]]$ steps and a
 numerical check of the revertibility identity for Q10. The **conceptual / cross-disciplinary** questions
 Q11–Q13 connect the framework to adversarial robustness, integrated
 information, and quantum analogs.  The **practical /
-formalization** questions Q14–Q15 are the engineering prerequisites
-for the Mathlib4 analytic-discharge plan ([[SECREF:lean_plan]]).
+formalization** questions Q14–Q15 concern numerical error and the
+composition of models across agents.
 
 ## Analytical questions
 
@@ -269,27 +269,24 @@ clean and may interact with Q3's universality program.
 
 ## Practical / formalization questions
 
-**Q14 — Mathlib4 analytic discharge for the typed-API rows ([[SECREF:lean_plan]]).**
-The central result ([[THMREF:thm_4_1]]) is discharged in
-`MathlibProofs.free_energy_decomposition_full`, with the
-multi-information non-negativity surfaced as the standalone-named
-`multiInformation_nonneg_at_joint` (using `streamMarginal_pos` as
-the per-stream-marginal positivity precondition); both are on the
-foundational-only `#print axioms` audit keystone list. The open
-question is the cleanest Mathlib4 abstraction layer to discharge
-the analytic payloads of the remaining [[VAR:theorem_status_witness_count]] typed-API rows
-([[THMREF:thm_4_3]], [[THMREF:prop_6_5]], [[THMREF:prop_7_2]],
-[[THMREF:thm_7_3]], [[THMREF:thm_8_1]], [[THMREF:cor_8_2]],
-[[THMREF:prop_10_1]], [[THMREF:thm_11_1]], [[THMREF:prop_11_2]],
-[[THMREF:prop_11_3]]) and the boundary-form completion for
-[[THMREF:thm_4_2]], using finite KL / entropy chain rules,
-convexity / Taylor payloads, semicontinuity / matrix-rank,
-tensor-product rank envelopes, and concentration witnesses. A
-related question is the *verified* Float$\leftrightarrow\mathbb{R}$
-bridge — Flocq-style formal IEEE-754 model or interval arithmetic —
-that would formally tie the $\mathbb{R}$-level proofs to the Float
-pipeline (currently bound empirically by the dashboard
-invariants).
+**Q14 — From checked outputs to verified numerical error ([[SECREF:lean_plan]]).**
+How accurately does the numerical computation approximate the
+real-valued objective when the stream costs and preference coupling
+are nonzero? `MathlibProofs.PolicyEnergy.posterior_decomposition` proves
+[[THMREF:thm_4_1]] for the Gibbs posterior. On the zero-cost Ising
+grid the real objective is exactly zero, so both observed sides can
+be compared with that value by exact rational arithmetic. Agreement
+between the two sides alone would miss a shared error.
+
+A next step is to give a domain of inputs with explicit bounds on
+scores, costs and positive prior masses. A proof would need to account
+for the evaluation of log partitions and marginal probabilities,
+including rounding, overflow, underflow and the treatment of zero
+probabilities. Can a verified interval evaluation bound the error of
+both sides over that domain? An alternative is to model the actual
+floating-point operations and propagate their errors through the
+computation. Neither conclusion follows from the stock Lean witnesses
+or from checking a finite set of outputs.
 
 **Q15 — Multi-project coupling.**
 What does the framework predict for multi-agent settings —

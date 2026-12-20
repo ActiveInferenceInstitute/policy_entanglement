@@ -1,15 +1,9 @@
-/- `ActinfPolicyEntanglement.SpectralWitnesses` — boundary witness forms
-   for the two spectral / tensor-network claims that are exposed as
-   current witness contracts: Proposition 8.2 (Schmidt rank lower-semicontinuous
-   in λ) and Theorem 8.3 (sparsity-rank tradeoff for tensor-train coupling).
+/- `ActinfPolicyEntanglement.SpectralWitnesses` — Float witnesses for
+   lower semicontinuity and rank bounds across tensor-train cuts.
 
-   Mathlib-free, `sorry`-free, `axiom`-free.  Both results are stated as
-   *witness-consuming* boundary forms: the caller (a separate
-   MathlibProofs layer importing `Mathlib.Topology.Semicontinuous` and
-   `Mathlib.LinearAlgebra.TensorProduct`) supplies the topological /
-   tensor-train evidence as a structural witness, and the boundary
-   fragment certifies the resulting existence claim by extracting the
-   witness fields.
+   Mathlib-free, `sorry`-free, `axiom`-free. Callers supply local windows
+   and uniform bounds. The separate `MathlibProofs.Spectral` module
+   proves real-matrix results independently of these Float witnesses.
 
    Numerical realizations live in
    [`src/lean/spectral.py`](../../src/lean/spectral.py) and are exercised
@@ -22,10 +16,10 @@ namespace ActinfPolicyEntanglement
 
 /-! ## Schmidt rank and lower semicontinuity
 
-For a continuous real matrix family, a nonzero minor stays nonzero
-near its base point. This gives a local rank floor. The Float API
-below only consumes a window supplied by the caller. It cannot
-establish a continuity result on the real line. -/
+`MathlibProofs.schmidtRank_lowerSemicontinuous` proves that independent
+columns persist locally under continuous changes of the entries.
+`MathlibProofs.tiltedCutPosterior_rank` also proves the rank-one anchor
+for the normalized exponential tilt of a product law. -/
 
 /-- A mean-field anchor and a local rank floor at each base point. -/
 structure LowerSemicontinuousRankWitness (rankCurve : Float → Nat) where
@@ -81,16 +75,11 @@ structure SparsityRankEnvelope (K : Nat) where
   /-- The universally-quantified rank-bound envelope. -/
   envelope : ∀ (k : Fin (K - 1)) (lam : Float), cut_rank k lam ≤ bond_bound k
 
-/-- **Theorem 8.3 (boundary witness form)**: a `SparsityRankEnvelope`
-witness *is* the existence of a per-cut Schmidt-rank envelope for the
-λ-entangled posterior of a tensor-train coupling.  Stock-Lean, zero-
-`sorry`.
-
-**Typed-API-contract disclaimer.** Not a stand-alone proof of the
-sparsity-rank tradeoff; a typed-API contract.  The per-cut envelope
-`cut_rank k λ ≤ bond_bound k` is supplied as a `SparsityRankEnvelope`
-field. A proof from the crossing factors and real matrix-rank bounds
-remains open in MathlibProofs. -/
+/-- Theorem 8.3 (boundary form). Extract the supplied cut bounds.
+`MathlibProofs.sparsityRank_tradeoff` derives a bound from the ranks
+of the exponentiated crossing factors over the reals. Its companion
+`MathlibProofs.sparsityRank_scope_bound` uses local dimensions to give
+a bound uniform in the coupling. -/
 theorem sparsityRank_tradeoff_witness (K : Nat)
     (witness : SparsityRankEnvelope K) :
     ∀ (k : Fin (K - 1)) (lam : Float),

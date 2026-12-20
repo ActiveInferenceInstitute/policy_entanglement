@@ -8,6 +8,7 @@ import pytest
 from lean.geometry import (
     coupling_log_weight_affine_check,
     coupling_pays_off,
+    exponential_interpolation,
     is_e_geodesic,
     is_in_mean_field_submanifold,
     m_projection_minimises_kl,
@@ -222,3 +223,23 @@ def test_pythagorean_identity_mirrors_lean_klReal_minimises_of_pythagorean():
     # (b) minimality — exactly the conclusion of the Lean theorem
     assert kl_divergence(q, mhat) <= kl_divergence(q, p) + 1e-12
     assert m_projection_minimises_kl(q, p_marg)
+
+
+@pytest.mark.parametrize("t", [-1.5, 0.0, 0.4, 1.0, 2.5])
+def test_e_flat_product_interpolation(t: float) -> None:
+    p = [np.array([0.1, 0.9]), np.array([0.2, 0.3, 0.5])]
+    r = [np.array([0.7, 0.3]), np.array([0.6, 0.1, 0.3])]
+    joint = exponential_interpolation(mean_field_to_joint(p), mean_field_to_joint(r), t)
+    factors = [a ** (1 - t) * b**t for a, b in zip(p, r, strict=True)]
+    expected = mean_field_to_joint([w / w.sum() for w in factors])
+    np.testing.assert_allclose(joint, expected, rtol=1e-13, atol=0)
+    assert is_mean_field(joint)
+
+
+def test_exponential_interpolation_validates_domain() -> None:
+    p = np.array([0.5, 0.5])
+    for bad in (np.ones(1), np.array([0.0, 1.0]), np.ones(2)):
+        with pytest.raises(ValueError):
+            exponential_interpolation(p, bad, 0.5)
+    with pytest.raises(ValueError, match="finite"):
+        exponential_interpolation(p, p, np.nan)

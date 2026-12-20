@@ -73,6 +73,8 @@ def joint_entropy(q: ArrayF) -> float
 def marginal_entropy(q: ArrayF, k: int) -> float
 def total_correlation(q: ArrayF) -> float
 def total_correlation_via_kl(q: ArrayF) -> float
+def policy_blanket_leakage(q: ArrayF) -> float  # I/H, positive entropy required
+def policy_separation(q: ArrayF) -> float  # 1 − I/H, may be negative
 def total_correlation_lean_companion(q: ArrayF, sum_stream_entropies: float) -> float  # Lean-boundary-shaped 2-arg form for parity testing; mirrors ActinfPolicyEntanglement.totalCorrelation
 def free_energy(q: ArrayF, prior: ArrayF, G: ArrayF, gamma: float) -> float
 def marginal_free_energy(q, mf_prior, per_stream_G, gamma, k) -> float
@@ -81,6 +83,7 @@ def marginal_free_energy(q, mf_prior, per_stream_G, gamma, k) -> float
 ### `geometry.py`
 
 ```python
+def exponential_interpolation(p: ArrayF, r: ArrayF, t: float) -> ArrayF
 def is_in_mean_field_submanifold(q: ArrayF, atol: float = 1e-9) -> bool
 def m_projection_minimises_kl(q: ArrayF,
                                candidate_marginals: Sequence[ArrayF],
@@ -277,15 +280,20 @@ def count_mathlib_imports(lean_dir: Path, *, exclude_subtree: Path) -> int
 ### `mathlib_proofs_gate.py`
 
 The MathlibProofs build in `scripts/build_mathlib_proofs.py` audits
-the root declarations in `KEYSTONE_THEOREMS` and the imported results
-in `ATTAINMENT_THEOREMS`. Each name must resolve through the package
+all named public theorems plus the required `KEYSTONE_THEOREMS`,
+`ATTAINMENT_THEOREMS` and `ANALYTIC_THEOREMS`. The exact rational
+sweep measurements are checked by the generated Lean predicate
+`Sweep.matchesEnergy` against the real Ising energy. Each name must resolve through the package
 and pass Lean’s `#print axioms` check against `ALLOWED_AXIOMS`.
 
 ```python
 ALLOWED_AXIOMS: set[str]
 KEYSTONE_THEOREMS: tuple[str, ...]
 ATTAINMENT_THEOREMS: tuple[str, ...]
+ANALYTIC_THEOREMS: tuple[str, ...]
 FORBIDDEN_LOCAL_TOKENS: tuple[str, ...]
+def proof_sources(root: Path) -> list[Path]
+def audit_targets(root: Path) -> list[str]
 def declared_keystones(mathlib_src: Path) -> list[str]
 def axiom_audit(
     mathlib_dir: Path,

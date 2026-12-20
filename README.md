@@ -103,15 +103,15 @@ A witness argument identifies a result the caller must supply. The
 identities directly, and the separate [Mathlib library](lean/MathlibProofs/)
 discharges specific analytic obligations.
 
-**Scope of the real-valued proof.** The separate Mathlib package
-proves the full S01 free-energy identity over ℝ in
-`MathlibProofs.free_energy_decomposition_full`. This includes positivity,
-unit mass and the log normalizer for the entangled posterior. The proof
-uses the general finite-stream result
+**Scope of the real-valued proof.** The identity is machine-checked in ℝ.
+The general Float↔ℝ roundoff problem remains open. For any strictly positive joint law
+on the finite product space, `MathlibProofs.free_energy_decomposition_at`
+proves the S01 identity. The general-$K$ kernel is
 `MathlibProofs.entanglement_decomposition_generalK`.
-The numerical pipeline uses floating-point arithmetic. A verified
-error bound connecting those computations to the real-valued proof
-remains open.
+`MathlibProofs.PolicyEnergy.posterior_decomposition` applies it to the
+normalized Gibbs posterior with stream costs and preference coupling.
+The earlier `MathlibProofs.free_energy_decomposition_full` specializes
+the trial law to the tilted prior.
 
 The [CI workflow](.github/workflows/ci.yml) checks the stock Lean
 boundary and runs the non-slow regression suite. The separate
@@ -128,34 +128,19 @@ kept in agreement by `tests/test_h1_headline_invariant.py`.
 
 ### Mathlib4 integration readiness
 
-Mathlib4 integration is an additive proof-discharge layer, not a
-dependency smuggled into the current boundary package. The current
-boundary fragment remains stock Lean, defines the theorem names and
-witness structures, and keeps `lake build` fast. The separate
-`lean/MathlibProofs/` package now contains the headline
-`free_energy_decomposition_full` discharge, the general-$K$ finite-KL
-kernel (`entanglement_decomposition_generalK`), supporting KL /
-cross-term lemmas, and matrix-rank readiness plumbing. That is enough
-to support the manuscript's real-valued headline decomposition claim;
-remaining witness-form rows still require row-specific compiled
-Mathlib source and registry updates before promotion.
+The [theorem map](docs/reference/_theorem_map.md#mathlib4-discharge-readiness)
+links each finite-model result to its source and hypotheses.
+The [Mathlib package](lean/MathlibProofs/README.md) covers product
+projections, exponential interpolation, variance and attainment criteria,
+Schmidt entropy and rank, the supported coupling tax, concentration,
+observation-conditioned lookahead and policy separation. The stock
+Lean boundary keeps its caller-supplied witness contracts.
 
-| Integration slice | First targets | Why it comes here |
-|---|---|---|
-| Headline finite `ℝ` PMF + entropy/KL discharge | `thm_4_1` plus the S01 boxed identity | The general-K finite-sum, log, entropy, KL, and marginalization infrastructure now proves the real-valued decomposition under the MathlibProofs gate. |
-| Real log-partition and convexity/Taylor layer | `thm_4_2`, `thm_4_3`, `prop_10_1`, `thm_8_1`, `cor_8_2` | Once `F(λ)` is represented over `ℝ`, convexity, local Taylor behavior, and quadratic coupling-tax bounds can be discharged in a single proof family. |
-| Matrix/rank layer | `prop_7_1`, `prop_7_2`, `thm_7_3` | Bipartite rank-one facts are nearest to existing finite-dimensional linear algebra; tensor-train ranks require project-local definitions on top. |
-| Limit/recursive layer | `thm_11_1`, `prop_11_2` | These require concentration, filter/limit, and recursive-policy infrastructure, so they should follow the finite and convex foundations. |
-
-The generated theorem map now carries a per-theorem readiness table:
-[`docs/reference/_theorem_map.md`](docs/reference/_theorem_map.md#mathlib4-discharge-readiness).
-The implementation scope note is
-[`lean/MathlibProofs/README.md`](lean/MathlibProofs/README.md), and
-the boundary-level payload plan is
-[`lean/ActinfPolicyEntanglement/MathlibRefinementRoadmap.md`](lean/ActinfPolicyEntanglement/MathlibRefinementRoadmap.md).
-Exact import paths should be chosen against the Mathlib version pinned
-by that separate additive package; the current manuscript cites only
-compiled MathlibProofs declarations as validated code.
+The release gate writes `output/reports/mathlib_axioms.json` and a
+replayable `output/reports/IsingSweep.lean`. The latter checks the
+measured binary64 sides of the zero-cost decomposition as exact
+fractions against the real free energy. The certificate covers this
+finite grid. A general floating-point error analysis remains open.
 
 ## What it looks like in 20 lines
 

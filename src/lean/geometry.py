@@ -2,7 +2,7 @@
 
 Dually-flat (e/m) structure on the policy simplex.  The mean-field
 submanifold ``M_MF ⊂ M`` is e-flat (Proposition 7.1); the
-``λ``-family ``{q_λ}`` is the *e-geodesic* departing it (Theorem 7.4);
+``λ``-family ``{q_λ}`` is an *e-geodesic* starting there (Theorem 7.4);
 marginalization is the m-projection (Proposition 7.2); and total
 correlation equals the KL of ``q`` to its m-projection
 (Proposition 7.3).
@@ -48,9 +48,28 @@ from .coupling import (
 )
 from .decomposition import coupling_pays_for_itself
 from .free_energy import kl_divergence, total_correlation_via_kl
-from .joint_dist import is_mean_field, m_projection, mean_field_to_joint
+from .joint_dist import is_mean_field, is_pmf, m_projection, mean_field_to_joint, normalize
 
 ArrayF = NDArray[np.float64]
+
+
+def exponential_interpolation(p: ArrayF, r: ArrayF, t: float) -> ArrayF:
+    """Return the normalized geometric interpolation between strictly positive laws.
+
+    The parameter can also be outside [0, 1]. On product inputs the joint
+    result equals the product of the interpolated factors (e-flatness).
+    """
+    p, r = np.asarray(p, dtype=np.float64), np.asarray(r, dtype=np.float64)
+    if p.shape != r.shape or p.ndim == 0:
+        raise ValueError("expected joint probability tables of the same shape")
+    if any(not is_pmf(q) or np.any(q <= 0.0) for q in (p, r)):
+        raise ValueError("exponential interpolation requires strictly positive normalized laws")
+    if not np.isfinite(t):
+        raise ValueError("interpolation parameter must be finite")
+    log_p = np.log(p)
+    with np.errstate(over="raise", invalid="raise"):
+        weights = log_p + t * (np.log(r) - log_p)
+        return normalize(np.exp(weights - weights.max()))
 
 
 def is_in_mean_field_submanifold(q: ArrayF, atol: float = 1e-9) -> bool:
