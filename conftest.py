@@ -137,10 +137,16 @@ def _existing_var_keys() -> set[str]:
 
 
 def _pymdp_importable(python: Path) -> bool:
-    """Return True if ``python`` can ``import pymdp`` (best-effort)."""
+    """Probe the same optional, distribution-owned Agent used by the scripts."""
     try:
         completed = subprocess.run(  # nosec B603 - controlled probe.
-            [str(python), "-c", "import pymdp"],
+            [
+                str(python),
+                "-c",
+                "import sys; sys.path.insert(0, sys.argv[1]); "
+                "from simulation.agents import pymdp_available; sys.exit(not pymdp_available())",
+                str(_SRC),
+            ],
             capture_output=True,
             timeout=15,
             check=False,
