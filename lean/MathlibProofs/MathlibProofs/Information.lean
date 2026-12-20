@@ -43,11 +43,11 @@ variable [DecidableEq A] (q : (Fin K → A) → ℝ)
 def projection (i : Fin K → A) : ℝ := ∏ k, streamMarginal q k (i k)
 def totalCorrelation : ℝ := (∑ k, entropy (streamMarginal q k)) - entropy q
 
-private theorem proj_pos (hq : ∀ i, 0 < q i) (i : Fin K → A) :
+theorem proj_pos (hq : ∀ i, 0 < q i) (i : Fin K → A) :
     0 < projection q i :=
   Finset.prod_pos fun k _ => streamMarginal_pos q hq k (i k)
 
-private theorem proj_unit (hn : ∑ i, q i = 1) :
+theorem proj_unit (hn : ∑ i, q i = 1) :
     ∑ i, projection q i = 1 := by
   unfold projection
   rw [← Fintype.prod_sum]

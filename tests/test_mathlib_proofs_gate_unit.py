@@ -163,6 +163,9 @@ def test_module_hygiene_excludes_lake_cache(tmp_path: Path) -> None:
 def test_discovery_requires_audited_public_claims() -> None:
     root = PROJECT / "lean" / "MathlibProofs"
     names = mpg.audit_targets(root)
+    assert "MathlibProofs.SymmetryBreaking.contrasting_responses" in names
+    assert "MathlibProofs.Calibration.calibrate_mean" in names
+    assert "MathlibProofs.Calibration.strictMonoOn_baselineKL" in names
     assert "MathlibProofs.Information.separation" in names
     assert "PolicyTopMass.centered_limit" in names
     assert "MathlibProofs.CouplingTax.pinned_product_quadratic" in names
