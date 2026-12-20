@@ -9,7 +9,7 @@ returned probabilities use float64.
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from heapq import heappop, heappush
@@ -258,7 +258,10 @@ def _bucket_score(model: _Model, bucket: _Bucket, gamma: float) -> _Sum:
     return score
 
 
-def _conditional(logits: _Sum, log_prior: ArrayF) -> tuple[ArrayF, _Sum]:
+def _conditional(
+    logits: _Sum,
+    log_prior: ArrayF,
+) -> tuple[ArrayF, _Sum, NDArray[np.intp], ArrayF]:
     """Normalize each separator slice, retaining its large and small log terms.
 
     A later factor can cancel a huge contribution depending on a neighbor.
@@ -268,11 +271,19 @@ def _conditional(logits: _Sum, log_prior: ArrayF) -> tuple[ArrayF, _Sum]:
     peak = logits.value.max(axis=0)
     shifted = (logits.value - peak) + logits.correction
     shifted += log_prior.reshape((-1,) + (1,) * (shifted.ndim - 1))
-    local_peak = shifted.max(axis=0)
-    prob = np.exp(shifted - local_peak)
-    norm = prob.sum(axis=0)
-    prob /= norm
-    return prob, _Sum(peak, local_peak + np.log(norm))
+    modal = shifted.argmax(axis=0, keepdims=True)
+    local_peak = np.take_along_axis(shifted, modal, axis=0)[0]
+    shifted -= local_peak
+    prob = np.exp(shifted)
+    # Exclude one unit term so even a near-certain observation has the
+    # correct small negative log probability when 1 + tail rounds to 1.
+    np.put_along_axis(prob, modal, 0.0, axis=0)
+    tail = prob.sum(axis=0)
+    np.put_along_axis(prob, modal, 1.0, axis=0)
+    prob /= 1.0 + tail
+    log_norm = np.log1p(tail)
+    shifted -= log_norm
+    return prob, _Sum(peak, local_peak + log_norm), modal, shifted
 
 
 def _eliminate(
@@ -281,6 +292,7 @@ def _eliminate(
     lam: float,
     *,
     keep_conditionals: bool,
+    observe: Callable[[int, ArrayF, ArrayF], None] | None = None,
 ) -> _Pass:
     """Send log masses and conditional moments of the subtree score upward."""
     messages: dict[int, _Message] = {}
@@ -303,25 +315,30 @@ def _eliminate(
             score.merge(msg.mean, separator, bucket.scope)
             variance += _align(msg.variance, separator, bucket.scope)
 
-        conditional, log_mass = _conditional(logits, model.logs[v])
+        conditional, log_mass, modal, log_conditional = _conditional(logits, model.logs[v])
         if keep_conditionals:
             conditionals.append(conditional)
 
         # Given the separator and v, distinct eliminated subtrees are
         # independent. Total variance also includes the between-v term.
         # Center each slice at its modal policy before taking moments.
-        modal = conditional.argmax(axis=0, keepdims=True)
         reference = np.take_along_axis(score.value, modal, axis=0)[0]
-        delta = (score.value - reference) + score.correction
+        residual = np.take_along_axis(score.correction, modal, axis=0)[0]
+        delta = (score.value - reference) + (score.correction - residual)
         mean = (conditional * delta).sum(axis=0)
         delta -= mean
+        if observe is not None:
+            # d/dλ log P(v | separator) equals the subtree score given
+            # this clique minus its mean given the separator. These terms
+            # telescope to S(x) − E[S] without subtracting large offsets.
+            observe(i, log_conditional, delta)
         var = (conditional * variance + (conditional * delta) * delta).sum(axis=0)
         if bucket.parent is None:
             log_terms.extend((float(log_mass.value), float(log_mass.correction)))
-            mean_terms.extend((float(reference), float(mean)))
+            mean_terms.extend((float(reference), float(residual), float(mean)))
             variances.append(float(var))
         else:
-            mean_score = _Sum(reference, mean)
+            mean_score = _Sum(reference, residual + mean)
             mean_score.center(mean_terms)
             log_mass.center(log_terms)
             messages[i] = _Message(log_mass, mean_score, var)

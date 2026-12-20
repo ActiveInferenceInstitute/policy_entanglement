@@ -1,0 +1,129 @@
+"""Backward draws and sufficient clique counts in compact policy coordinates."""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+from math import fsum, prod
+from numbers import Integral
+
+import numpy as np
+from numpy.typing import ArrayLike, NDArray
+
+from .factor_inference import ArrayF, _bucket_score, _eliminate, _Model, _Sum
+
+_Indices = NDArray[np.int64]
+_MAX_ROWS = 1_000_000
+_MAX_CELLS = 10_000_000
+
+
+def _check_size(n_samples: int, n_streams: int) -> None:
+    if not isinstance(n_samples, Integral) or isinstance(n_samples, bool) or not 1 <= n_samples <= _MAX_ROWS:
+        raise ValueError(f"n_samples must be an integer between 1 and {_MAX_ROWS}")
+    if int(n_samples) * n_streams > _MAX_CELLS:
+        raise ValueError(f"sample matrix exceeds {_MAX_CELLS} entries")
+
+
+def _draw(
+    model: _Model,
+    gamma: float,
+    lam: float,
+    n_samples: int,
+    seed: int,
+) -> _Indices:
+    _check_size(n_samples, len(model.plan))
+    if not isinstance(seed, Integral) or isinstance(seed, bool) or seed < 0:
+        raise ValueError("seed must be a nonnegative integer")
+    rng = np.random.Generator(np.random.PCG64(int(seed)))
+    conditionals = _eliminate(model, gamma, lam, keep_conditionals=True).conditionals
+    rows = np.empty((n_samples, len(model.plan)), dtype=np.int64)
+    for bucket in reversed(model.plan):
+        v, *separator = bucket.scope
+        d = bucket.shape[0]
+        cdf = conditionals.pop().reshape(d, -1)
+        if d == 1:
+            rows[:, v] = 0
+            continue
+        np.cumsum(cdf, axis=0, out=cdf)
+        cdf /= cdf[-1, :]
+        u = rng.random(n_samples)
+        if not separator:
+            rows[:, v] = np.searchsorted(cdf[:, 0], u, side="right")
+            continue
+
+        # Each draw already has a separator assignment. Binary search its
+        # CDF column without forming an n_samples × alphabet-size array.
+        columns = np.ravel_multi_index(tuple(rows[:, k] for k in separator), bucket.shape[1:])
+        lo = np.zeros(n_samples, dtype=np.intp)
+        hi = np.full(n_samples, d - 1, dtype=np.intp)
+        for _ in range((d - 1).bit_length()):
+            mid = (lo + hi) // 2
+            right = cdf[mid, columns] <= u
+            lo = np.where(right, mid + 1, lo)
+            hi = np.where(right, hi, mid)
+        rows[:, v] = lo
+
+    # Separator lookups above use compact coordinates until the last draw.
+    for k, active in enumerate(model.active):
+        rows[:, k] = active[rows[:, k]]
+    return rows
+
+
+def _compact_rows(model: _Model, observations: ArrayLike) -> _Indices | None:
+    """Validate complete original policy indices. None denotes impossible data."""
+    if np.ma.is_masked(observations):
+        raise ValueError("observations must be complete, with no masked values")
+    if isinstance(observations, Sequence) and len(observations):
+        # Reject oversized Python row lists before allocating an object matrix.
+        _check_size(len(observations), len(model.plan))
+    # Avoid silently casting mixed boolean/integer Python rows to integers.
+    rows = np.asarray(observations, dtype=None if isinstance(observations, np.ndarray) else object)
+    if rows.ndim != 2 or rows.shape[1] != len(model.plan):
+        raise ValueError(f"observations must be a matrix with {len(model.plan)} columns")
+    _check_size(rows.shape[0], len(model.plan))
+    if rows.dtype.kind not in "iu" and (
+        rows.dtype.kind != "O" or any(not isinstance(x, Integral) or isinstance(x, bool) for x in rows.flat)
+    ):
+        raise ValueError("observations must contain integer policy indices")
+    compact = np.empty(rows.shape, dtype=np.int64)
+    for k, active in enumerate(model.active):
+        column = rows[:, k]
+        if np.any(column < 0) or np.any(column >= model.shape[k]):
+            raise ValueError(f"observations for stream {k} must be in [0, {model.shape[k]})")
+        lookup = np.full(model.shape[k], -1, dtype=np.int64)
+        lookup[active] = np.arange(len(active))
+        compact[:, k] = lookup[column.astype(np.intp, copy=False)]
+    return None if np.any(compact < 0) else compact
+
+
+@dataclass(frozen=True, slots=True)
+class _Histogram:
+    cells: NDArray[np.intp]
+    counts: _Indices
+
+    def total(self, values: ArrayF) -> float:
+        return float(np.sum(values.ravel()[self.cells] * self.counts))
+
+
+@dataclass(frozen=True, slots=True)
+class _Observations:
+    n_samples: int
+    mean_score: float
+    histograms: list[_Histogram]
+
+
+def _summarize(model: _Model, gamma: float, rows: _Indices) -> _Observations:
+    """Compile the data once. Later likelihood calls only visit occupied cells."""
+    n = len(rows)
+    score = _Sum(np.zeros(n), np.zeros(n))
+    histograms = []
+    for bucket in model.plan:
+        cells = np.ravel_multi_index(tuple(rows[:, k] for k in bucket.scope), bucket.shape)
+        counts = np.bincount(cells, minlength=prod(bucket.shape))
+        occupied = np.flatnonzero(counts)
+        histograms.append(_Histogram(occupied, counts[occupied]))
+        local = _bucket_score(model, bucket, gamma)
+        score.add(local.value.ravel()[cells])
+        score.add(local.correction.ravel()[cells])
+    mean = fsum((fsum(score.value / n), fsum(score.correction / n)))
+    return _Observations(n, mean, histograms)
