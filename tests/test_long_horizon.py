@@ -5,10 +5,16 @@ No mocks: real pymdp.agent.Agent instances drive every step.
 
 from __future__ import annotations
 
+import json
+import subprocess
+import sys
+from pathlib import Path
+
 import numpy as np
 import pytest
 
 from simulation.agents import pymdp_available
+from simulation.long_horizon_pipeline import run_long_horizon_cli
 
 if not pymdp_available():
     pytestmark = pytest.mark.skip(reason="pymdp/JAX runtime unavailable (uv sync --group sim)")
@@ -393,3 +399,103 @@ def test_tail_kl_rejects_invalid_threshold(tol: float) -> None:
             tail_window=2,
             steady_state_tol=tol,
         )
+
+
+def test_long_horizon_sampled_protocol_reuses_pure_rollout_analysis() -> None:
+    from simulation.builders import make_ising_ensemble
+    from simulation.long_horizon import analyze_rollout
+    from simulation.rollout import simulate_coupled_rollout
+
+    result = long_horizon_rollout(
+        coupling_lambda_gen=0.7,
+        gamma=1.1,
+        num_streams=2,
+        horizon=9,
+        lam=0.4,
+        seed=24,
+        tail_window=4,
+        steady_state_tol=0.01,
+        dynamics="sampled",
+    )
+    spec = make_ising_ensemble(coupling_amplitude=0.7, gamma=1.1)
+    original = simulate_coupled_rollout(spec, horizon=9, lam=0.4, seed=24, dynamics="sampled")
+    replay = analyze_rollout(original, tail_window=4, steady_state_tol=0.01)
+    assert result.dynamics == replay.dynamics == "sampled"
+    np.testing.assert_array_equal(result.joint_trajectory, replay.joint_trajectory)
+    assert result.joint_window_js == replay.joint_window_js
+
+
+def test_sampled_cli_writes_replayable_trace_separate_from_manuscript(tmp_path: Path) -> None:
+    """Run the actual launcher and check the complete record against an independent invocation."""
+    script = Path(__file__).resolve().parents[1] / "scripts" / "simulate_long_horizon.py"
+    args = [
+        "sampled",
+        "--seed",
+        "17",
+        "--horizon",
+        "6",
+        "--lam",
+        "0.75",
+        "--transition-noise",
+        "0.1",
+        "--emission-noise",
+        "0.2",
+    ]
+    folder = tmp_path / "noisy"
+    command = [sys.executable, str(script), *args, "--output-dir", str(folder)]
+    completed = subprocess.run(command, cwd=tmp_path, check=True, capture_output=True, text=True, timeout=120)
+    trace = folder / "sampled_rollout_17.json"
+    assert completed.stdout.strip() == str(trace)
+    assert list(folder.iterdir()) == [trace]
+    assert not (tmp_path / "output").exists()
+    report = json.loads(trace.read_bytes())
+    assert report["schema"] == "sampled-rollout/v1"
+    assert report["versions"]["numpy"] == np.__version__
+    assert report["agent"]["PYMDP_AGENT_POLICY_LEN"] == H.PYMDP_AGENT_POLICY_LEN
+    rollout = report["rollout"]
+    assert rollout["dynamics"] == "sampled"
+    assert (rollout["seed"], rollout["lam"]) == (17, 0.75)
+    stream = rollout["spec"]["streams"][0]
+    np.testing.assert_allclose(stream["A"][0], [0.9, 0.1])
+    np.testing.assert_allclose(stream["B"][0][0], [0.95, 0.05])
+    assert len(rollout["steps"]) == 6
+    for step in rollout["steps"]:
+        assert len(step["sampled_actions"]) == len(step["latent_states"]) == H.PYMDP_ENSEMBLE_K
+        prior = np.array(step["state_distributions"][0])
+        belief = prior * np.array(stream["A"][step["observations"][0]])
+        np.testing.assert_allclose(step["filtered_state_distributions"][0], belief / belief.sum())
+    assert report["diagnostics"]["tail_window"] == 3
+    assert len(report["diagnostics"]["joint_tail_kl"]) == 3
+    assert 0 <= report["diagnostics"]["joint_window_js"] <= np.log(2)
+    assert run_long_horizon_cli(tmp_path, args) == 0
+    replay = tmp_path / "output" / "experiments" / trace.name
+    assert replay.read_bytes() == trace.read_bytes()
+    assert not (tmp_path / "output" / "data").exists()
+    assert not (tmp_path / "output" / "simulations").exists()
+
+
+@pytest.mark.parametrize(
+    "flags",
+    [
+        ["--horizon", "1"],
+        ["--horizon", "5", "--tail-window", "6"],
+        ["--transition-noise", "nan"],
+        ["--emission-noise", "1.1"],
+        ["--lam", "inf"],
+        ["--seed", "-1"],
+    ],
+)
+def test_sampled_cli_rejects_malformed_runs_without_writing(tmp_path: Path, flags: list[str]) -> None:
+    with pytest.raises(SystemExit) as exc:
+        run_long_horizon_cli(tmp_path, ["sampled", *flags])
+    assert exc.value.code == 2
+    assert not (tmp_path / "output").exists()
+
+
+def test_sampled_cli_preserves_existing_results(tmp_path: Path) -> None:
+    path = tmp_path / "sampled_rollout_3.json"
+    path.write_text("prior run")
+    with pytest.raises(SystemExit) as exc:
+        run_long_horizon_cli(tmp_path, ["sampled", "--output-dir", str(tmp_path), "--seed", "3"])
+    assert exc.value.code == 2
+    assert path.read_text() == "prior run"

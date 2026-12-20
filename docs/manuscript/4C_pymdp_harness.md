@@ -186,7 +186,7 @@ supplement.)
 
 The $T = [[VAR:pymdp_rollout_steps]]$-step rollout uses
 $\lambda = [[VAR:pymdp_rollout_lambda:g]]$ and seed
-$[[VAR:pymdp_rollout_seed]]$. The harness initializes each stream's
+$[[VAR:pymdp_rollout_seed]]$. In the default distribution mode, the harness initializes each stream's
 environment distribution $s_0^k$ from $D^k$ and fixes the first observation
 to zero by default. At each step it performs the following operations.
 
@@ -202,8 +202,10 @@ to zero by default. At each step it performs the following operations.
    $s_{t+1}^k = B^k_{u_t^k}s_t^k$ and draws the next observation
    from $A^k s_{t+1}^k$.
 
-The environment propagates probability vectors without conditioning
-them on observations. It does not sample a latent state trajectory.
+This mode propagates probability vectors without conditioning them
+on observations. The separate sampled mode draws latent trajectories
+and updates the predictive prior from the observation history. The
+reported experiment uses the distribution mode.
 `RolloutStep.state_distributions` stores these vectors before each
 action. The fixed seed makes the draws reproducible, as checked by
 `tests/test_simulation_pymdp.py::test_simulate_coupled_rollout_deterministic_under_fixed_seed`.

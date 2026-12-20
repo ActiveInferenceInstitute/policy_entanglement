@@ -56,7 +56,13 @@ def make_ising_ensemble(*, coupling_amplitude: float | None = None,
                         coupling_lambda: float | None = None,
                         preference_strength: float = 1.0,
                         num_streams: int = 2, gamma: float = 1.0) -> CoupledEnsembleSpec
+def with_uniform_noise(spec: CoupledEnsembleSpec, *, transition_noise: float = 0.0,
+                       emission_noise: float = 0.0) -> CoupledEnsembleSpec
 ```
+
+`with_uniform_noise` mixes each transition column in `B` and emission
+column in `A` with the uniform distribution on its output axis. Each
+mixing weight must lie in `[0, 1]`. The original kernels are unchanged.
 
 ### `agents.py`
 
@@ -272,7 +278,13 @@ Long-horizon coupled rollout orchestration consumed by
 ```python
 def figure_metadata_snapshot(project_root: Path, source_function: str, **extra) -> dict[str, str]
 def run_long_horizon_pipeline(project_root: Path) -> int
+def run_long_horizon_cli(project_root: Path, argv: list[str]) -> int
 ```
+
+Passing an empty argument list runs the configured figure pipeline.
+The [`sampled` subcommand](../simulation/pomdp_simulation.md#sampled-experiment-cli)
+writes a separate `sampled-rollout/v1` JSON experiment with the model
+tensors, package versions, step records and joint diagnostics.
 
 ### `multi_k_pipeline.py`
 
@@ -287,6 +299,8 @@ def run_multi_k_pipeline(project_root: Path) -> int
 ### `rollout.py`
 
 ```python
+RolloutDynamics = Literal["distribution", "sampled"]
+
 @dataclass(frozen=True)
 class RolloutStep:
     t: int; observations: tuple[int, ...]
@@ -294,26 +308,38 @@ class RolloutStep:
     coupled_joint: ArrayF
     sampled_actions: tuple[int, ...]; total_correlation: float
     state_distributions: tuple[ArrayF, ...] = ()
+    latent_states: tuple[int, ...] = ()
+    filtered_state_distributions: tuple[ArrayF, ...] = ()
 
 @dataclass(frozen=True)
 class Rollout:
     steps: tuple[RolloutStep, ...]
     spec: CoupledEnsembleSpec; lam: float; seed: int
+    dynamics: RolloutDynamics = "distribution"
     def total_correlations() -> ArrayF
     def joint_trajectory() -> ArrayF
 
 def simulate_coupled_rollout(spec, *, horizon: int = 8, lam: float = 1.0,
                              seed: int = 0,
                              initial_observations: Sequence[int] | None = None,
-                             on_step: Callable[[RolloutStep], None] | None = None
-                             ) -> Rollout
+                             on_step: Callable[[RolloutStep], None] | None = None,
+                             dynamics: RolloutDynamics = "distribution") -> Rollout
 ```
 
-The generator stores each stream's pre-action environment distribution in
-`state_distributions`. Its first value is `D`. Policy inference uses the
-fixed prior `D` at every step, allowing the same stream to reuse its result
-for a repeated observation. Actions and observations are sampled with the
-local seeded generator. See the [replay protocol](../simulation/pomdp_simulation.md#replay-and-interpretation).
+`dynamics="distribution"` preserves the original draw order, fixed `D`
+agent priors and zero default initial observations. `state_distributions`
+records the pre-action environment laws. `latent_states` and
+`filtered_state_distributions` are empty.
+
+`dynamics="sampled"` draws actual latent states using `D` and
+`B[:, previous_state, action]`, then observations using `A[:, state]`.
+Supplying `initial_observations` conditions the initial draw on that
+evidence. Zero-probability evidence raises `ValueError`. Each step
+records the pre-action latent state, the predictive prior in
+`state_distributions` and the Bayes posterior given the current
+observation in `filtered_state_distributions`. See the
+[replay protocol](../simulation/pomdp_simulation.md#replay-and-interpretation)
+for the independent random channels and an executable example.
 
 ### `sweep.py`
 
@@ -393,10 +419,16 @@ class LongHorizonResult:
     habit_accumulation: bool
     steady_state_tol: float
     tail_window: int
+    dynamics: RolloutDynamics = "distribution"
+    @property
+    def joint_tail_kl(self) -> ArrayF: ...
+    @property
+    def joint_window_js(self) -> float | None: ...
 
+def analyze_rollout(rollout: Rollout, *, tail_window: int, steady_state_tol: float) -> LongHorizonResult
 def long_horizon_rollout(
     *, coupling_lambda_gen, gamma, num_streams, horizon, lam, seed,
-    tail_window, steady_state_tol, progress_callback=None,
+    tail_window, steady_state_tol, progress_callback=None, dynamics="distribution",
 ) -> LongHorizonResult
 def long_horizon_summary(result: LongHorizonResult) -> dict[str, float]
 def trajectory_tc_nonneg(result, atol=1e-9) -> bool
@@ -412,6 +444,15 @@ def tail_window_kl_statistics(
 ) -> tuple[tuple[ArrayF, ...], tuple[float, ...], tuple[float, ...],
            tuple[float, ...], tuple[float, ...], tuple[float, ...]]
 ```
+
+`long_horizon_rollout` builds the Ising ensemble. For a custom model, pass
+a `Rollout` from `simulate_coupled_rollout` to `analyze_rollout`. This NumPy reduction
+requires at least two steps, valid joint probability tensors, an integer
+window from one through the horizon and a finite nonnegative threshold.
+`joint_tail_kl` gives one divergence per tail step to the mean tail joint.
+`joint_window_js` compares mean joints between the last two disjoint windows
+of length `tail_window`, returning `None` if they do not both fit. Both
+use nats and leave the legacy marginal threshold unchanged.
 
 `joint_trajectory` keeps the full dense joint path so
 `recompute_total_correlations` can recompute `I(q_t)` directly from
