@@ -596,9 +596,9 @@ class TestSimulatePymdpCLI:
           the stable skip message on stdout.
         """
         script_path = PROJECT_ROOT / "scripts" / "simulate_pymdp.py"
-        try:
-            import pymdp  # noqa: F401
-        except ImportError:
+        from simulation.agents import pymdp_available
+
+        if not pymdp_available():
             # pymdp absent: exercise the real no-pymdp path via subprocess.
             result = subprocess.run(
                 [sys.executable, str(script_path)],

@@ -2,7 +2,13 @@
 
 from __future__ import annotations
 
+import json
+from importlib.metadata import Distribution, distribution
+from importlib.util import find_spec
+from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
+from urllib.request import url2pathname
 
 import numpy as np
 from numpy.typing import NDArray
@@ -18,8 +24,47 @@ PYMDP_INSTALL_HINT = (
 )
 jnp: Any
 
+
+def _pymdp_source_roots(dist: Distribution) -> tuple[Path, ...]:
+    """PEP 610 editable installs can record a loader instead of Python files."""
+    raw = dist.read_text("direct_url.json")
+    if not raw:
+        return ()
+    info = json.loads(raw)
+    if not isinstance(info, dict) or not isinstance(info.get("url"), str):
+        return ()
+    directory = info.get("dir_info")
+    if not isinstance(directory, dict) or directory.get("editable") is not True:
+        return ()
+    url = urlsplit(info["url"])
+    if url.scheme != "file" or url.netloc not in {"", "localhost"}:
+        return ()
+    root = Path(url2pathname(url.path))
+    return (root, root / "src") if root.is_absolute() else ()
+
+
+def _check_pymdp_origin() -> None:
+    """Check the package before resolving its child, which can import the parent."""
+    dist = distribution("inferactively-pymdp")
+    records = {str(file) for file in dist.files or ()}
+    roots = _pymdp_source_roots(dist)
+    for name, relative in (("pymdp", "pymdp/__init__.py"), ("pymdp.agent", "pymdp/agent.py")):
+        spec = find_spec(name)
+        origin = spec.origin if spec else None
+        expected = [root / relative for root in roots]
+        if relative in records:
+            expected.append(Path(str(dist.locate_file(relative))))
+        if not origin or not any(Path(origin).resolve() == path.resolve() for path in expected):
+            raise ImportError(f"{name} at {origin!r} is not owned by inferactively-pymdp")
+
+
 try:
     import warnings
+
+    try:
+        _check_pymdp_origin()
+    except (OSError, ValueError) as exc:
+        raise ImportError(f"Cannot verify inferactively-pymdp metadata: {exc}") from exc
 
     import jax
     import jax.numpy
@@ -41,14 +86,15 @@ try:
     from pymdp.agent import Agent
 
     _HAS_PYMDP = True
-except ImportError:  # pragma: no cover - covered by skip in tests
+except ImportError as exc:
+    PYMDP_INSTALL_HINT = f"{PYMDP_INSTALL_HINT}. {exc}"
     _HAS_PYMDP = False
     Agent = None
     jnp = None
 
 
 def pymdp_available() -> bool:
-    """Return whether the pymdp import/API is available, not a version check."""
+    """Check for a distribution-owned pymdp Agent and JAX. The lock controls versions."""
     return _HAS_PYMDP
 
 

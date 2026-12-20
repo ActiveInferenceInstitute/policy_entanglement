@@ -25,7 +25,11 @@ Companion: [`../simulation/pomdp_simulation.md`](../simulation/pomdp_simulation.
 (`uv sync --group sim`) that provides the `pymdp` import/API; the
 agent / inference / rollout modules raise
 `ModuleNotFoundError(PYMDP_INSTALL_HINT)` when it is missing.
-`pymdp_available()` checks import availability, not exact installed-version identity.
+Before importing the Agent, the adapter checks that `inferactively-pymdp` owns
+the resolved `pymdp/__init__.py` and `pymdp/agent.py` paths. It accepts recorded
+distribution files and local PEP 610 editable installs with flat or `src/` layouts.
+`pymdp_available()` returns false for unverified paths or missing optional imports.
+The lock controls versions. This check does not verify file contents.
 
 ### `specs.py`
 
