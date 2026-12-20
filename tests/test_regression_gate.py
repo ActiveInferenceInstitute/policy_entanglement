@@ -500,6 +500,7 @@ def test_fresh_snapshot_cannot_reuse_old_coverage(
         with pytest.raises(ValueError, match="did not produce fresh coverage"):
             rg._test_metrics(report, project_root=tmp_path, coverage_path=coverage)
     else:
+        assert report["selection"]["selected_sha256"] == report["selection"]["collected_sha256"]
         _validate_selection(report["selection"], 1, marker="", log=(reports / "pytest.log").read_text())
         _validate_coverage_scope(tmp_path, coverage)
         assert report["project"]["coverage_percent"] == 100.0
@@ -580,7 +581,10 @@ def test_real_cli_pins_selection_and_branch_coverage_despite_local_configs(tmp_p
     report = json.loads((reports / "test_results.json").read_text())
     log = (reports / "pytest_regression_gate.log").read_text()
     assert report["project"]["failed"] == 1 and report["project"]["passed"] == 1, log
+    names = [b"tests/test_local.py::test_" + n for n in (b"failure", b"keep", b"slow")]
     assert report["selection"] == {
+        "collected_sha256": hashlib.sha256(b"\0".join(names)).hexdigest(),
+        "selected_sha256": hashlib.sha256(b"\0".join(names[:2])).hexdigest(),
         "config": "pyproject.toml",
         "keyword": "",
         "markexpr": "not slow",
@@ -591,6 +595,72 @@ def test_real_cli_pins_selection_and_branch_coverage_despite_local_configs(tmp_p
         "slow_selected": 0,
     }
     _validate_selection(report["selection"], 2, marker="not slow", log=log)
+    for bad in (None, "Z" * 64, report["selection"]["collected_sha256"]):
+        with pytest.raises(ValueError, match="fingerprint"):
+            _validate_selection({**report["selection"], "selected_sha256": bad}, 2)
     _validate_coverage_scope(tmp_path, reports / "coverage.json")
     with pytest.raises(ValueError, match="log disagrees"):
         _validate_selection(report["selection"], 2, marker="not slow", log=log.replace("1 deselected", "2 deselected"))
+
+
+@pytest.mark.parametrize(
+    "damage",
+    [
+        "executed_lines",
+        "missing_lines",
+        "missing_branches",
+        "executed_branches",
+        "overlap",
+        "duplicate",
+        "excluded",
+        "aggregate",
+        "bool",
+        "empty",
+    ],
+)
+def test_coverage_details_must_support_claimed_totals(tmp_path: Path, damage: str) -> None:
+    source = tmp_path / "src/example.py"
+    source.parent.mkdir()
+    source.write_text("def f(a):\n    if a:\n        return 1\n    return 0\n")
+    summary = dict(
+        num_statements=4,
+        covered_lines=3,
+        missing_lines=1,
+        excluded_lines=0,
+        num_branches=2,
+        covered_branches=1,
+        missing_branches=1,
+        percent_covered=100 * 4 / 6,
+    )
+    module = dict(
+        summary=summary,
+        executed_lines=[1, 2, 3],
+        missing_lines=[4],
+        excluded_lines=[],
+        executed_branches=[[2, 3]],
+        missing_branches=[[2, 4]],
+    )
+    data = {"meta": {"branch_coverage": True}, "totals": summary.copy(), "files": {"src/example.py": module}}
+    report = tmp_path / "coverage.json"
+    report.write_text(json.dumps(data))
+    _validate_coverage_scope(tmp_path, report)
+    if damage == "overlap":
+        module["missing_lines"] = [1]
+    elif damage == "duplicate":
+        module["executed_lines"] = [1, 2, 2]
+    elif damage == "bool":
+        module["executed_branches"] = [[True, 3]]
+    elif damage == "excluded":
+        module["excluded_lines"] = [3]
+    elif damage == "aggregate":
+        data["totals"]["missing_lines"] = 1_000_000
+    elif damage == "empty":
+        for field in summary:
+            summary[field] = 100 if field == "percent_covered" else 0
+        data["totals"] = summary.copy()
+        module.update(executed_lines=[], missing_lines=[], executed_branches=[], missing_branches=[])
+    else:
+        module[damage] = []
+    report.write_text(json.dumps(data))
+    with pytest.raises(ValueError, match="coverage"):
+        _validate_coverage_scope(tmp_path, report)

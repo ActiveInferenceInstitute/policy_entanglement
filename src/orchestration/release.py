@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import shlex
 import stat
 import subprocess
@@ -14,6 +15,7 @@ from typing import Any
 
 from gates.regression_gate import _regression_floors, _test_metrics
 from gates.regression_pytest import (
+    _captured_output,
     _file_digest,
     _pytest_arguments,
     _source_digest,
@@ -24,6 +26,7 @@ from gates.regression_pytest import (
 )
 from manuscript.meta_files import manuscript_bodies, require_current_bodies
 
+from .build_pdf import _combined_markdown, _discover_manuscript_files
 from .manifest import _STUDIO_OUTPUTS, _check_release_seal, _VerifiedManifest, _verify_inventory
 
 # These tracked documents are products of this very run. Their own freshness
@@ -186,6 +189,7 @@ class _ReleaseRun:
         ]
         if stale:
             raise ValueError(f"missing, empty or unchanged release outputs: {sorted(stale)}")
+        _verify_manuscript(self.root)
         return self.source
 
 
@@ -236,6 +240,10 @@ def _verify_regression(root: Path, commit: str) -> tuple[dict[str, int], float]:
         type(tests["project"].get(key)) is not int or tests["project"][key] != count for key, count in counts.items()
     ):
         raise ValueError("pytest log disagrees with reported test outcomes")
+    capture = reports / "pytest_regression_gate_capture"
+    streams = (capture / "stdout.txt", capture / "stderr.txt")
+    if not all(path.is_file() for path in streams) or _captured_output(capture) != log:
+        raise ValueError("pytest log disagrees with raw capture")
     report = reports / "dashboard_invariants.txt"
     pair = count_invariants(report)
     if not pair or pair[0] != pair[1] or pair[0] < int(baseline["invariant_count_min"]):
@@ -244,7 +252,14 @@ def _verify_regression(root: Path, commit: str) -> tuple[dict[str, int], float]:
     if embedded_git_rev(report) != tests["git_rev"] or dashboard["git_rev"] != tests["git_rev"]:
         raise ValueError("dashboard and pytest revisions disagree")
     invariants = dashboard["invariants"]
-    if len(invariants) != pair[1] or any(row["passed"] is not True for row in invariants):
+    rows = re.findall(r"(?m)^[ \t]*\[(PASS|FAIL)\][ \t]+(\S+)", report.read_text(encoding="utf-8"))
+    if (
+        len(rows) != pair[1]
+        or len({name for _, name in rows}) != pair[1]
+        or any(result != "PASS" for result, _ in rows)
+        or [row.get("name") for row in invariants] != [name for _, name in rows]
+        or any(row["passed"] is not True for row in invariants)
+    ):
         raise ValueError("dashboard payload disagrees with the invariant report")
     return counts, percent
 
@@ -268,51 +283,15 @@ def _verify_mathlib(root: Path) -> None:
             raise ValueError(f"unexpected Mathlib axiom in {group} ledger")
 
 
-def _verify_viewer_inputs(name: str, bundle: dict[str, Any]) -> None:
-    """Cross-check input digests, grids and endpoint decisions before rendering."""
-    from dashboard_types.observations import StudioGrid
-
-    for key, case in bundle["cases"].items():
-        if hashlib.sha256(case["input_json"].encode()).hexdigest() != case["sha256"]:
-            raise ValueError(f"{name} input digest mismatch for {key}")
-        if name == "policy_lab":
-            if (
-                case["spec"] != json.loads(case["input_json"])
-                or len(case["rows"]) != case["grid"]["steps"]
-                or len(case["rows"]) < 2
-                or case["rows"][0]["lambda"] != 0
-                or case["rows"][-1]["lambda"] != case["grid"]["stop"]
-            ):
-                raise ValueError(f"inconsistent lab sweep for {key}")
-            continue
-        grid = StudioGrid(**bundle["grid"])
-        if key == "path":
-            horizon = len(case["evidence"])
-        else:
-            if hashlib.sha256(case["csv"].encode()).hexdigest() != case["csv_sha256"]:
-                raise ValueError(f"studio CSV digest mismatch for {key}")
-            horizon = len(case["csv"].splitlines()) - 1
-        looks = case["checkpoints"]
-        if not looks or horizon <= 0 or looks[-1]["horizon"] != horizon:
-            raise ValueError(f"incomplete studio checkpoints for {key}")
-        for look in looks:
-            profile = look["profile"]
-            if len(profile) != grid.profile_points or profile[0]["lam"] != 0 or profile[-1]["lam"] != grid.max_lambda:
-                raise ValueError(f"inconsistent studio profile for {key}")
-            if key == "path":
-                flags = [profile[i]["log_likelihood"] >= look["log_threshold"] for i in (0, -1)]
-            else:
-                flags = [profile[i]["relative"] >= look["relative_log_threshold"] for i in (0, -1)]
-            if look["endpoint_accepted"] != flags or any(type(flag) is not bool for flag in look["endpoint_accepted"]):
-                raise ValueError(f"inconsistent studio endpoint decisions for {key}")
-
-
 def _verify_viewers(root: Path) -> None:
     from dashboard_types.experiment import lab_presets
     from dashboard_types.lab import render_lab
     from dashboard_types.studio import render_studio
 
-    presets = set(lab_presets())
+    from .release_viewers import _verify_viewer_inputs
+
+    specs = lab_presets()
+    presets = set(specs)
     for name, schema, cases, render in (
         ("policy_lab", "policy-lab/v1", presets, render_lab),
         ("inference_studio", "inference-studio/v1", (presets - {"chain"}) | {"path"}, render_studio),
@@ -322,14 +301,14 @@ def _verify_viewers(root: Path) -> None:
             raise ValueError(f"invalid {name} data schema or empty cases")
         if set(bundle["cases"]) != cases:
             raise ValueError(f"invalid {name} release cases, expected {sorted(cases)}")
-        _verify_viewer_inputs(name, bundle)
+        _verify_viewer_inputs(name, bundle, specs)
         if (root / f"output/web/{name}.html").read_bytes() != render(bundle).encode():
             raise ValueError(f"{name} HTML does not embed the recorded data in the current viewer")
 
 
 def _verify_readiness(root: Path, snapshot: _VerifiedManifest, counts: dict[str, int], percent: float) -> None:
-    from manuscript.readiness_audit import _runtime_budget
-    from manuscript.status import format_test_summary
+    from manuscript.readiness_audit import ReadinessSnapshot, _runtime_budget
+    from manuscript.status import ProjectStatus, _parse_latex_pdf_log, format_test_summary
 
     payload = _object(root / "output/reports/release_readiness.json")
     if payload.get("runtime_budget") != _runtime_budget(snapshot.stages, snapshot.total, manifest_present=True):
@@ -378,6 +357,48 @@ def _verify_readiness(root: Path, snapshot: _VerifiedManifest, counts: dict[str,
     ):
         raise ValueError("readiness PDF evidence is incomplete")
 
+    # Repeat the file-based audits from the sealed inputs, without invoking pdfinfo or Lean.
+    try:
+        pages, size = _parse_latex_pdf_log(root / _PDF)
+    except RuntimeError as exc:
+        raise ValueError("readiness PDF page count missing from LaTeX log") from exc
+    status = ProjectStatus(
+        tests_total=counts["total"],
+        tests_passed=counts["passed"],
+        tests_skipped=counts["skipped"],
+        tests_failed=counts["failed"],
+        coverage_percent=percent,
+        pdf_pages=pages,
+        pdf_size_bytes=size,
+        tests_collected=collected,
+    )
+    pngs = sorted((root / "output/figures").glob("*.png"))
+    observed = ReadinessSnapshot.capture(root, status, pngs, runtime_budget=payload["runtime_budget"])
+    expected = {
+        "artifacts": {
+            "pipeline_manifest_present": True,
+            "png_figures": len(pngs),
+            "rendered_manuscript_markdown": sum(1 for _ in (root / "output/manuscript").glob("*.md")),
+            "simulation_csv_sidecars": observed.csv_count,
+        },
+        "mathlib_proofs": observed.mathlib,
+        "theorems": observed.theorems,
+        "figure_audit": observed.figure_audit,
+        "pdf_audit": observed.pdf_audit,
+        "pdf": {"pages": pages, "size_bytes": size, "size_mb": status.pdf_size_mb, "summary": status.pdf_summary},
+    }
+    # JSON equality preserves the distinction between numbers and boolean success flags.
+    for key, value in expected.items():
+        if json.dumps(payload[key], sort_keys=True) != json.dumps(value, sort_keys=True):
+            raise ValueError(f"readiness {key} disagrees with release artifacts")
+
+
+def _verify_manuscript(root: Path) -> None:
+    require_current_bodies(root)
+    sources = _discover_manuscript_files(root / "output/manuscript")
+    if _combined_markdown(sources) != (root / "output/pdf/_combined_manuscript.md").read_bytes():
+        raise ValueError("rendered manuscript bodies do not reproduce combined Markdown")
+
 
 def _verify_release(root: Path, scripts: tuple[str, ...]) -> dict[str, object]:
     snapshot = _verify_inventory(root, hash_all=True)
@@ -392,7 +413,7 @@ def _verify_release(root: Path, scripts: tuple[str, ...]) -> dict[str, object]:
         raise ValueError(f"missing or empty release artifacts: {missing}")
     counts, percent = _verify_regression(root, commit)
     _verify_mathlib(root)
-    require_current_bodies(root)
+    _verify_manuscript(root)
     _verify_viewers(root)
     _verify_readiness(root, snapshot, counts, percent)
     return {

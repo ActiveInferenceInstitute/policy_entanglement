@@ -87,6 +87,13 @@ replay and comparison. The estimator uses the observed choices and
 history-specific base policies. The JSON input limit is 16 MiB and the
 viewer accepts at most 4,096 decisions.
 
+Replay uses the regenerated joint model at every checkpoint. A stored
+score within the replay tolerance can pass the file check, but it does
+not replace the reconstructed score in a prefix fit. Compare cumulative
+log gains directly with the mixture cutoff to check acceptance at zero.
+Subtracting two rounded, large negative log likelihoods can reverse a
+decision at the boundary.
+
 ## Interpret the uncertainty
 
 Choose `--max-lambda` (default 4), `--profile-points` (default 81,
@@ -120,6 +127,13 @@ of a flat maximum is arbitrary. Excluding zero is evidence against this fixed ba
 rescaling of λ leaves the law unchanged.
 
 ## Export and verify
+
+The Studio and Lab commands require distinct, regular destinations
+for the page and sidecar. Neither may alias an input. They stage both
+files before replacing either one and roll back the sidecar on a page
+replacement error. Use a dedicated directory with a single writer.
+Each rename is atomic, but a crash or a concurrent reader can still
+expose a mixed pair. Verify the saved bundle before distributing it.
 
 **Export** saves a profile CSV, a checkpoint CSV, the compact input JSON,
 the normalized observations CSV when applicable, or the entire study.

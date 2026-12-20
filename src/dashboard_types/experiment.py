@@ -13,7 +13,9 @@ from typing import Any, TypedDict
 
 import numpy as np
 
+from lean._numeric_json import _canonical_input
 from lean.factor_inference import CouplingFactor, calibrate_expected_score, infer_factored
+from lean.joint_dist import _as_float64, _check_unmasked
 
 _Spec = dict[str, Any]
 _ALIGN = [[1, -1], [-1, 1]]
@@ -49,10 +51,11 @@ def lab_presets() -> dict[str, _Spec]:
 
 def _numbers(values: Any, shape: tuple[int, ...]) -> np.ndarray:
     # Check before coercion so a mixed [true, 0.5] cannot silently become [1, 0.5].
+    _check_unmasked(values)
     raw = np.asarray(values, dtype=object)
     if raw.shape != shape or any(type(v) not in (int, float) for v in raw.flat):
         raise ValueError(f"expected a numeric array with shape {shape}")
-    arr = raw.astype(float)
+    arr = _as_float64(raw)
     if not np.isfinite(arr).all():
         raise ValueError(f"expected a finite numeric array with shape {shape}")
     return arr
@@ -154,7 +157,7 @@ def run_experiment(spec: _Spec, *, steps: int = 81, stop: float = 4, target_scor
                 "pairs": [p.tolist() for p in q.factor_marginals],
             }
         )
-    fingerprint = json.dumps(spec, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
+    fingerprint = _canonical_input(spec).encode()
     return {
         "spec": json.loads(fingerprint),
         "input_json": fingerprint.decode(),

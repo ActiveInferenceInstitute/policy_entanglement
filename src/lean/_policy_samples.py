@@ -11,7 +11,7 @@ from numbers import Integral
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
-from .factor_inference import ArrayF, _bucket_score, _eliminate, _Model, _Sum
+from .factor_inference import _bucket_score, _eliminate, _Model, _Sum
 from .joint_dist import _check_unmasked
 
 _Indices = NDArray[np.int64]
@@ -114,11 +114,8 @@ class _Histogram:
     cells: NDArray[np.intp]
     counts: _Indices
 
-    def total(self, values: ArrayF) -> float:
-        return float(np.sum(values.ravel()[self.cells] * self.counts))
-
-    def log_parts(self, table: _Sum) -> tuple[float, ...]:
-        """Accumulate observed log probabilities without dropping small tilts.
+    def sum_parts(self, table: _Sum) -> tuple[float, ...]:
+        """Accumulate observed log probabilities or gradients with residuals.
 
         Split the large term before multiplying by an integer count. With
         at most 10^6 rows, each product then needs at most 32 + 20 bits.

@@ -5,6 +5,10 @@ each run. This page records how the project changed.
 
 ## Unreleased — estimation from observed policies
 
+- Preserve small score and cost contrasts, handle rare observations and reject unresolved fits. Use one replay model for all trajectory checkpoints.
+- Validate nested masks and numeric tokens before conversion. Stage both viewer exports and restore the previous sidecar on a page replacement error.
+- Cross-check release trajectories, rendered sections, PDF inventory, readiness details, dashboard rows, raw pytest streams and coverage details. Record test selection fingerprints.
+
 - Estimate a common coupling from complete independent draws or conditional decisions. Sample sparse factor models without materializing the joint distribution. Replay saved trajectories with optional policy-agent verification.
 - Inspect estimates and finite-mixture confidence sets at increasing sample sizes in the offline [Inference Studio](guides/inference_studio.md). Export profiles, observations, original model or trace, and machine-readable checkpoints.
 - Prove observational equivalence, scalar identifiability, constrained likelihood maximization and a finite-horizon crossing bound in Mathlib. Clarify what joint policy data can recover in the manuscript.

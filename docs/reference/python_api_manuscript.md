@@ -583,7 +583,9 @@ def build_plan(*, stages, mathlib, pdf, readiness, parallel_stems, validators,
 `write_manifest` accepts a run summary with `stages` and `total_wall_s` and
 atomically replaces the Markdown file. The full pipeline uses a single
 `ReleaseInventory` instance for its provisional and final manifests.
-The guard compares full digests and paths for every artifact except
+`capture_rendering(project_root)` records the rendered sections and PDF
+files after assembly. The provisional snapshot must still contain the
+same rendering. Across regression the guard compares full digests and paths for every artifact except
 explicitly named late reports and captures. `parse_stage_timings` rejects
 ambiguous timing evidence. `check_stage_outputs` requires the page and
 JSON sidecar for each selected interactive viewer. A successful full
@@ -597,7 +599,8 @@ or unsupported entries.
 MANIFEST_STAGE_RE: re.Pattern[str]
 MANIFEST_TOTAL_RE: re.Pattern[str]
 class StageSummary(TypedDict): ...
-class ReleaseInventory: ...
+class ReleaseInventory:
+    def capture_rendering(self, project_root: Path) -> None: ...
 def write_manifest(*, project_root: Path, run_summary: dict[str, object], hash_all: bool = False,
                    provisional: bool = False, release_source: tuple[str, str] | None = None,
                    release_inventory: ReleaseInventory | None = None) -> Path
@@ -612,7 +615,10 @@ def verify_manifest(project_root: Path, *, hash_all: bool = False) -> dict[str, 
 from the live stage registry and delegates to this module. It checks the
 saved full inventory, source revision and inputs, key artifact paths, and
 agreement among the regression, dashboard, viewer, proof and readiness
-records. Success returns `release_verified=True` plus the commit, input
+records. The [viewer verifier](../../src/orchestration/release_viewers.py)
+replays the stored action trace, derives the required checkpoints from
+the data and checks consistency across the grid, fits and predictions.
+Success returns `release_verified=True` plus the commit, input
 digest, test and inventory counts and coverage. Invalid records raise
 `ValueError`. File access failures may raise `OSError`. See the
 [release guide](../guides/gate.md#verify-a-full-release) for limits.

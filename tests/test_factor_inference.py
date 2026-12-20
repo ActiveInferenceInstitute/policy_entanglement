@@ -461,3 +461,33 @@ def test_large_constant_cost_product_residual_is_an_absolute_offset(preference):
 def test_unrepresentable_input_integer_cannot_silently_erase_contrast(score):
     with pytest.raises(ValueError, match="exactly representable"):
         infer_factored([np.ones(2)], [np.zeros(2)], [CouplingFactor((0,), score)], 1.0, 1.0)
+
+
+@pytest.mark.parametrize("sign", [-1, 1])
+@pytest.mark.parametrize("preference", [False, True])
+def test_huge_product_residual_shared_by_only_the_competing_policies(preference, sign):
+    # The first and last cells tie on the large term. The middle one is
+    # negligible but has a different residual after multiplication by γ.
+    j = sign * np.array([0.0, 0.0, 1.0])
+    costs = np.array([1e34, 2e34, 1e34])
+    g = np.zeros(3) if preference else costs
+    kc = sign * costs if preference else np.zeros(3)
+    lam = sign * log(3)
+    priors = [np.ones(3)]
+    result = infer_factored(priors, [g], [CouplingFactor((0,), j, kc)], 1.1, lam)
+    dense = entangled_posterior(priors, [g], j, kc, 1.1, lam)
+    assert_allclose(result.marginals[0], [0.25, 0.0, 0.75], rtol=0, atol=1e-12)
+    assert_allclose(dense, result.marginals[0], rtol=0, atol=1e-12)
+    assert_allclose(result.score_variance, 0.1875, rtol=0, atol=1e-12)
+
+
+@pytest.mark.parametrize("parameter", ["gamma", "lam"])
+def test_unrepresentable_integer_scale_cannot_silently_change_the_law(parameter):
+    scales = {"gamma": 1, "lam": 1}
+    scales[parameter] = 2**53 + 1
+    prior, costs = [np.ones(2)], [np.zeros(2)]
+    j, kc = np.array([0, 2**53]), np.array([0, 1])
+    with pytest.raises(ValueError, match=parameter):
+        infer_factored(prior, costs, [CouplingFactor((0,), j, kc)], **scales)
+    with pytest.raises(ValueError, match=parameter):
+        entangled_posterior(prior, costs, j, kc, **scales)

@@ -307,13 +307,26 @@ exit indicates missing or inconsistent evidence. Checks cover the following.
   The gate requires branch measurement, reconciles covered source paths
   and totals, and checks the slow-marker split. The log and report
   distinguish collected, deselected, selected, passed and skipped tests.
-  These counts start at pytest collection. They cannot detect an
-  undiscovered test file or authenticate third-party plugins.
+  To compare two runs, check `collected_sha256` and `selected_sha256`
+  in the selection record. Each hashes the sorted UTF-8 pytest node IDs
+  joined by a NUL byte, retaining duplicates. These fingerprints describe
+  the collection hook before and after filtering. Compare them against
+  a trusted run with the same test tree, plugins and environment.
+  They cannot identify an undiscovered file on their own or authenticate
+  third-party plugins. The verifier also reconciles the bounded log with
+  captured stdout and stderr, and line and branch counts with the detailed
+  coverage arrays and totals.
 - PDF assembly and release verification compare the rendered manuscript
   bodies with the current sources. Full releases require all body sources
   to be tracked. A retired file stops the run and
   stays on disk for inspection.
-- The full run retains a SHA-256 inventory across regression. Only
+  Verification recombines the rendered sections in publication order
+  and compares the result with the saved combined Markdown. The full
+  pipeline also compares the manuscript and PDF inventory at the end
+  of PDF assembly with the snapshot before regression.
+- The full run retains a SHA-256 inventory across regression. It excludes
+  `output/MANIFEST.md` itself and macOS `.DS_Store` metadata. A nested
+  `MANIFEST.md` is an ordinary artifact. Only
   regression reports, process capture logs and final readiness reports
   named in [the manifest writer](../../src/orchestration/manifest.py)
   may change after the provisional snapshot. An added, removed or
@@ -322,8 +335,15 @@ exit indicates missing or inconsistent evidence. Checks cover the following.
   viewers from the saved JSON. It requires matching bytes, all default
   release cases, input digests, grid sizes, checkpoint endpoint decisions,
   complete axiom lists and consistent readiness results.
-  Rechecking saved bytes is a consistency check. Independent validation
-  of the models and build environment remains a separate task.
+  The [viewer checks](../../src/orchestration/release_viewers.py)
+  derive the expected checkpoints from the input, compare the grid
+  coordinates and reconcile likelihoods and gains. For the sampled
+  path they replay actions with the recorded agent marginals and check
+  step values to an absolute tolerance of `1e-9`. They do not rerun the
+  agent or independently refit every CSV.
+- Readiness details must agree with proof results, rendered section
+  counts and PDF artifacts. Dashboard checks compare the ordered names
+  and status of each invariant across the saved formats.
 
 ### What this evidence covers
 

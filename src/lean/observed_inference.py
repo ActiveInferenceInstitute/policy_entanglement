@@ -17,6 +17,7 @@ import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
 from ._policy_samples import _compact_rows, _draw, _Observations, _parts, _score_extreme, _summarize
+from .coupling import _scalar
 from .factor_inference import (
     ArrayF,
     CouplingFactor,
@@ -29,10 +30,11 @@ from .factor_inference import (
     _prepare,
     _Sum,
 )
+from .joint_dist import _as_float64
 
 
 def _check_alpha(alpha: float) -> None:
-    if not 0 < alpha < 1:
+    if not 0 < _scalar(alpha, "alpha") < 1:
         raise ValueError("alpha must be strictly between zero and one")
 
 
@@ -44,7 +46,7 @@ def mixture_log_threshold(log_likelihoods: Sequence[float], alpha: float) -> tup
     if its log likelihood is at least log_mixture + log(alpha).
     """
     _check_alpha(alpha)
-    values = np.asarray(log_likelihoods, dtype=float)
+    values = _as_float64(log_likelihoods)
     if values.ndim != 1 or not values.size or not np.isfinite(values).all():
         raise ValueError("log_likelihoods must be a nonempty vector of finite values")
     peak = float(values.max())
@@ -54,13 +56,14 @@ def mixture_log_threshold(log_likelihoods: Sequence[float], alpha: float) -> tup
 
 
 def _check_search(bracket: tuple[float, float], lambda_tolerance: float, max_iterations: int) -> tuple[float, float]:
-    if len(bracket) != 2 or not all(map(isfinite, bracket)) or not bracket[0] < bracket[1]:
+    if len(bracket) != 2 or not bracket[0] < bracket[1]:
         raise ValueError("bracket must contain two finite, strictly increasing endpoints")
-    if not isfinite(lambda_tolerance) or lambda_tolerance <= 0:
+    low, high = (_scalar(x, "bracket endpoint") for x in bracket)
+    if _scalar(lambda_tolerance, "lambda_tolerance") <= 0:
         raise ValueError("lambda_tolerance must be finite and positive")
     if not isinstance(max_iterations, Integral) or isinstance(max_iterations, bool) or max_iterations <= 0:
         raise ValueError("max_iterations must be a positive integer")
-    return float(bracket[0]), float(bracket[1])
+    return low, high
 
 
 def _midpoint(a: float, b: float) -> float:
@@ -84,14 +87,12 @@ def likelihood_interval(
     The caller is responsible for concavity and the meaning of the threshold.
     """
     low, high = _check_search(bracket, lambda_tolerance, max_iterations)
-    if not low <= mle <= high or not isfinite(log_threshold):
+    mle, log_threshold = _scalar(mle, "mle"), _scalar(log_threshold, "log_threshold")
+    if not low <= mle <= high:
         raise ValueError("mle must be in the bracket and log_threshold must be finite")
 
     def accepted(lam: float) -> bool:
-        value = log_likelihood(lam)
-        if not isfinite(value):
-            raise ValueError("log likelihood must be finite throughout the bracket")
-        return value >= log_threshold
+        return _scalar(log_likelihood(lam), "log likelihood") >= log_threshold
 
     if not accepted(mle):
         raise ValueError("log likelihood at mle is below log_threshold")
@@ -192,10 +193,10 @@ def _evaluate(model: _Model, gamma: float, lam: float, data: _Observations) -> _
     logs: list[float] = []
     gradients: list[float] = []
 
-    def observe(i: int, log_probability: _Sum, gradient: ArrayF) -> None:
+    def observe(i: int, log_probability: _Sum, gradient: _Sum) -> None:
         hist = data.histograms[i]
-        logs.extend(hist.log_parts(log_probability))
-        gradients.append(hist.total(gradient))
+        logs.extend(hist.sum_parts(log_probability))
+        gradients.extend(hist.sum_parts(gradient))
 
     post = _eliminate(model, gamma, lam, keep_conditionals=False, observe=observe)
     parts = _parts(logs)
@@ -224,11 +225,11 @@ def _maximize(
     left, right = evaluate(low), evaluate(high)
     if left.gradient < right.gradient or left.gradient == right.gradient == 0:
         raise ValueError("likelihood gradient collapsed or lost monotonicity at float64 precision")
-    # A vanishing derivative and curvature can mean that both tails
-    # underflowed. Only accept this sign if every observed row attains
-    # the corresponding supported score extremum.
-    if (left.gradient == left.fisher_information == 0 and not all_minima) or (
-        right.gradient == right.fisher_information == 0 and not all_maxima
+    # Distinct tails can round to the same subnormal probability. The
+    # resulting zero derivative cannot certify an extremum by itself.
+    tiny = np.finfo(float).tiny
+    if (abs(left.gradient) < tiny and left.score_variance < tiny and not all_minima) or (
+        abs(right.gradient) < tiny and right.score_variance < tiny and not all_maxima
     ):
         raise ValueError("likelihood gradient collapsed at a bracket endpoint at float64 precision")
     if left.gradient <= 0:
@@ -236,14 +237,18 @@ def _maximize(
     if right.gradient >= 0:
         return right, "upper", 0
 
+    def interior(lam: float) -> LikelihoodPoint:
+        point = evaluate(lam)
+        if abs(point.gradient) < tiny and point.score_variance < tiny:
+            raise ValueError("likelihood gradient collapsed at float64 precision")
+        return point
+
     for step in range(1, max_iterations + 1):
         mid = _midpoint(low, high)
         if mid in (low, high):
             raise RuntimeError("no representable midpoint resolves the maximum likelihood estimate")
-        point = evaluate(mid)
+        point = interior(mid)
         if point.gradient == 0:
-            if point.fisher_information == 0:
-                raise ValueError("likelihood gradient collapsed at float64 precision")
             return point, "interior", step
         # For a steep tilt a short bracket alone may leave a large error
         # in log likelihood. Concavity bounds the gap by |gradient| × width.
@@ -254,7 +259,7 @@ def _maximize(
             if point.fisher_information > 0:
                 refined = mid + point.gradient / point.fisher_information
                 if low < refined < high:
-                    candidate = evaluate(refined)
+                    candidate = interior(refined)
                     if abs(candidate.gradient) < abs(point.gradient):
                         return candidate, "interior", step
             return point, "interior", step
@@ -298,37 +303,32 @@ class PreparedFactorModel:
         max_table_entries: int = 1_000_000,
         max_total_entries: int = 10_000_000,
     ) -> None:
-        if not isfinite(gamma):
-            raise ValueError("gamma must be finite")
-        self._gamma = float(gamma)
+        self._gamma = _scalar(gamma, "gamma")
         self._model = _prepare(
             mf_prior, efe_per_stream, factors, elimination_order, max_table_entries, max_total_entries
         )
 
     def infer(self, lam: float) -> FactorInference:
         """Return exact sum-product summaries, including all local marginals."""
-        if not isfinite(lam):
-            raise ValueError("lam must be finite")
+        lam = _scalar(lam, "lam")
         with _arithmetic():
-            return _infer(self._model, self._gamma, float(lam))
+            return _infer(self._model, self._gamma, lam)
 
     def sample(self, lam: float, *, n_samples: int, seed: int) -> NDArray[np.int64]:
         """Draw independent joint policies using a private seeded PCG64 generator."""
-        if not isfinite(lam):
-            raise ValueError("lam must be finite")
+        lam = _scalar(lam, "lam")
         with _arithmetic():
-            return _draw(self._model, self._gamma, float(lam), n_samples, seed)
+            return _draw(self._model, self._gamma, lam, n_samples, seed)
 
     def log_likelihood(self, lam: float, observations: ArrayLike) -> float:
         """Sum complete-row log probabilities. An impossible row gives −∞."""
-        if not isfinite(lam):
-            raise ValueError("lam must be finite")
+        lam = _scalar(lam, "lam")
         rows = _compact_rows(self._model, observations)
         if rows is None:
             return -np.inf
         with _arithmetic():
             data = _summarize(self._model, self._gamma, rows)
-            return _evaluate(self._model, self._gamma, float(lam), data).point.log_likelihood
+            return _evaluate(self._model, self._gamma, lam, data).point.log_likelihood
 
     def fit(
         self,

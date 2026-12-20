@@ -14,14 +14,14 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from heapq import heappop, heappush
 from itertools import combinations
-from math import fsum, isfinite, prod
+from math import fsum, prod
 from numbers import Integral
 
 import numpy as np
 from numpy.typing import NDArray
 from scipy.special import entr
 
-from .coupling import _finite_array, _product_parts, _stream_costs
+from .coupling import _finite_array, _product_parts, _scalar, _stream_costs
 from .free_energy import shannon_entropy
 from .joint_dist import _nonnegative_mass
 
@@ -248,24 +248,34 @@ class _Model:
     active: list[NDArray[np.intp]]
 
 
-def _cost_parts(cost: ArrayF, gamma: float, offsets: list[float] | None) -> tuple[ArrayF, ArrayF]:
-    """Separate even the residual of a large common cost before combining terms."""
-    product, error = _product_parts(cost, -gamma)
-    shared = float(error.flat[0])
-    if shared and np.all(error == shared):
+def _scaled_parts(
+    values: ArrayF, scale: float, offsets: list[float] | None, *, reverse: bool = False
+) -> tuple[ArrayF, ArrayF]:
+    """Separate the rounding residual at the favored product extremum.
+
+    The residual can be huge and shared by only the competitive policies.
+    Remove it before adding smaller contrasts or prior log probabilities.
+    Keep the offset for absolute partition and moment calculations.
+    """
+    product, error = _product_parts(values, scale)
+    if np.any(error):
+        anchor = np.argmin(product) if reverse else np.argmax(product)
+        common = float(error.flat[anchor])
         if offsets is not None:
-            offsets.append(shared)
-        error = np.zeros_like(error)
+            offsets.append(common)
+        error -= common
     return product, error
 
 
-def _bucket_score(model: _Model, bucket: _Bucket, gamma: float, offsets: list[float] | None = None) -> _Sum:
+def _bucket_score(
+    model: _Model, bucket: _Bucket, gamma: float, offsets: list[float] | None = None, *, reverse: bool = False
+) -> _Sum:
     score = _Sum(np.zeros(bucket.shape), np.zeros(bucket.shape))
     for index in bucket.factors:
         factor = model.compact[index]
         score.add(_align(factor.j, factor.scope, bucket.scope))
         if gamma != 0 and factor.kc is not None:
-            penalty, error = _cost_parts(factor.kc, gamma, offsets)
+            penalty, error = _scaled_parts(factor.kc, -gamma, offsets, reverse=reverse)
             score.add(_align(penalty, factor.scope, bucket.scope))
             score.correction += _align(error, factor.scope, bucket.scope)
     return score
@@ -284,14 +294,14 @@ def _tilt(score: _Sum, lam: float, offsets: list[float]) -> _Sum:
         values = values - low
         common, error = _product_parts(np.asarray(low), lam)
         offsets.extend((float(common), float(error)))
-    product, error = _product_parts(values, lam)
+    product, error = _scaled_parts(values, lam, offsets)
     return _Sum(product, error + lam * score.correction)
 
 
 def _conditional(
     logits: _Sum,
     log_prior: ArrayF,
-) -> tuple[ArrayF, _Sum, NDArray[np.intp], ArrayF]:
+) -> tuple[ArrayF, _Sum, NDArray[np.intp], ArrayF, ArrayF]:
     """Normalize each separator slice, retaining its large and small log terms.
 
     A later factor can cancel a huge contribution depending on a neighbor.
@@ -312,7 +322,7 @@ def _conditional(
     np.put_along_axis(prob, modal, 1.0, axis=0)
     prob /= 1.0 + tail
     log_norm = np.log1p(tail)
-    return prob, _Sum(peak, local_peak + log_norm), modal, log_norm
+    return prob, _Sum(peak, local_peak + log_norm), modal, log_norm, shifted
 
 
 def _eliminate(
@@ -321,7 +331,7 @@ def _eliminate(
     lam: float,
     *,
     keep_conditionals: bool,
-    observe: Callable[[int, _Sum, ArrayF], None] | None = None,
+    observe: Callable[[int, _Sum, _Sum], None] | None = None,
 ) -> _Pass:
     """Send log masses and conditional moments of the subtree score upward."""
     messages: dict[int, _Message] = {}
@@ -333,14 +343,14 @@ def _eliminate(
     for i, bucket in enumerate(plan):
         v = bucket.scope[0]
         offsets: list[float] = []
-        score = _bucket_score(model, bucket, gamma, offsets)
+        score = _bucket_score(model, bucket, gamma, offsets, reverse=lam < 0)
         mean_terms.extend(offsets)
         for offset in offsets:
             common, remainder = _product_parts(np.asarray(offset), lam)
             log_terms.extend((float(common), float(remainder)))
         logits = _tilt(score, lam, log_terms)
         if gamma != 0:
-            cost, error = _cost_parts(model.costs[v], gamma, log_terms)
+            cost, error = _scaled_parts(model.costs[v], -gamma, log_terms)
             shape = (-1,) + (1,) * (len(bucket.scope) - 1)
             logits.add(cost.reshape(shape))
             logits.correction += error.reshape(shape)
@@ -352,7 +362,7 @@ def _eliminate(
             score.merge(msg.mean, separator, bucket.scope)
             variance += _align(msg.variance, separator, bucket.scope)
 
-        conditional, log_mass, modal, log_norm = _conditional(logits, model.logs[v])
+        conditional, log_mass, modal, log_norm, shifted = _conditional(logits, model.logs[v])
         if keep_conditionals:
             conditionals.append(conditional)
 
@@ -362,7 +372,15 @@ def _eliminate(
         reference = np.take_along_axis(score.value, modal, axis=0)[0]
         residual = np.take_along_axis(score.correction, modal, axis=0)[0]
         delta = (score.value - reference) + (score.correction - residual)
-        mean = (conditional * delta).sum(axis=0)
+        # A probability can vanish before a large score brings its
+        # weighted moments back into the representable range.
+        tails = conditional < np.finfo(float).tiny
+        weighted = conditional * delta
+        if np.any(tails):
+            log_p = shifted[tails] - np.broadcast_to(log_norm, conditional.shape)[tails]
+            with np.errstate(divide="ignore"):
+                weighted[tails] = np.copysign(np.exp(log_p + np.log(np.abs(delta[tails]))), delta[tails])
+        mean = weighted.sum(axis=0)
         delta -= mean
         if observe is not None:
             # d/dλ log P(v | separator) equals the subtree score given
@@ -377,8 +395,20 @@ def _eliminate(
             logits.add(model.logs[v].reshape((-1,) + (1,) * (len(bucket.scope) - 1)))
             logits.add(-model.logs[v][modal])
             logits.add(np.asarray(-log_norm))
-            observe(i, logits, delta)
-        var = (conditional * variance + (conditional * delta) * delta).sum(axis=0)
+            # Keep the conditional mean separate from large opposing
+            # observed scores through histogram accumulation. Rounding
+            # each centered cell first loses the rare rows' normalizers.
+            score.add(-reference)
+            score.correction -= residual
+            score.add(-mean)
+            observe(i, logits, score)
+        within = conditional * variance
+        between = (conditional * delta) * delta
+        if np.any(tails):
+            with np.errstate(divide="ignore"):
+                within[tails] = np.exp(log_p + np.log(variance[tails]))
+                between[tails] = np.exp(log_p + 2 * np.log(np.abs(delta[tails])))
+        var = (within + between).sum(axis=0)
         if bucket.parent is None:
             log_terms.extend((float(log_mass.value), float(log_mass.correction)))
             mean_terms.extend((float(reference), float(residual), float(mean)))
@@ -574,8 +604,7 @@ def infer_factored(
     returned marginal tables, in entries rather than bytes. They are checked
     before elimination. Dense graphs may need exponentially large tables.
     """
-    if not isfinite(gamma) or not isfinite(lam):
-        raise ValueError("gamma and lam must be finite")
+    gamma, lam = _scalar(gamma, "gamma"), _scalar(lam, "lam")
     model = _prepare(mf_prior, efe_per_stream, factors, elimination_order, max_table_entries, max_total_entries)
     with _arithmetic():
         return _infer(model, gamma, lam)
@@ -640,16 +669,16 @@ def calibrate_expected_score(
     Reuses a single elimination plan. Only the final fit needs a reverse
     pass for marginals and a separate pass for the coupled prior.
     """
-    if not isfinite(gamma) or not isfinite(target):
-        raise ValueError("gamma and target must be finite")
-    if len(bracket) != 2 or not all(map(isfinite, bracket)) or not bracket[0] < bracket[1]:
+    gamma, target = _scalar(gamma, "gamma"), _scalar(target, "target")
+    if len(bracket) != 2 or not bracket[0] < bracket[1]:
         raise ValueError("bracket must contain two finite, strictly increasing endpoints")
-    if not isfinite(score_tolerance) or score_tolerance <= 0:
+    low, high = (_scalar(x, "bracket endpoint") for x in bracket)
+    score_tolerance = _scalar(score_tolerance, "score_tolerance")
+    if score_tolerance <= 0:
         raise ValueError("score_tolerance must be finite and positive")
     if not isinstance(max_iterations, Integral) or isinstance(max_iterations, bool) or max_iterations <= 0:
         raise ValueError("max_iterations must be a positive integer")
     model = _prepare(mf_prior, efe_per_stream, factors, elimination_order, max_table_entries, max_total_entries)
-    low, high = map(float, bracket)
 
     def expectation(x: float) -> float:
         return fsum(_eliminate(model, gamma, x, keep_conditionals=False).mean_terms)

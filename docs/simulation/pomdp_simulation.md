@@ -247,6 +247,13 @@ model gains about 3.18 nats over λ = 0 on the actions used to fit it.
 The sequential mixture gains about 1.39 nats when it predicts each
 action using only earlier actions and the current base law.
 
+In very unbalanced models, the probability of an alternative can round
+to zero while its contribution to a derivative is still representable.
+The conditional fit forms score differences from the observed action
+and evaluates small weighted contributions on a log scale. A masked
+entry in a history tensor invalidates the fit. A numerically ambiguous
+gradient can stop a search even when an exact optimum exists.
+
 | Read this field | To check |
 |---|---|
 | `status`, `fitted_lambda` | An interior estimate or a constrained optimum at the lower or upper bound. A flat likelihood uses zero as a representative. |

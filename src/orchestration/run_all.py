@@ -389,6 +389,8 @@ def _execute(plan: PipelinePlan, *, project_root: Path, scripts_dir: Path) -> in
             else:
                 try:
                     check_stage_outputs(project_root, [result.script])
+                    if inventory is not None and result.script == "build_pdf.py":
+                        inventory.capture_rendering(project_root)
                 except (OSError, ValueError) as exc:
                     print(f"!!! {exc}", file=sys.stderr)
                     rc = 1

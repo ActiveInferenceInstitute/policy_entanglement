@@ -60,28 +60,51 @@ def _publish(root: Path, source: tuple[str, str] | None, stages: list[StageSumma
     )
 
 
-def _coverage(percent: float = 97.5) -> dict:
-    def summary(n: int) -> dict:
-        return {
-            "covered_lines": 30 * n,
-            "num_statements": 30 * n,
-            "covered_branches": round((percent * 0.4 - 30) * n),
-            "num_branches": 10 * n,
-            "percent_covered": percent,
-        }
+def _coverage_module(covered: int) -> dict:
+    arcs = [[i, i + 1] for i in range(1, 11)]
+    return {
+        "summary": {
+            "covered_lines": 30,
+            "num_statements": 30,
+            "missing_lines": 0,
+            "excluded_lines": 0,
+            "covered_branches": covered,
+            "num_branches": 10,
+            "missing_branches": 10 - covered,
+            "percent_covered": (30 + covered) * 2.5,
+        },
+        "executed_lines": list(range(1, 31)),
+        "missing_lines": [],
+        "excluded_lines": [],
+        "executed_branches": arcs[:covered],
+        "missing_branches": arcs[covered:],
+    }
 
+
+def _coverage(percent: float = 97.5) -> dict:
+    covered = round(percent * 0.4 - 30)
+    summary = _coverage_module(covered)["summary"]
     return {
         "meta": {"branch_coverage": True},
-        "totals": summary(len(CRITICAL_COVERAGE_MODULES)),
-        "files": {name: {"summary": summary(1)} for name in CRITICAL_COVERAGE_MODULES},
+        "totals": {k: v if k == "percent_covered" else v * len(CRITICAL_COVERAGE_MODULES) for k, v in summary.items()},
+        "files": {name: _coverage_module(covered) for name in CRITICAL_COVERAGE_MODULES},
     }
 
 
 def _reports(root: Path) -> None:
     reports = root / "output/reports"
     revision = _git(root, "rev-parse", "--short", "HEAD")
-    _write(reports / "dashboard_invariants.txt", f"git rev: {revision}\n[PASS] normalized\nsummary: 1 / 1 passed\n")
-    _write(root / "output/data/dashboard_payload.json", {"git_rev": revision, "invariants": [{"passed": True}]})
+    _write(
+        reports / "dashboard_invariants.txt",
+        f"git rev: {revision}\n[PASS] normalized\n[PASS] finite\nsummary: 2 / 2 passed\n",
+    )
+    _write(
+        root / "output/data/dashboard_payload.json",
+        {
+            "git_rev": revision,
+            "invariants": [{"name": "normalized", "passed": True}, {"name": "finite", "passed": True}],
+        },
+    )
     from dataclasses import asdict
 
     from dashboard_types.experiment import lab_presets, run_experiment
@@ -119,10 +142,14 @@ def _reports(root: Path) -> None:
         "collected": 4,
         "deselected": 1,
         "selected": 3,
+        "collected_sha256": "a" * 64,
+        "selected_sha256": "b" * 64,
         "slow_collected": 1,
         "slow_selected": 0,
     }
     _write(log, f"pytest selection: {json.dumps(selection)}\n=== 2 passed, 1 skipped, 1 deselected in 0.3s ===\n")
+    _write(reports / "pytest_regression_gate_capture/stdout.txt", log.read_text())
+    _write(reports / "pytest_regression_gate_capture/stderr.txt", "")
     coverage = reports / "coverage.json"
     _write(coverage, _coverage())
     _write(
@@ -492,9 +519,9 @@ def test_release_enforces_critical_coverage_independently_of_the_total(release: 
     reports = release / "output/reports"
     coverage = reports / "coverage.json"
     data = _coverage()
-    data["files"]["src/manuscript/status.py"]["summary"].update(covered_branches=7, percent_covered=92.5)
+    data["files"]["src/manuscript/status.py"] = _coverage_module(7)
     for name in ("src/manuscript/pdf_validation.py", "src/visualizations/metadata.py"):
-        data["files"][name]["summary"].update(covered_branches=10, percent_covered=100.0)
+        data["files"][name] = _coverage_module(10)
     _write(coverage, data)
     tests = reports / "test_results.json"
     _write(tests, {**json.loads(tests.read_text()), "coverage_sha256": _file_digest(coverage)})
@@ -626,4 +653,213 @@ def test_rerendered_viewer_needs_consistent_data(release: Path, field: str) -> N
     _write(release / f"output/web/{name}.html", (render_lab if lab else render_studio)(payload))
     _publish(release, _source_identity(release))
     with pytest.raises(ValueError, match="mismatch|inconsistent|incomplete"):
+        run_all.verify_release(release)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        "short_trace",
+        "action",
+        "kind",
+        "time",
+        "step_gain",
+        "cumulative",
+        "prefix_gain",
+        "missing_look",
+        "interior",
+        "lab_interior",
+        "mismatched_input",
+        "relative",
+        "grid",
+        "null",
+        "endpoint",
+        "fitted_gain",
+    ],
+)
+def test_resealed_viewers_reconcile_complete_inputs_and_prefixes(release: Path, change: str) -> None:
+    from dashboard_types.lab import render_lab
+    from dashboard_types.studio import render_studio
+
+    lab = change == "lab_interior"
+    name = "policy_lab" if lab else "inference_studio"
+    path = release / f"output/data/{name}.json"
+    payload = json.loads(path.read_text())
+    pair = payload["cases"]["pair"]
+    if lab:
+        pair["rows"][1]["lambda"] = 99
+    else:
+        trajectory = payload["cases"]["path"]
+        look = trajectory["checkpoints"][0]
+        step = trajectory["evidence"][0]
+        if change == "short_trace":
+            trajectory["evidence"] = trajectory["evidence"][: look["horizon"]]
+            trajectory["checkpoints"] = [look]
+        elif change == "action":
+            step["actions"][0] ^= 1
+        elif change == "time":
+            step["t"] += 1
+        elif change == "kind":
+            trajectory["kind"] = "independent"
+        elif change == "step_gain":
+            step["mixture_log_gain"] += 0.1
+        elif change == "cumulative":
+            step["cumulative_mixture_log_gain"] += 0.1
+        elif change == "prefix_gain":
+            look["mixture_log_gain"] += 0.1
+        elif change == "missing_look":
+            pair["checkpoints"].pop(0)
+        elif change == "interior":
+            pair["checkpoints"][0]["profile"][1]["lam"] = 99
+        elif change == "mismatched_input":
+            for key in ("sha256", "input_json"):
+                pair[key] = payload["cases"]["bias"][key]
+        elif change == "relative":
+            pair["checkpoints"][0]["profile"][1]["relative"] += 1
+        elif change == "grid":
+            look["alpha"] = 0.2
+        elif change == "null":
+            look["null_log_likelihood"] += 0.5
+        elif change == "endpoint":
+            look["relative_log_threshold"] += 1
+        else:
+            step["fitted_log_gain"] += 1
+    _write(path, payload)
+    _write(release / f"output/web/{name}.html", (render_lab if lab else render_studio)(payload))
+    _publish(release, _source_identity(release))
+    with pytest.raises(ValueError, match="inconsistent|incomplete|mismatch"):
+        run_all.verify_release(release)
+
+
+@pytest.mark.parametrize("change", ["order", "duplicate", "missing", "both"])
+def test_dashboard_names_are_distinct_and_match_plaintext_in_order(release: Path, change: str) -> None:
+    path = release / "output/data/dashboard_payload.json"
+    report = release / "output/reports/dashboard_invariants.txt"
+    dashboard = json.loads(path.read_text())
+    if change == "order":
+        dashboard["invariants"].reverse()
+    elif change == "missing":
+        _write(report, report.read_text().replace("[PASS] normalized\n[PASS] finite\n", ""))
+    else:
+        dashboard["invariants"][1]["name"] = "normalized"
+        if change == "both":
+            _write(report, report.read_text().replace("finite", "normalized"))
+    _write(path, dashboard)
+    _publish(release, _source_identity(release))
+    with pytest.raises(ValueError, match="dashboard"):
+        run_all.verify_release(release)
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("mathlib_proofs.returncode", 1),
+        ("mathlib_proofs.forbidden_token_counts.sorry", 1),
+        ("mathlib_proofs.theorem_count", 555),
+        ("artifacts.rendered_manuscript_markdown", 0),
+        ("artifacts.simulation_csv_sidecars", 0),
+        ("artifacts.png_figures", 0),
+        ("figure_audit.registered_figures", 0),
+        ("pdf_audit.size_bytes", 0),
+        ("pdf_audit.intermediates_present._combined_manuscript.tex", False),
+        ("pdf.summary", "empty"),
+        ("theorems.total", 88),
+    ],
+)
+def test_readiness_derived_fields_are_reconciled(release: Path, field: str, value: object) -> None:
+    path = release / "output/reports/release_readiness.json"
+    payload = json.loads(path.read_text())
+    parts = field.split(".", 2)
+    node = payload
+    for key in parts[:-1]:
+        node = node[key]
+    node[parts[-1]] = value
+    _write(path, payload)
+    _publish(release, _source_identity(release))
+    with pytest.raises(ValueError, match="readiness"):
+        run_all.verify_release(release)
+
+
+@pytest.mark.parametrize("stream", ["stdout", "stderr"])
+def test_resealed_raw_capture_must_reproduce_log(release: Path, stream: str) -> None:
+    _write(release / f"output/reports/pytest_regression_gate_capture/{stream}.txt", "1 failed in 1s\n")
+    _publish(release, _source_identity(release))
+    with pytest.raises(ValueError, match="capture"):
+        run_all.verify_release(release)
+
+
+@pytest.mark.parametrize("path", ["manuscript/0A_abstract.md", "pdf/_combined_manuscript.md"])
+def test_resealed_manuscript_must_recombine_exactly(release: Path, path: str) -> None:
+    _write(release / "output" / path, "A changed section of the same name.\n")
+    _publish(release, _source_identity(release))
+    with pytest.raises(ValueError, match="combined Markdown"):
+        run_all.verify_release(release)
+
+
+def test_inventory_excludes_only_the_root_manifest(release: Path) -> None:
+    _write(release / "output/data/MANIFEST.md", "new file")
+    with pytest.raises(ValueError, match="unrecorded"):
+        run_all.verify_release(release)
+    manifest = _publish(release, _source_identity(release))
+    assert "`output/data/MANIFEST.md`" in manifest.read_text()
+    assert run_all.verify_release(release)["release_verified"] is True
+
+
+@pytest.mark.parametrize("change", ["joint_replacement", "tex", "pdf", "new_file"])
+def test_assembly_is_bound_before_validation(tmp_path: Path, change: str) -> None:
+    section = tmp_path / "output/manuscript/0A_abstract.md"
+    combined = tmp_path / "output/pdf/_combined_manuscript.md"
+    tex = combined.with_suffix(".tex")
+    pdf = tmp_path / _PDF
+    for item in (section, combined, tex, pdf):
+        _write(item, "before")
+    inventory = ReleaseInventory()
+    inventory.capture_rendering(tmp_path)
+    if change == "joint_replacement":
+        _write(section, "change")
+        _write(combined, "change")
+    elif change == "tex":
+        _write(tex, "change")
+    elif change == "pdf":
+        _write(pdf, "change")
+    else:
+        _write(section.parent / "new.md", "change")
+    with pytest.raises(ValueError, match="changed after PDF assembly"):
+        write_manifest(
+            project_root=tmp_path,
+            hash_all=True,
+            provisional=True,
+            release_inventory=inventory,
+            run_summary={"stages": _stages(), "total_wall_s": 20.0},
+        )
+
+
+@pytest.mark.parametrize("mutation", ["header", "invalid_action", "log", "flag", "capture"])
+def test_resealed_inputs_have_valid_shapes_and_corroborating_rows(release: Path, mutation: str) -> None:
+    import hashlib
+
+    from dashboard_types.studio import render_studio
+
+    if mutation == "log":
+        _write(release / "output/pdf/_combined_manuscript.log", "Output written on combined.pdf (2 pages)\n")
+    elif mutation == "capture":
+        (release / "output/reports/pytest_regression_gate_capture/stderr.txt").unlink()
+    elif mutation == "flag":
+        report = release / "output/reports/dashboard_invariants.txt"
+        _write(report, report.read_text().replace("[PASS] finite", "[FAIL] finite"))
+    else:
+        path = release / "output/data/inference_studio.json"
+        payload = json.loads(path.read_text())
+        pair = payload["cases"]["pair"]
+        rows = pair["csv"].splitlines()
+        if mutation == "header":
+            rows[0] = "a,b"
+        else:
+            rows[1] = "1,2"
+        pair["csv"] = "\n".join(rows) + "\n"
+        pair["csv_sha256"] = hashlib.sha256(pair["csv"].encode()).hexdigest()
+        _write(path, payload)
+        _write(release / "output/web/inference_studio.html", render_studio(payload))
+    _publish(release, _source_identity(release))
+    with pytest.raises(ValueError, match="CSV|readiness|dashboard|capture"):
         run_all.verify_release(release)

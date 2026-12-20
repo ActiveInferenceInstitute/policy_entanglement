@@ -187,3 +187,137 @@ def test_studio_resolves_rejected_zero_below_absolute_tolerance(tmp_path: Path) 
         assert (fit["profile"][0]["relative"] >= cutoff) == (expected <= 0)
     assert study["checkpoints"][0]["endpoint_accepted"] == (True, True)
     assert study["checkpoints"][-1]["endpoint_accepted"] == (False, True)
+
+
+@pytest.mark.parametrize("argument", ["studio", "lab"])
+@pytest.mark.parametrize("field", ["score", "gamma", "tiny"])
+def test_viewer_rejects_lossy_model_before_export(tmp_path: Path, argument: str, field: str) -> None:
+    from dashboard_types.lab import lab_main
+
+    spec = lab_presets()["pair"]
+    if field == "score":
+        b = 2**53
+        spec["factors"][0]["j"] = [[b + 1, b], [b, b + 1]]
+    elif field == "gamma":
+        spec["gamma"] = 2**53 + 1
+    else:
+        spec["priors"][0][0] = "tiny"
+    model = tmp_path / "model.json"
+    model.write_text(json.dumps(spec).replace('"tiny"', "1e-400"))
+    cli = studio_main if argument == "studio" else lab_main
+    with pytest.raises(SystemExit, match="2"):
+        cli(["--spec", str(model), "--output-dir", str(tmp_path)])
+    assert not (tmp_path / "data").exists()
+
+
+def test_model_inputs_reject_hidden_score_before_coercion() -> None:
+    from dashboard_types.experiment import model_inputs
+
+    spec = lab_presets()["pair"]
+    spec["factors"][0]["j"][0] = np.ma.array([1.0, -1.0], mask=[False, True])
+    with pytest.raises(ValueError, match="masked"):
+        model_inputs(spec)
+
+
+@pytest.mark.parametrize("kind", ["hardlink", "directory", "symlink", "directory_link"])
+def test_invalid_viewer_destinations_preserve_both_existing_files(tmp_path: Path, kind: str) -> None:
+    from dashboard_types.portable import export_viewer
+
+    data, web = tmp_path / "data/demo.json", tmp_path / "web/demo.html"
+    data.parent.mkdir()
+    data.write_text("original")
+    if kind == "directory_link":
+        web.parent.symlink_to(data.parent, target_is_directory=True)
+    else:
+        web.parent.mkdir()
+        if kind == "hardlink":
+            web.hardlink_to(data)
+        elif kind == "symlink":
+            web.symlink_to(data)
+        else:
+            web.mkdir()
+    with pytest.raises((ValueError, OSError)):
+        export_viewer(tmp_path, "demo", {"new": True}, "html", inputs=())
+    assert data.read_text() == "original"
+    if kind == "directory_link":
+        assert not web.exists()
+
+
+def test_viewer_stages_text_before_replacing_sidecar(tmp_path: Path) -> None:
+    from dashboard_types.portable import export_viewer
+
+    export_viewer(tmp_path, "demo", {"version": 1}, "first", inputs=())
+    with pytest.raises(UnicodeEncodeError):
+        export_viewer(tmp_path, "demo", {"version": 2}, chr(0xD800), inputs=())
+    assert json.loads((tmp_path / "data/demo.json").read_text()) == {"version": 1}
+    assert (tmp_path / "web/demo.html").read_text() == "first"
+    export_viewer(tmp_path, "demo", {"version": 3}, "third", inputs=())
+    assert (tmp_path / "web/demo.html").read_text() == "third"
+    assert json.loads((tmp_path / "data/demo.json").read_text()) == {"version": 3}
+
+
+@pytest.mark.parametrize("existing", [False, True])
+def test_failed_second_replace_restores_sidecar(tmp_path: Path, existing: bool) -> None:
+    from dashboard_types.portable import _replace_pair
+
+    data = tmp_path / "demo.json"
+    web = tmp_path / "demo.html"
+    if existing:
+        data.write_text("old")
+    web.write_text("previous page")
+    staged = tmp_path / "new"
+    staged.write_text("new")
+    with pytest.raises(FileNotFoundError):
+        _replace_pair(data, web, staged, tmp_path / "absent")
+    assert web.read_text() == "previous page"
+    if existing:
+        assert data.read_text() == "old"
+    else:
+        assert not data.exists()
+
+
+def test_viewer_model_numbers_keep_exact_large_integers_and_structural_zero(tmp_path: Path) -> None:
+    from dashboard_types.portable import _model_argument
+
+    model = tmp_path / "values.json"
+    model.write_text('{"weight":0e-400,"cost":9007199254740994}')
+    assert load_model(model) == {"weight": 0, "cost": 2**53 + 2}
+    assert _model_argument(str(2**53 + 2)) == 2**53 + 2
+    with pytest.raises(ValueError, match="exactly representable"):
+        _model_argument(str(2**53 + 1))
+    with pytest.raises(ValueError, match="underflow"):
+        _model_argument("1e-400")
+
+
+@pytest.mark.parametrize("token", ["9007199254740993.0", "9.007199254740993e15", "-9007199254740993"])
+def test_decimal_integer_contrast_cannot_round_away(tmp_path: Path, token: str) -> None:
+    from dashboard_types.portable import _model_argument
+
+    model = tmp_path / "unsafe.json"
+    model.write_text('{"cost":' + token + "}")
+    with pytest.raises(ValueError, match="exactly representable"):
+        load_model(model)
+    with pytest.raises(ValueError, match="exactly representable"):
+        _model_argument(token)
+
+
+def test_exact_large_float_exports_are_valid_model_inputs(tmp_path: Path) -> None:
+    from dashboard_types.experiment import run_experiment
+
+    spec = next(iter(lab_presets().values()))
+    spec["costs"][0] = [1e34, 1e34]
+    model = tmp_path / "model.json"
+    lab = run_experiment(spec, steps=3)
+    studio = independent_case(spec, StudioGrid(profile_points=3))
+    assert lab["input_json"] == studio["input_json"]
+    model.write_text(studio["input_json"])
+    assert load_model(model)["costs"][0] == [int(1e34)] * 2
+
+
+def test_grid_and_cli_guard_before_rounding() -> None:
+    from dashboard_types.portable import _model_argument
+
+    with pytest.raises(ValueError, match="exactly representable"):
+        StudioGrid(max_lambda=2**53 + 1)
+    with pytest.raises(ValueError):
+        _model_argument("١e-400")

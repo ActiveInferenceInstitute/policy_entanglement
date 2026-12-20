@@ -69,15 +69,27 @@ _LATE_OUTPUTS = frozenset(
 )
 
 
+_RENDERED_PREFIXES = ("output/pdf/", "output/manuscript/")
+
+
 class ReleaseInventory:
     """Keep validated stage bytes in memory across regression and final sealing."""
 
     def __init__(self) -> None:
         self._baseline: dict[str, _Artifact] | None = None
+        self._rendering: dict[str, _Artifact] | None = None
+
+    def capture_rendering(self, project_root: Path) -> None:
+        """Record the PDF stage's rendered bodies and intermediates before any validator runs."""
+        self._rendering = _inventory(project_root, hash_all=True, rendered_only=True)
 
     def checkpoint(self, inventory: dict[str, _Artifact], *, provisional: bool) -> None:
         frozen = {name: item for name, item in inventory.items() if name not in _LATE_OUTPUTS}
         if provisional and self._baseline is None:
+            if self._rendering is not None:
+                rendered = {name: item for name, item in frozen.items() if name.startswith(_RENDERED_PREFIXES)}
+                if rendered != self._rendering:
+                    raise ValueError("rendered manuscript or PDF artifacts changed after PDF assembly")
             self._baseline = frozen
             return
         if self._baseline is None or provisional:
@@ -106,13 +118,16 @@ def _files(output: Path) -> Iterator[Path]:
             if not name.isprintable() or "`" in name or "|" in name:
                 raise OSError(f"unrepresentable manifest path: {path!r}")
         for name in files:
-            if name not in _MANIFEST_EXCLUDED_FILENAMES:
+            if name not in _MANIFEST_EXCLUDED_FILENAMES or (name == "MANIFEST.md" and root != output):
                 yield root / name
 
 
-def _inventory(project_root: Path, *, hash_all: bool) -> dict[str, _Artifact]:
+def _inventory(project_root: Path, *, hash_all: bool, rendered_only: bool = False) -> dict[str, _Artifact]:
     inventory: dict[str, _Artifact] = {}
     for path in sorted(_files(project_root / "output")):
+        name = path.relative_to(project_root).as_posix()
+        if rendered_only and not name.startswith(_RENDERED_PREFIXES):
+            continue
         before = path.lstat()
         if not stat.S_ISREG(before.st_mode):
             raise OSError(f"expected a regular artifact: {path}")
@@ -126,7 +141,7 @@ def _inventory(project_root: Path, *, hash_all: bool) -> dict[str, _Artifact]:
                 after.st_mtime_ns,
             ):
                 raise OSError(f"artifact changed during hashing: {path}")
-        inventory[path.relative_to(project_root).as_posix()] = _Artifact(before.st_size, digest)
+        inventory[name] = _Artifact(before.st_size, digest)
     return inventory
 
 

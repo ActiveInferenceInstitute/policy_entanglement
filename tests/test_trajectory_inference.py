@@ -8,12 +8,14 @@ import json
 import math
 import subprocess
 import sys
+from collections import UserList, deque
 from copy import deepcopy
 from pathlib import Path
 
 import numpy as np
 import pytest
 
+from dashboard_types.observations import StudioGrid, trajectory_case
 from lean.factor_inference import CouplingFactor
 from lean.observed_inference import fit_observed_coupling
 from simulation import decode_sampled_trace, fit_conditional_actions, fit_sampled_trace, sampled_report
@@ -228,6 +230,82 @@ def test_impossible_high_score_in_another_row_cannot_erase_contrasts() -> None:
         assert point["log_likelihood"] == pytest.approx(-math.log1p(math.exp(-point["lam"])))
 
 
+def test_rare_supported_competitor_does_not_erase_observed_unit_contrast() -> None:
+    # The other two terms in the derivative numerator balance when
+    # 0.5 = 1e-40 (big - 1) exp(big * lambda).
+    big = 1e16
+    fit = fit_conditional_actions(
+        [[[0.5, 0.5, 1e-40]]], [[1]], coupling_j=[0, 1, big], coupling_kc=np.zeros(3), profile_points=3
+    )
+    assert fit["status"] == "interior"
+    assert fit["profile"][0]["score"] == pytest.approx(0.5, abs=1e-14)
+    assert fit["fitted_lambda"] * big == pytest.approx(math.log(0.5 / (1e-40 * (big - 1))), abs=1e-10)
+
+
+def test_joint_probability_below_binary64_can_have_representable_moments() -> None:
+    # The (1,1) probability is about 1e-340 at zero. After multiplying by
+    # its score it contributes 1e-300 to the gradient and 1e-260 to variance.
+    fit = fit_conditional_actions(
+        [[[1.0, 1e-170], [1.0, 1e-170]]],
+        [[0, 0]],
+        coupling_j=[[0.0, 1e-132], [0.0, -1e40]],
+        coupling_kc=np.zeros((2, 2)),
+        profile_points=3,
+    )
+    assert fit["status"] == "interior"
+    assert fit["profile"][0]["score"] == pytest.approx(9.9e-301, rel=1e-12, abs=0)
+    assert fit["profile"][0]["information"] == pytest.approx(1e-260, rel=1e-12, abs=0)
+    assert fit["fitted_lambda"] * 1e40 == pytest.approx(math.log(100), abs=1e-11)
+
+
+def test_rare_extreme_score_has_finite_information_when_its_square_overflows() -> None:
+    fit = fit_conditional_actions(
+        [[[1.0, 1e-170]]], [[0]], coupling_j=[0.0, -1e160], coupling_kc=[0, 0], max_lambda=1e-159, profile_points=3
+    )
+    assert fit["status"] == "upper"
+    for point in fit["profile"]:
+        # The normalizer differs from one by less than 1e-169.
+        decay = math.exp(-point["lam"] * 1e160)
+        assert point["score"] == pytest.approx(decay * 1e-10, rel=1e-12, abs=0)
+        assert point["information"] == pytest.approx(decay * 1e150, rel=1e-12, abs=0)
+
+
+def test_quantized_subnormal_competing_tails_cannot_certify_a_boundary() -> None:
+    # The mass ratio is two, but both tails are smaller than the
+    # minimum normal binary64. Do not report a spurious optimum.
+    tiny = np.finfo(float).smallest_subnormal
+    with pytest.raises(ValueError, match="gradient collapsed"):
+        fit_conditional_actions(
+            [[[2 * tiny, 1.0, tiny]]], [[1]], coupling_j=[-1, 0, 1], coupling_kc=[0, 0, 0], max_lambda=1.0
+        )
+
+
+@pytest.mark.parametrize("rare", [0.02, 1e-80])
+def test_shifted_penalties_do_not_change_competing_actions(rare) -> None:
+    p = (1 - rare) / 2
+    rows = [[[p, p, rare]]] * 40
+    actions = [[1]] * 30 + [[0]] * 10
+
+    def fit(shift):
+        return fit_conditional_actions(
+            rows,
+            actions,
+            coupling_j=[0, 1, 0],
+            coupling_kc=[shift, shift, shift + 1e40],
+            gamma=1.1,
+            max_lambda=4.0,
+            profile_points=9,
+        )
+
+    baseline, shifted = fit(0), fit(1e40)
+    assert shifted["status"] == "interior"
+    assert shifted["fitted_lambda"] == pytest.approx(math.log(3), abs=1e-12)
+    assert shifted["information"] == pytest.approx(7.5, abs=1e-12)
+    assert shifted["confidence_interval"][0] > 0
+    for key in ("profile", "confidence_interval", "mixture_log_gain", "score"):
+        assert baseline[key] == shifted[key]
+
+
 def test_small_interior_optimum_remains_distinct_from_zero() -> None:
     fit = fit_conditional_actions(
         [[[0.5, 0.5]]] * 4,
@@ -298,6 +376,19 @@ def test_masked_probabilities_and_scores_never_use_hidden_values(overrides) -> N
     inputs = dict(mean_field_marginals=[_UNIFORM], sampled_actions=[[0, 0]], **_PAIR)
     with pytest.raises(ValueError, match="masked"):
         fit_conditional_actions(**(inputs | overrides))
+
+
+@pytest.mark.parametrize("hidden", [1.0, -1.0])
+@pytest.mark.parametrize("container", [list, deque, UserList])
+def test_nested_rank_three_masks_cannot_change_a_fit(hidden, container) -> None:
+    row = np.ma.array([0.0, hidden], mask=[False, True])
+    with pytest.raises(ValueError, match="masked"):
+        fit_conditional_actions(
+            [[[0.5, 0.5]] * 3] * 40,
+            [[0, 0, 1]] * 30 + [[0, 0, 0]] * 10,
+            coupling_j=container([[row, row], [row, row]]),
+            coupling_kc=np.zeros((2, 2, 2)),
+        )
 
 
 def test_fully_observed_masked_array_is_accepted() -> None:
@@ -382,6 +473,40 @@ def test_recorded_joint_rounding_cannot_shift_the_generating_benchmark(trace) ->
     assert replay["true_log_likelihood"] == reference["true_log_likelihood"]
     assert replay["true_log_gain"] == reference["true_log_gain"]
     assert replay["steps"] == reference["steps"]
+
+
+@pytest.mark.parametrize("step", [-2e-12, 2e-12, 0.0], ids=["inside", "outside", "adjacent"])
+def test_replay_uses_reconstructed_score_at_every_prefix(trace, step) -> None:
+    # Straddle the eight-step cutoff more closely than replay's tolerance.
+    original = trajectory_case(trace, StudioGrid(1.0, 9))
+    gain = original["evidence"][7]["cumulative_mixture_log_gain"]
+    alpha = math.nextafter(math.exp(-gain + step), 1.0)
+    grid = StudioGrid(1.0, 9, alpha)
+    perturbed = deepcopy(trace)
+    perturbed["rollout"]["spec"]["coupling_j"][0][0] += 9e-12
+    rounded = trajectory_case(perturbed, grid)
+    reference = trajectory_case(trace, grid)
+    assert rounded["sha256"] != reference["sha256"]
+    assert rounded["checkpoints"][:-1] == reference["checkpoints"][:-1]
+    for checkpoint in rounded["checkpoints"]:
+        evidence = rounded["evidence"][checkpoint["horizon"] - 1]["cumulative_mixture_log_gain"]
+        assert checkpoint["mixture_log_gain"] == evidence
+        assert checkpoint["endpoint_accepted"][0] == (evidence <= -math.log(grid.alpha))
+        assert checkpoint["endpoint_accepted"][0] == (checkpoint["confidence_interval"][0] == 0.0)
+
+
+def test_constant_law_is_accepted_even_at_the_largest_binary64_alpha() -> None:
+    fit = fit_conditional_actions(
+        [[[0.5, 0.5]]],
+        [[0]],
+        coupling_j=[1, 1],
+        coupling_kc=[0, 0],
+        profile_points=41,
+        max_lambda=4.0,
+        alpha=math.nextafter(1.0, 0.0),
+    )
+    assert fit["mixture_log_gain"] == 0.0
+    assert fit["confidence_interval"] == [0.0, 4.0]
 
 
 @pytest.fixture(scope="module")
@@ -525,4 +650,13 @@ def test_invalid_input_has_no_output(tmp_path: Path) -> None:
     with pytest.raises(SystemExit) as exc:
         run_long_horizon_cli(tmp_path, ["fit", str(path)])
     assert exc.value.code == 2
+    assert not (tmp_path / "output").exists()
+
+
+@pytest.mark.parametrize("option", ["--lam", "--transition-noise", "--emission-noise"])
+def test_sampled_cli_rejects_nonzero_weights_that_underflow_before_generation(tmp_path: Path, capsys, option) -> None:
+    with pytest.raises(SystemExit) as exc:
+        run_long_horizon_cli(tmp_path, ["sampled", "--horizon", "2", option, "1e-400"])
+    assert exc.value.code == 2
+    assert option in capsys.readouterr().err
     assert not (tmp_path / "output").exists()
