@@ -1,0 +1,156 @@
+:root {
+  --ink: #152e2c;
+  --accent: #00675d;
+  --pale: #e5f3ee;
+  --muted: #516562;
+  --line: #d6ded9;
+  --paper: #f5f6f1;
+  --warm: #a34228;
+  --serif: Georgia, 'Times New Roman', serif;
+  --mono: 'SFMono-Regular', Consolas, monospace;
+}
+* { box-sizing: border-box }
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 15px/1.5 -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.wrap { width: min(1120px, 92%); margin: auto }
+header { border-bottom: 1px solid var(--line) }
+.mast, .brand, .tools, .row, .range, .control, .readout, .switch, .legend, footer, nav, nav button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.mast { min-height: 72px; gap: 22px }
+.brand { font: 26px var(--serif); letter-spacing: -1px; white-space: nowrap }
+.brand svg, .control i { color: var(--accent) }
+.kicker { border-left: 1px solid #bac8bf; padding-left: 22px; color: var(--muted); font-size: 13px }
+.tools { margin-left: auto; gap: 8px }
+button, select, summary, input { cursor: pointer; font: inherit; color: inherit }
+button, select { padding: 8px 13px; font-size: 14px; font-weight: 500; border: 1px solid var(--line); border-radius: 7px; background: white }
+select { padding-right: 6px; max-width: 65%; text-overflow: ellipsis }
+button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 38px }
+button svg { width: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round }
+button:hover, select:hover { background: #f0f6f4; border-color: var(--accent) }
+:focus-visible { outline: solid 3px #bb540d; outline-offset: 2px }
+#reset { border-color: transparent; background: transparent }
+#reset:hover { text-decoration: underline }
+.solid { color: white; background: var(--accent); border-color: var(--accent) }
+.solid:hover { background: #124a43 }
+h1 { margin: 32px 0 3px; font: 400 clamp(34px, 4.2vw, 54px)/1.15 var(--serif); letter-spacing: -.045em }
+p { color: var(--muted); margin: 0 }
+#story { font-size: 17px }
+nav { margin: 24px 0 16px; gap: 10px; flex-wrap: wrap }
+nav button { flex: 1; background: transparent; padding: 11px; font-size: 15px; min-width: min(220px,100%); overflow-wrap: anywhere }
+nav button[aria-pressed=true] { color: white; background: var(--ink); border-color: var(--ink) }
+nav svg { width: 44px; height: 26px; flex-shrink: 0 }
+.sheet { border: 1px solid var(--line); border-radius: 14px; background: white; box-shadow: 0 3px 8px #172e2c06; overflow: hidden }
+.control { padding: 17px 28px; background: #fcfdfb; border-bottom: 1px solid var(--line) }
+.control label { font-weight: 600; white-space: nowrap }
+.control i { font: italic 22px var(--serif) }
+#lambda { min-width: 60px; text-align: center; color: var(--accent); background: var(--pale); border-radius: 6px; padding: 4px 8px; font: 600 16px var(--mono) }
+.range { flex: 1; min-width: 0; margin: 0 14px; color: var(--muted); font: 13px var(--mono) }
+input { width: 100%; min-width: 0; height: 30px; accent-color: var(--accent) }
+.figures { display: grid; grid-template-columns: 1.53fr 1fr }
+.figures > div { padding: 24px 28px 20px; min-width: 0; display: flex; flex-direction: column }
+.response { border-right: 1px solid var(--line) }
+.row, footer { justify-content: space-between }
+h2 { font: 400 25px/1.25 var(--serif); letter-spacing: -.03em; margin: 0 }
+.readout { gap: 8px; margin: 10px 0 0; align-items: baseline; color: var(--muted); flex-wrap: wrap }
+#current { font: 500 34px/1.2 var(--serif); color: var(--accent); letter-spacing: -.03em }
+#change { font-size: 13px; margin-left: auto }
+#chart { flex: 1; min-height: 210px; position: relative; margin-top: 8px }
+#curve { position: absolute; width: 100%; height: 100%; cursor: crosshair; touch-action: pan-y }
+.legend { font-size: 13px; gap: 16px; color: var(--muted); margin: 6px 0 12px }
+.legend span:not(:last-child)::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; background: var(--accent) }
+#baseline::before { background: var(--warm) }
+#axis { margin-left: auto }
+#definition, #explain { font-size: 14px; min-height: 42px }
+.switch { margin: 18px 0 12px; border-bottom: 1px solid var(--line); gap: 18px }
+.switch button { background: none; padding: 0; color: var(--muted); font-size: 14px; border: 0; border-bottom: 2px solid transparent; border-radius: 0 }
+.switch button[aria-pressed=true] { color: var(--accent); border-color: var(--accent); font-weight: 600 }
+#heat { display: grid; align-items: stretch; gap: 4px; margin: auto 0 16px; font-size: 14px; flex: 1 }
+#heat span { display: grid; place-items: center; color: var(--muted); font-size: 13px }
+#heat button { padding: 2px; font: 500 19px var(--mono); border: 1px solid transparent; border-radius: 5px; min-width: 0 }
+#heat.dense button { font-size: clamp(11px, 1.2vw, 14px) }
+#heat button:hover, #heat button[aria-pressed=true] { outline: 2px solid var(--ink); outline-offset: -1px; box-shadow: inset 0 0 0 2px white }
+.readings { display: grid; grid-template-columns: repeat(4,1fr); border-top: 1px solid var(--line) }
+.readings button { font-size: 13px; display: block; text-align: left; padding: 16px 28px; border: 0; border-radius: 0; color: var(--muted) }
+.readings button + button { border-left: 1px solid var(--line) }
+.readings button[aria-pressed=true] { background: var(--pale); color: var(--accent) }
+.readings button:focus-visible { outline-offset: -4px }
+.readings strong { display: block; color: var(--ink); font-size: 21px; font-weight: 500; margin-top: 3px }
+.note { padding: 26px 0; display: grid; grid-template-columns: 1fr 2.1fr; gap: 25px; align-items: baseline }
+.note h2 { font-size: 23px }
+details { border-top: 1px solid var(--line); padding: 18px 0 }
+summary { font-weight: 550 }
+.methods { display: grid; grid-template-columns: 1fr 1fr; gap: 34px }
+h3 { font-size: 16px }
+.methods p { margin: 12px 0 }
+#plan { line-height: 1.8 }
+code { overflow-wrap: anywhere; font-size: 13px }
+.finger, footer { font-size: 13px }
+footer.wrap { border-top: 1px solid var(--line); padding: 20px 0 30px; color: var(--muted) }
+dialog { border: 0; border-radius: 12px; width: min(400px,95vw); padding: 26px; color: var(--ink) }
+dialog::backdrop { background: #0a231f66 }
+form { display: grid; gap: 10px }
+dialog .row { margin-bottom: 10px }
+@media (max-width: 960px) {
+  .figures { grid-template-columns: 1.25fr 1fr }
+  nav { display: grid; grid-template-columns: 1fr 1fr }
+  nav button { min-width: 0 }
+  .figures > div, .control, .readings button { padding: 16px }
+  .switch { gap: 12px }
+  #heat.dense button { font-size: 11px }
+  #heat.dense span { font-size: 11px }
+}
+@media (max-width: 800px) {
+  .figures, .note, .methods { grid-template-columns: 1fr; gap: 0 }
+  .response { border: none; border-bottom: 1px solid var(--line) }
+  .kicker { display: none }
+  .readings { grid-template-columns: repeat(2,1fr) }
+  .readings button:nth-child(n+3) { border-top: 1px solid var(--line) }
+  .note h2 { margin-bottom: 8px }
+  #heat { min-height: 205px }
+  .range { margin: 0 }
+}
+@media (max-width: 580px) {
+  .mast { min-height: 60px; gap: 4px }
+  .brand { font-size: 21px; gap: 6px }
+  .brand svg { width: 30px }
+  .tools { gap: 2px }
+  #print { display: none }
+  button, select { padding: 7px; font-size: 13px }
+  h1 { margin: 22px 0 8px }
+  #story { font-size: 15px }
+  nav { gap: 6px; margin: 16px 0 12px }
+  nav button { font-size: 13px; padding: 9px 4px; gap: 6px }
+  nav svg { width: 28px }
+  .control { flex-wrap: wrap; gap: 6px; padding-bottom: 8px }
+  #pin { margin-left: auto }
+  #lambda { font-size: 14px }
+  .range { flex: auto; width: 100%; order: 3 }
+  .legend { font-size: 12px; gap: 8px; flex-wrap: wrap }
+  #axis { display: none }
+  #current { font-size: 29px }
+  #definition, #explain { min-height: auto }
+  #heat.dense { gap: 2px }
+  #heat.dense button { padding: 0; font-size: 10px }
+  .switch button { font-size: 13px }
+  h2 { font-size: 22px }
+  footer { align-items: start; flex-direction: column; gap: 4px }
+}
+@media print {
+  body { background: white; font-size: 11pt; print-color-adjust: exact; -webkit-print-color-adjust: exact }
+  .tools, #pin, .range, nav button[aria-pressed=false] { display: none }
+  .wrap { width: 100% }
+  h1 { font-size: 30pt; margin-top: 15px }
+  .figures { grid-template-columns: 1.25fr 1fr }
+  .sheet, .note { break-inside: avoid }
+  .readings { grid-template-columns: repeat(4,1fr) }
+  .readings button, .figures > div { padding: 10px }
+  .note { padding: 12px 0 }
+}

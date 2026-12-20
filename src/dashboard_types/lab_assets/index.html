@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:">
+<title>Policy Lab · Policy Entanglement in Active Inference</title>
+<style>/*STYLE*/</style>
+</head>
+<body>
+<header><div class="wrap mast">
+  <div class="brand">
+    <svg width="43" height="36" viewBox="0 0 46 36" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+      <path d="M1 6C23 6 23 30 45 30M1 12C23 12 23 24 45 24M1 18H45M1 24C23 24 23 12 45 12M1 30C23 30 23 6 45 6"/>
+    </svg>
+    Policy Lab
+  </div>
+  <span class="kicker">Active Inference Institute</span>
+  <div class="tools">
+    <button id="reset">Reset</button>
+    <button id="print" aria-label="Print current view" title="Print current view">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 7V2h10v5M5 15H2V7h16v8h-3M5 12h10v6H5zM14 9.5h1"/></svg>
+    </button>
+    <button id="download" class="solid"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2v11m-5-5 5 5 5-5M3 13v4h14v-4"/></svg>Export</button>
+  </div>
+</div></header>
+<main class="wrap">
+  <noscript>Enable JavaScript to explore the embedded sweep, or open the policy_lab.json data file.</noscript>
+  <h1>How coupling shapes choice</h1>
+  <p id="story"></p>
+  <nav id="cases" aria-label="Choose an experiment"></nav>
+  <div class="sheet">
+    <div class="control">
+      <label for="sweep">Coupling <i>λ</i></label>
+      <output id="lambda" for="sweep"></output>
+      <div class="range"><span>0</span><input type="range" id="sweep" min="0" step="1"><span id="stop"></span></div>
+      <button id="pin" title="Set comparison to the selected value of λ">Pin comparison</button>
+    </div>
+    <section class="figures" aria-label="Linked measurements">
+      <div class="response">
+        <div class="row">
+          <h2>Response</h2>
+          <select id="metric" aria-label="Response measure"></select>
+        </div>
+        <div class="readout"><strong id="current"></strong> <span id="units"></span>
+          <span id="change"></span>
+        </div>
+        <div id="chart"><svg id="curve" role="img"></svg></div>
+        <div class="legend"><span id="selected"></span><span id="baseline"></span><span id="axis">Coupling λ</span></div>
+        <p id="definition"></p>
+      </div>
+      <div class="pairs">
+        <div class="row">
+          <h2>Joint policy</h2>
+          <select id="edge" aria-label="Inspect a pair of streams"></select>
+        </div>
+        <div class="switch" role="group" aria-label="Joint table view">
+          <button id="joint">Probability</button>
+          <button id="gap">Gap from independence</button>
+        </div>
+        <div id="heat"></div>
+        <p id="explain"></p>
+      </div>
+    </section>
+    <div class="readings" id="readings"></div>
+  </div>
+  <section class="note"><h2 id="finding"></h2><p id="reading"></p></section>
+  <details id="method"><summary>Model, computation &amp; reproducibility</summary>
+    <div class="methods">
+      <div>
+        <h3>Finite exponential tilt</h3>
+        <p>Start with independent streams. For each joint policy π, weight the product of its stream priors by exp(−γ Σ G + λ S), then normalize. The score S is the sum of the edge tables J − γ K<sub>c</sub>. Zero prior weights remain excluded.</p>
+        <p>Moving λ changes the expected score at a rate equal to the score variance. On positive support a nonconstant score gives a unique λ for each attainable mean. The Calibration module in MathlibProofs establishes this result over the reals.</p>
+        <p id="fit"></p>
+      </div>
+      <div>
+        <h3>Log-domain variable elimination</h3>
+        <div id="plan"></div>
+        <p>Python computes each row in float64 using sum-product inference. Lines connect grid points. The slider selects computed rows. Table sizes count entries in the elimination plan, excluding working memory. Dense interactions can still take exponential space.</p>
+        <p>Export the input JSON, then run <code id="command"></code></p>
+        <p class="finger">Input SHA-256 <code id="hash"></code></p>
+      </div>
+    </div>
+  </details>
+</main>
+<footer class="wrap"><span>Policy Entanglement in Active Inference</span><span>Offline experiment · DOI 10.5281/zenodo.20418904</span></footer>
+<dialog id="exports" aria-labelledby="exportTitle">
+  <form method="dialog"><div class="row"><h2 id="exportTitle">Export this experiment</h2><button aria-label="Close">×</button></div>
+    <button id="csv">Measurements · CSV</button>
+    <button id="json">Complete sweep and pair tables · JSON</button>
+    <button id="input">Model input for replay · JSON</button>
+    <button id="svg">Response curve · SVG</button>
+  </form>
+</dialog>
+<script type="application/json" id="data"><!--BUNDLE--></script>
+<script>
+"use strict";
+/*CHARTS*/
+/*APP*/
+</script>
+</body>
+</html>
