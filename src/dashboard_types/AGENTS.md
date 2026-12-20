@@ -37,6 +37,13 @@ file contracts with `tests/test_policy_lab.py` and the optional browser
 test in `tests/browser/policy_lab.cjs`. See the
 [lab guide](../../docs/guides/policy_lab.md).
 
+`portable.py` is the shared offline asset and export layer. The
+[Inference Studio](../../docs/guides/inference_studio.md) uses
+`observations.py` to compute checkpoints and `studio.py` for CLI and
+rendering. Keep numerical work in the Python inference APIs. The scripts in
+`studio_assets/` render stored evaluations, diagnose fits and export data.
+Run `tests/test_inference_studio.py` and `tests/browser/inference_studio.cjs`.
+
 ## Tests
 
 [`tests/test_dashboard_types.py`](../../tests/test_dashboard_types.py),

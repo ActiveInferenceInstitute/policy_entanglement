@@ -59,14 +59,17 @@ def _numbers(values: Any, shape: tuple[int, ...]) -> np.ndarray:
 
 
 @dataclass(frozen=True)
-class _Inputs:
+class ModelInputs:
+    """Validated pairwise inputs shared by the two offline viewers."""
+
     priors: list[np.ndarray]
     costs: list[np.ndarray]
     factors: list[CouplingFactor]
     gamma: float
 
 
-def _inputs(spec: _Spec) -> _Inputs:
+def model_inputs(spec: _Spec) -> ModelInputs:
+    """Check dimensions and types before passing a user model to the solver."""
     fields = {"title", "priors", "costs", "factors", "gamma"}
     if not isinstance(spec, dict) or set(spec) != fields:
         raise ValueError(f"expected exactly {sorted(fields)}")
@@ -102,7 +105,7 @@ def _inputs(spec: _Spec) -> _Inputs:
             )
         )
     gamma = float(_numbers(spec["gamma"], ()))
-    return _Inputs(priors, costs, factors, gamma)
+    return ModelInputs(priors, costs, factors, gamma)
 
 
 def run_experiment(spec: _Spec, *, steps: int = 81, stop: float = 4, target_score: float | None = None) -> _Spec:
@@ -110,7 +113,7 @@ def run_experiment(spec: _Spec, *, steps: int = 81, stop: float = 4, target_scor
     stop = float(_numbers(stop, ()))
     if type(steps) is not int or not 2 <= steps <= 401 or stop <= 0:
         raise ValueError("use 2 to 401 steps and a finite, positive stop")
-    inputs = _inputs(spec)
+    inputs = model_inputs(spec)
     args = inputs.priors, inputs.costs, inputs.factors, inputs.gamma
     grid = np.linspace(0, stop, steps).tolist()
     if len(set(grid)) != steps:

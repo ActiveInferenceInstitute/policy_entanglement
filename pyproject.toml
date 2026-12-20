@@ -166,4 +166,4 @@ warn_unused_ignores = true
 ignore_missing_imports = true   # pymdp / seaborn / plotly are optional
 
 [tool.setuptools.package-data]
-dashboard_types = ["lab_assets/*.html", "lab_assets/*.css", "lab_assets/*.js"]
+dashboard_types = ["lab_assets/*.html", "lab_assets/*.css", "lab_assets/*.js", "studio_assets/*.html", "studio_assets/*.css", "studio_assets/*.js"]
