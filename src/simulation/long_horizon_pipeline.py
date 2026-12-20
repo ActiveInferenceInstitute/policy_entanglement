@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import os
 import time
 from pathlib import Path
 
@@ -215,7 +216,10 @@ def run_long_horizon_cli(project_root: Path, argv: list[str]) -> int:
             out = args.output_dir / f"trajectory_fit_{report['seed']}.json"
         payload = json.dumps(report, sort_keys=True, allow_nan=False)
         out.parent.mkdir(parents=True, exist_ok=True)
-        with out.open("x", encoding="utf-8") as fh:
+        # These records contain individual decisions and, for sampled
+        # paths, latent states. Restrict access from the first write.
+        fd = os.open(out, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
             fh.write(payload + "\n")
     except (OSError, ValueError, RuntimeError, ArithmeticError) as exc:
         parser.error(str(exc))

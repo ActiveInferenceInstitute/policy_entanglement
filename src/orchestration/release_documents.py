@@ -52,6 +52,15 @@ def verify_rendered_sections(root: Path) -> None:
     head, marker, body = tex.partition(r"\begin{document}")
     if not marker or preamble.rstrip() not in head or not body.rstrip().endswith(r"\end{document}"):
         raise ValueError("combined TeX is missing the recorded preamble or document boundaries")
+    # Pandoc preserves explicit heading identifiers as labels. Compare those
+    # in publication order without depending on its automatic slug algorithm.
+    markdown = (pdf / "_combined_manuscript.md").read_text(encoding="utf-8")
+    anchors = re.findall(r"(?m)^#{1,6} [^\n]*?\{#([^} ]+)", markdown)
+    named = set(anchors)
+    labels = [label for label in re.findall(r"\\label\{([^}]+)\}", body) if label in named]
+    sections = re.findall(r"(?m)^\\section\*?\{", body)
+    if len(sections) < len(manuscript_bodies(source)) or labels != anchors:
+        raise ValueError("combined TeX sections or heading labels disagree with rendered Markdown")
 
 
 def verify_pdf(pdf: Path, pages: int, size: int) -> None:

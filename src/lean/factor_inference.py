@@ -219,62 +219,76 @@ def _marginal(values: ArrayF, source: _Scope, target: _Scope) -> ArrayF:
 
 @dataclass(slots=True)
 class _Sum:
-    """Keep the TwoSum residual when large opposing terms meet in a bucket."""
+    """A table of sums with one array per nonzero level of roundoff.
 
-    value: ArrayF
-    correction: ArrayF
-    remainder: ArrayF | None = None
+    A cost multiplied by both gamma and lambda can need three components
+    *before* adding a reward, a log prior or a child normalizer. Keep
+    TwoSum residuals through the next cancellation, however deep it is.
+    """
 
-    def correct(self, term: ArrayF) -> None:
-        """Keep a third component when a product residual can hide a reward.
-
-        Most buckets need only two floats. Once even the correction has
-        unit-scale magnitude, apply TwoSum at this level as well.
-        """
-        if self.remainder is None:
-            if not (np.any(np.abs(term) >= 1) or np.any(np.abs(self.correction) >= 1)):
-                self.correction += term
-                return
-            self.remainder = np.zeros_like(self.value)
-        total = self.correction + term
-        virtual = total - self.correction
-        self.remainder += (self.correction - (total - virtual)) + (term - virtual)
-        self.correction = total
+    parts: list[ArrayF]
 
     def add(self, term: ArrayF) -> None:
-        total = self.value + term
-        virtual = total - self.value
-        self.correct((self.value - (total - virtual)) + (term - virtual))
-        self.value = total
+        for i, value in enumerate(self.parts):
+            total = value + term
+            virtual = total - value
+            term = (value - (total - virtual)) + (term - virtual)
+            self.parts[i] = total
+            if not np.any(term):
+                return
+        self.parts.append(term)
+
+    def add_product(self, values: ArrayF, scale: float) -> None:
+        product, error = _product_parts(values, scale)
+        self.add(product)
+        if np.any(error):
+            self.add(error)
 
     def merge(self, message: _Sum, source: _Scope, target: _Scope) -> None:
-        self.add(_align(message.value, source, target))
-        self.correct(_align(message.correction, source, target))
-        if message.remainder is not None:
-            self.correct(_align(message.remainder, source, target))
+        for term in message.parts:
+            self.add(_align(term, source, target))
 
-    def center(self, offsets: list[float]) -> None:
-        """Keep messages near zero on long paths, retaining global offsets."""
-        high = float(self.value.max())
-        # Center only where the shift is exact. A huge remote value can
-        # otherwise erase small contrasts in the rest of a separator.
-        low_value = float(self.value.min())
-        if (high > 0 and low_value < high / 2) or (high < 0 and high > low_value / 2):
-            return
-        self.add(np.asarray(-high))
-        low = float(self.correction.max())
-        if low != 0 and not np.all(self.correction == low):
-            low = 0.0
-        self.correction -= low
-        offsets.extend((high, low))
+    def rounded(self) -> ArrayF:
+        if len(self.parts) == 1:
+            return self.parts[0]
+        if len(self.parts) == 2:
+            return self.parts[0] + self.parts[1]
+        shape = self.parts[0].shape
+        cells = zip(*(part.flat for part in self.parts), strict=True)
+        return np.fromiter(map(fsum, cells), dtype=np.float64, count=prod(shape)).reshape(shape)
+
+    def select(self, index: NDArray[np.intp]) -> _Sum:
+        return _Sum([np.asarray(np.take_along_axis(x, index, axis=0)[0]) for x in self.parts])
+
+    def subtract(self, other: _Sum) -> None:
+        for term in other.parts:
+            self.add(-term)
+
+    def extreme(self, *, maximum: bool) -> tuple[NDArray[np.intp], _Sum, _Sum]:
+        """Choose an extremum per separator, resolving even rounded ties.
+
+        Subtract the proposed winner *before* rounding. If several cells
+        tie after a large shift, another subtraction at a better cell
+        exposes the next scale. Each change strictly improves the winner.
+        """
+        choose = np.argmax if maximum else np.argmin
+        index = choose(self.parts[0], axis=0, keepdims=True)
+        while True:
+            winner = self.select(index)
+            delta = _Sum(self.parts.copy())
+            delta.subtract(winner)
+            values = delta.rounded()
+            candidate = choose(values, axis=0, keepdims=True)
+            improve = np.take_along_axis(values, candidate, axis=0) != 0
+            if not np.any(improve):
+                return index, winner, delta
+            index = np.where(improve, candidate, index)
 
 
 @dataclass(slots=True)
 class _Message:
     log_mass: _Sum
-    log_weight: ArrayF
     mean: _Sum
-    mean_adjustment: ArrayF
     variance: ArrayF
 
 
@@ -299,139 +313,62 @@ class _Model:
     active: list[NDArray[np.intp]]
 
 
-def _scaled_parts(
-    values: ArrayF, scale: float, offsets: list[float] | None, *, reference: int | None = None
-) -> tuple[ArrayF, ArrayF]:
-    """Separate the rounding residual at the selected reference policy.
-
-    The residual can be huge and shared by only the competitive policies.
-    Remove it before adding smaller contrasts or prior log probabilities.
-    Keep the offset for absolute partition and moment calculations.
-    """
-    product, error = _product_parts(values, scale)
-    if np.any(error):
-        anchor = np.argmax(product) if reference is None else reference
-        common = float(error.flat[anchor])
-        if offsets is not None:
-            offsets.append(common)
-        error -= common
-    return product, error
-
-
-def _bucket_score(
-    model: _Model, bucket: _Bucket, gamma: float, offsets: list[float] | None = None, *, reference: int | None = None
-) -> _Sum:
-    score = _Sum(np.zeros(bucket.shape), np.zeros(bucket.shape))
+def _bucket_score(model: _Model, bucket: _Bucket, gamma: float) -> _Sum:
+    score = _Sum([np.zeros(bucket.shape)])
     for index in bucket.factors:
         factor = model.compact[index]
         score.add(_align(factor.j, factor.scope, bucket.scope))
-    if gamma != 0 and bucket.preferences:
-        costs = _Sum(np.zeros(bucket.shape), np.zeros(bucket.shape))
+    if gamma and bucket.preferences:
+        costs = _Sum([np.zeros(bucket.shape)])
         for scope, values in bucket.preferences:
             costs.add(_align(values, scope, bucket.scope))
-        # Cancel opposite preference factors before multiplying. Independent
-        # origins on large cost tables can leave an enormous common residual
-        # in the score of an otherwise ordinary binary model.
-        penalty, error = _scaled_parts(costs.value, -gamma, offsets, reference=reference)
-        score.add(penalty)
-        score.correct(error)
-        score.correct(-gamma * costs.correction)
-        if costs.remainder is not None:
-            score.correct(-gamma * costs.remainder)
+        for part in costs.parts:
+            score.add_product(part, -gamma)
     return score
 
 
-def _tilt(score: _Sum, lam: float, offsets: list[float], reference: int | None = None) -> _Sum:
-    """Remove a common score origin before scaling near-equal values.
-
-    Within a factor of two, subtraction of the reference is exact. Keep
-    its product separately so absolute partitions and free energies also
-    retain the contribution of that offset.
-    """
-    values = score.value
-    low, high = float(values.min()), float(values.max())
-    if (low > 0 and low >= high / 2) or (high < 0 and high <= low / 2):
-        origin = high if lam > 0 else low
-        values = values - origin
-        common, error = _product_parts(np.asarray(origin), lam)
-        offsets.extend((float(common), float(error)))
-    # A large local score can be suppressed by a unary cost or a later
-    # message. Keep its product residual on that cell until normalization.
-    if reference is None or not np.any(score.correction):
-        product, error = _product_parts(values, lam)
-    else:
-        product, error = _scaled_parts(values, lam, offsets, reference=reference)
-    result = _Sum(product, error)
-    result.correct(lam * score.correction)
-    if score.remainder is not None:
-        result.correct(lam * score.remainder)
-    return result
-
-
-def _local_terms(
-    model: _Model,
-    bucket: _Bucket,
-    gamma: float,
-    lam: float,
-    log_terms: list[float],
-    mean_terms: list[float],
-) -> tuple[_Sum, _Sum]:
-    """Choose one origin for all rounding residuals of a large local tilt."""
-    v = bucket.scope[0]
-    shape = (-1,) + (1,) * (len(bucket.scope) - 1)
-    offsets: list[float] = []
-    score = _bucket_score(model, bucket, gamma, offsets)
-    reference = None
-    if gamma and (bucket.factors or bucket.preferences):
-        # A cost minimum may be suppressed by the coupling, and vice versa.
-        # Use the combined leading terms only to choose an origin. Recompute
-        # the products there before adding the smaller contrasts.
-        cost = model.costs[v]
-        if max(abs(float(score.value.min())), abs(float(score.value.max()))) * abs(lam) > 2**52 or np.any(
-            np.abs(cost) * abs(gamma) > 2**52
-        ):
-            reference = int(np.argmax(lam * score.value - gamma * cost.reshape(shape)))
-            offsets.clear()
-            score = _bucket_score(model, bucket, gamma, offsets, reference=reference)
-    mean_terms.extend(offsets)
-    for offset in offsets:
-        common, remainder = _product_parts(np.asarray(offset), lam)
-        log_terms.extend((float(common), float(remainder)))
-    logits = _tilt(score, lam, log_terms, reference)
-    if gamma:
-        policy = None if reference is None else reference // prod(bucket.shape[1:])
-        cost, error = _scaled_parts(model.costs[v], -gamma, log_terms, reference=policy)
-        logits.add(cost.reshape(shape))
-        logits.correct(error.reshape(shape))
-    return score, logits
-
-
-def _conditional(
-    logits: _Sum,
-    log_weight: ArrayF,
-) -> tuple[ArrayF, NDArray[np.intp], ArrayF, ArrayF]:
-    """Normalize each separator slice, retaining its large and small log terms.
-
-    A later factor can cancel a huge contribution depending on a neighbor.
-    Keep that contribution separate from the local log normalizer until they
-    reach the root. Add log priors only after removing common offsets.
-    """
-    anchor = logits.value.argmax(axis=0, keepdims=True)
-    peak = np.take_along_axis(logits.value, anchor, axis=0)[0]
-    origin = np.take_along_axis(logits.correction, anchor, axis=0)[0]
-    shifted = (logits.value - peak) + (logits.correction - origin)
-    shifted += log_weight
-    modal = shifted.argmax(axis=0, keepdims=True)
-    local_peak = np.take_along_axis(shifted, modal, axis=0)[0]
-    shifted -= local_peak
-    prob = np.exp(shifted)
+def _conditional(logits: _Sum) -> tuple[ArrayF, NDArray[np.intp], _Sum, _Sum]:
+    """Normalize relative to a modal cell, leaving the mass unrounded."""
+    modal, mass, log_prob = logits.extreme(maximum=True)
+    prob = np.exp(log_prob.rounded())
     # Exclude one unit term so even a near-certain observation has the
     # correct small negative log probability when 1 + tail rounds to 1.
     np.put_along_axis(prob, modal, 0.0, axis=0)
     tail = prob.sum(axis=0)
     np.put_along_axis(prob, modal, 1.0, axis=0)
     prob /= 1.0 + tail
-    return prob, modal, np.log1p(tail), shifted
+    log_norm = np.asarray(np.log1p(tail))
+    mass.add(log_norm)
+    log_prob.add(-log_norm)
+    return prob, modal, mass, log_prob
+
+
+def _weighted_mean(prob: ArrayF, delta: _Sum, tails: NDArray[np.bool_], log_tail: ArrayF) -> _Sum:
+    """Keep the rounding residuals of signed terms through the reduction."""
+    weighted = _Sum([np.zeros_like(prob)])
+    for part in delta.parts:
+        product, error = _product_parts(part, prob)
+        if log_tail.size:
+            # A probability can vanish before multiplication by a large
+            # score brings the moment back into the representable range.
+            with np.errstate(divide="ignore"):
+                product[tails] = np.copysign(np.exp(log_tail + np.log(np.abs(part[tails]))), part[tails])
+            error[tails] = 0.0
+        weighted.add(product)
+        if np.any(error):
+            weighted.add(error)
+    # Pairwise reduction with TwoSum retains both the high terms and
+    # small ones between them, including for a non-power-of-two alphabet.
+    while (n := weighted.parts[0].shape[0]) > 1:
+        pairs = n // 2
+        reduced = _Sum([part[pairs:] for part in weighted.parts])
+        for part in weighted.parts:
+            if n % 2:
+                reduced.add(np.concatenate((part[:pairs], np.zeros_like(part[:1]))))
+            else:
+                reduced.add(part[:pairs])
+        weighted = reduced
+    return _Sum([np.asarray(part[0]) for part in weighted.parts])
 
 
 def _eliminate(
@@ -451,96 +388,67 @@ def _eliminate(
     plan = model.plan
     for i, bucket in enumerate(plan):
         v = bucket.scope[0]
-        score, logits = _local_terms(model, bucket, gamma, lam, log_terms, mean_terms)
-        log_weight = model.logs[v].reshape((-1,) + (1,) * (len(bucket.scope) - 1))
-        child_mean = np.zeros((1,) * len(bucket.scope))
+        shape = (-1,) + (1,) * (len(bucket.scope) - 1)
+        score = _bucket_score(model, bucket, gamma)
+        logits = _Sum([np.zeros(bucket.shape)])
+        for term in score.parts:
+            logits.add_product(term, lam)
+        if gamma:
+            logits.add_product(model.costs[v].reshape(shape), -gamma)
+        logits.add(model.logs[v].reshape(shape))
         variance = np.zeros(bucket.shape)
         for child in bucket.children:
             msg = messages.pop(child)
             separator = plan[child].scope[1:]
             logits.merge(msg.log_mass, separator, bucket.scope)
-            log_weight = log_weight + _align(msg.log_weight, separator, bucket.scope)
             score.merge(msg.mean, separator, bucket.scope)
-            child_mean = child_mean + _align(msg.mean_adjustment, separator, bucket.scope)
             variance += _align(msg.variance, separator, bucket.scope)
 
-        # Carry the smallest terms alongside the prior and the child
-        # adjustments until the two larger components have canceled.
-        if logits.remainder is not None:
-            log_weight = log_weight + logits.remainder
-            logits.remainder = None
-        if score.remainder is not None:
-            child_mean = child_mean + score.remainder
-            score.remainder = None
-        conditional, modal, log_norm, shifted = _conditional(logits, log_weight)
-        # The outgoing mass equals the modal cell divided by its conditional
-        # probability. Carry the prior and log normalizer outside BOTH parts
-        # of the tilted score: even its rounding residual can exceed 2**53
-        # and cancel against a parent cost only in the next bucket.
-        log_mass = _Sum(
-            np.take_along_axis(logits.value, modal, axis=0)[0],
-            np.take_along_axis(logits.correction, modal, axis=0)[0],
-        )
-        modal_weight = np.take_along_axis(log_weight, modal, axis=0)[0]
+        conditional, modal, log_mass, log_prob = _conditional(logits)
         if keep_conditionals:
             conditionals.append(conditional)
-
-        # Given the separator and v, distinct eliminated subtrees are
-        # independent. Total variance also includes the between-v term.
-        # Center each slice at its modal policy before taking moments.
-        reference = np.take_along_axis(score.value, modal, axis=0)[0]
-        residual = np.take_along_axis(score.correction, modal, axis=0)[0]
-        # As for log masses, keep the conditional average separate from
-        # the possibly enormous contribution of the modal cell.
-        modal_mean = np.take_along_axis(np.broadcast_to(child_mean, bucket.shape), modal, axis=0)[0]
-        adjustment = child_mean - modal_mean
-        delta = (score.value - reference) + (score.correction - residual) + adjustment
-        # A probability can vanish before a large score brings its
-        # weighted moments back into the representable range.
+        # Start at the mode to preserve tiny tail gradients.
+        mean = score.select(modal)
+        score.subtract(mean)
         tails = conditional < np.finfo(float).tiny
-        weighted = conditional * delta
-        if np.any(tails):
-            log_p = shifted[tails] - np.broadcast_to(log_norm, conditional.shape)[tails]
-            with np.errstate(divide="ignore"):
-                weighted[tails] = np.copysign(np.exp(log_p + np.log(np.abs(delta[tails]))), delta[tails])
-        mean = weighted.sum(axis=0)
-        delta -= mean
+        log_tail = log_prob.rounded()[tails] if np.any(tails) else np.empty(0)
+        # Even equal probabilities such as 1/5 sum to one only after
+        # rounding. A large displacement times this mass error can change
+        # the sign of the derivative. Recenter large displacements and
+        # recompute the residual until that error is at unit-scale
+        # roundoff. Each step contracts by the error in the total mass.
+        for _ in range(40):
+            adjustment = _weighted_mean(conditional, score, tails, log_tail)
+            shift = adjustment.rounded()
+            large = np.abs(shift) >= 1.0
+            if not np.any(large):
+                break
+            origin = np.where(large, shift, 0.0)
+            mean.add(origin)
+            score.add(-origin)
+        else:
+            raise ValueError("conditional mean did not stabilize at float64 precision")
+        for part in adjustment.parts:
+            mean.add(part)
+        score.subtract(adjustment)
         if observe is not None:
-            # d/dλ log P(v | separator) equals the subtree score given
-            # this clique minus its mean given the separator. These terms
-            # telescope to S(x) − E[S] without subtracting large offsets.
-            # For a rare observed policy, forming a single float for
-            # −cost + λS can round away the entire tilt. Reuse the spent
-            # logits as compensated differences from each slice's mode.
-            logits.add(-log_mass.value)
-            logits.correct(-log_mass.correction)
-            logits.add(log_weight)
-            logits.add(-modal_weight)
-            logits.add(np.asarray(-log_norm))
-            # Keep the conditional mean separate from large opposing
-            # observed scores through histogram accumulation. Rounding
-            # each centered cell first loses the rare rows' normalizers.
-            score.add(-reference)
-            score.correct(-residual)
-            score.add(adjustment)
-            score.add(-mean)
-            observe(i, logits, score)
+            # Conditional derivatives telescope to S(x) − E[S] without
+            # subtracting two separately rounded absolute scores.
+            observe(i, log_prob, score)
+        delta = score.rounded()
         within = conditional * variance
         between = (conditional * delta) * delta
-        if np.any(tails):
+        if log_tail.size:
             with np.errstate(divide="ignore"):
-                within[tails] = np.exp(log_p + np.log(variance[tails]))
-                between[tails] = np.exp(log_p + 2 * np.log(np.abs(delta[tails])))
+                within[tails] = np.exp(log_tail + np.log(variance[tails]))
+                between[tails] = np.exp(log_tail + 2 * np.log(np.abs(delta[tails])))
         var = (within + between).sum(axis=0)
         if bucket.parent is None:
-            log_terms.extend((float(log_mass.value), float(log_mass.correction), float(modal_weight), float(log_norm)))
-            mean_terms.extend((float(reference), float(residual), float(modal_mean), float(mean)))
+            log_terms.extend(map(float, log_mass.parts))
+            mean_terms.extend(map(float, mean.parts))
             variances.append(float(var))
         else:
-            mean_score = _Sum(reference, residual)
-            mean_score.center(mean_terms)
-            log_mass.center(log_terms)
-            messages[i] = _Message(log_mass, modal_weight + log_norm, mean_score, modal_mean + mean, var)
+            messages[i] = _Message(log_mass, mean, var)
     return _Pass(log_terms, mean_terms, fsum(variances), conditionals)
 
 
@@ -644,17 +552,16 @@ def _baseline(model: _Model, gamma: float, marginals: tuple[ArrayF, ...], tc: fl
     terms: list[float] = []
     divergence = [tc]
     for v, marginal in enumerate(marginals):
-        cost = model.costs[v]
-        ref = float(cost.min() if gamma > 0 else cost.max())
-        offset = float(np.multiply(-gamma, ref))
-        logits = model.logs[v] if gamma == 0 else model.logs[v] - gamma * (cost - ref)
-        peak = float(logits.max())
-        shifted = logits - peak
-        norm = float(np.log(np.exp(shifted).sum()))
-        terms.extend((offset, peak, norm))
+        # Use the same normalization as the coupled pass. Dropping a
+        # product residual here can swamp log Z when stream costs cancel.
+        logits = _Sum([model.logs[v]])
+        if gamma:
+            logits.add_product(model.costs[v], -gamma)
+        _, _, mass, log_probability = _conditional(logits)
+        terms.extend(map(float, mass.parts))
         q = marginal[model.active[v]]
         mask = q > 0
-        part = q[mask] * (np.log(q[mask]) - (shifted[mask] - norm))
+        part = q[mask] * (np.log(q[mask]) - log_probability.rounded()[mask])
         # Roundoff can make a marginal KL slightly negative at equality.
         divergence.append(max(0.0, float(np.sum(part))))
     return fsum(terms), fsum(divergence)
@@ -761,17 +668,12 @@ def _constant_score(model: _Model, gamma: float) -> bool:
         score = _bucket_score(model, bucket, gamma)
         for child in bucket.children:
             score.merge(messages.pop(child), model.plan[child].scope[1:], bucket.scope)
-        span = (score.value - score.value[0]) + (score.correction - score.correction[0])
-        if score.remainder is not None:
-            span += score.remainder - score.remainder[0]
-        if np.any(span != 0):
+        reference = _Sum([np.asarray(part[0]) for part in score.parts])
+        score.subtract(reference)
+        if np.any(score.rounded()):
             return False
         if bucket.parent is not None:
-            messages[i] = _Sum(
-                score.value[0].copy(),
-                score.correction[0].copy(),
-                None if score.remainder is None else score.remainder[0].copy(),
-            )
+            messages[i] = reference
     return True
 
 

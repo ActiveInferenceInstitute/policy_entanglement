@@ -111,7 +111,21 @@ def _reports(root: Path) -> None:
         },
     )
     bundle = (root / "output/data/dashboard_payload.json").read_text()
-    _write(root / "output/web/dashboard.html", f"<script>const BUNDLE = {bundle};</script>")
+    from reporting._interactive_dashboard_compat import render_interactive_dashboard_html
+
+    _write(
+        root / "output/web/dashboard.html",
+        render_interactive_dashboard_html(
+            title="Dashboard",
+            subtitle="",
+            project_name="Test",
+            repo_root=root,
+            panel_count=0,
+            control_count=0,
+            invariant_count=2,
+            bundle_json=bundle,
+        ),
+    )
     from dataclasses import asdict
 
     from dashboard_types.experiment import lab_presets, run_experiment
@@ -162,6 +176,7 @@ def _reports(root: Path) -> None:
     _write(
         log,
         f"collected 4 items / 1 deselected / 3 selected\npytest selection: {json.dumps(selection)}\n"
+        "TOTAL    150    0    50    5    97.50%\n"
         "Required test coverage of 95% reached. Total coverage: 97.50%\n"
         "=== 2 passed, 1 skipped, 1 deselected in 0.3s ===\n",
     )
@@ -222,7 +237,10 @@ def _manuscript(root: Path) -> None:
     (pdf / "_combined_manuscript.md").write_bytes(_combined_markdown(_discover_manuscript_files(output)))
     _write_preamble_tex(source_manuscript=source, preamble_tex=pdf / "_preamble.tex")
     preamble = (pdf / "_preamble.tex").read_text()
-    _write(pdf / "_combined_manuscript.tex", preamble + "\\begin{document}\nAbstract\n\\end{document}\n")
+    _write(
+        pdf / "_combined_manuscript.tex",
+        preamble + "\\begin{document}\n\\section{Abstract}\\label{sec:abstract}\n\\end{document}\n",
+    )
     for name in ("_combined_manuscript.log", "_xelatex_stdout.log"):
         _write(pdf / name, "Output written on _combined_manuscript.pdf (1 page).\n")
     shutil.copyfile(root / _PDF, pdf / "_combined_manuscript.pdf")
@@ -243,7 +261,7 @@ def recorded(tmp_path_factory: pytest.TempPathFactory) -> Path:
     ):
         (root / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(PROJECT / name, root / name)
-    _write(root / "docs/manuscript/0A_abstract.md", "# Abstract\n")
+    _write(root / "docs/manuscript/0A_abstract.md", "# Abstract {#sec:abstract}\n")
     (root / "docs/manuscript/00_abstract.md").symlink_to("0A_abstract.md")
     _write(root / "docs/manuscript/refs/labels.yaml", {"figures": {"example": {"path": "output/figures/one.png"}}})
     _write(root / "docs/manuscript/refs/citations.yaml", {})
@@ -252,6 +270,9 @@ def recorded(tmp_path_factory: pytest.TempPathFactory) -> Path:
     for name in CRITICAL_COVERAGE_MODULES:
         _write(root / name, "value = 1\nif value:\n    value += 1\nvalue += 1\nvalue += 1\nvalue += 1\n" * 5)
     _write(root / "src/viewer/app.js", "const count = 1;\n")
+    for assets in ("lab_assets", "studio_assets"):
+        relative = Path("src/dashboard_types") / assets
+        shutil.copytree(PROJECT / relative, root / relative)
     _git(root, "init", "--quiet")
     _git(root, "add", ".")
     _git(root, "commit", "--quiet", "-m", "Temporary release inputs")
@@ -1007,4 +1028,72 @@ def test_resealed_readiness_markdown_must_agree_with_json(release: Path, name: s
     _write(path, text.replace(old, new))
     _publish(release, _source_identity(release))
     with pytest.raises(ValueError, match="readiness Markdown"):
+        run_all.verify_release(release)
+
+
+@pytest.mark.parametrize("damage", ["blank", "binding", "init"])
+def test_resealed_dashboard_requires_a_working_page(release: Path, damage: str) -> None:
+    path = release / "output/web/dashboard.html"
+    html = path.read_text()
+    if damage == "blank":
+        bundle = (release / "output/data/dashboard_payload.json").read_text()
+        changed = f"<script>const BUNDLE = {bundle};</script>"
+    elif damage == "binding":
+        changed = html.replace('id="invariants-root"', 'id="missing-root"')
+    else:
+        changed = html.replace("renderInvariants();", "")
+    assert changed != html
+    _write(path, changed)
+    _publish(release, _source_identity(release))
+    with pytest.raises(ValueError, match="dashboard HTML"):
+        run_all.verify_release(release)
+
+
+@pytest.mark.parametrize("body", ["", r"\section{A different section}\label{sec:wrong}"])
+def test_resealed_tex_needs_the_rendered_section_labels(release: Path, body: str) -> None:
+    pdf = release / "output/pdf"
+    tex = (pdf / "_preamble.tex").read_text() + r"\begin{document}" + "\n" + body + "\n" + r"\end{document}"
+    _write(pdf / "_combined_manuscript.tex", tex)
+    _publish(release, _source_identity(release))
+    with pytest.raises(ValueError, match="TeX"):
+        run_all.verify_release(release)
+
+
+@pytest.mark.parametrize("total", ["", "150 150 50 0 0.00%", "150 0 50 4 97.50%", "150 0 50 5 95.50%"])
+def test_resealed_coverage_table_must_agree_with_json(release: Path, total: str) -> None:
+    reports = release / "output/reports"
+    log = reports / "pytest_regression_gate.log"
+    record = reports / "test_results.json"
+    text = log.read_text().replace("TOTAL    150    0    50    5    97.50%", "TOTAL " + total if total else "")
+    assert text != log.read_text()
+    _write(log, text)
+    _write(reports / "pytest_regression_gate_capture/stdout.txt", text)
+    _write(record, {**json.loads(record.read_bytes()), "pytest_log_sha256": _file_digest(log)})
+    _publish(release, _source_identity(release))
+    with pytest.raises(ValueError, match="coverage"):
+        run_all.verify_release(release)
+
+
+@pytest.mark.parametrize("assets", ["lab_assets", "studio_assets"])
+@pytest.mark.parametrize("change", ["asset", "marker", "duplicate", "untracked"])
+def test_verifier_uses_checkout_assets_and_requires_one_bundle(release: Path, change: str, assets: str) -> None:
+    name = f"src/dashboard_types/{assets}/index.html"
+    asset = release / name
+    if change == "untracked":
+        _git(release, "rm", "--cached", name)
+        with pytest.raises(ValueError, match="untracked viewer"):
+            _source_identity(release)
+        return
+    html = asset.read_text()
+    if change == "marker":
+        html = html.replace("<!--BUNDLE-->", "")
+    elif change == "duplicate":
+        html = html.replace(
+            "<!--BUNDLE-->", '<!--BUNDLE--></script><script type="application/json" id="data"><!--BUNDLE-->'
+        )
+    else:
+        html += "<!-- different checkout -->"
+    _write(asset, html)
+    _publish(release, _source_identity(release))
+    with pytest.raises(ValueError, match="unique data bundle|current viewer"):
         run_all.verify_release(release)

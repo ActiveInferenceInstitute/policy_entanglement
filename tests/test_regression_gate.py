@@ -617,6 +617,8 @@ def test_real_cli_pins_selection_and_branch_coverage_despite_local_configs(tmp_p
         "partial",
         "line_bound",
         "arc_bound",
+        "arc_to_missing",
+        "arc_to_blank",
         "statement_percent",
         "branch_percent",
         "bool",
@@ -626,7 +628,7 @@ def test_real_cli_pins_selection_and_branch_coverage_despite_local_configs(tmp_p
 def test_coverage_details_must_support_claimed_totals(tmp_path: Path, damage: str) -> None:
     source = tmp_path / "src/example.py"
     source.parent.mkdir()
-    source.write_text("def f(a):\n    if a:\n        return 1\n    return 0\n")
+    source.write_text("def f(a):\n    if a:\n        return 1\n    return 0\n\n")
     summary = dict(
         num_statements=4,
         covered_lines=3,
@@ -658,6 +660,11 @@ def test_coverage_details_must_support_claimed_totals(tmp_path: Path, damage: st
         module["executed_lines"][0] = 1000000
     elif damage == "arc_bound":
         module["executed_branches"] = [[2, -1000000]]
+    elif damage == "arc_to_missing":
+        module["executed_branches"] = [[2, 4]]
+        module["missing_branches"] = [[2, 3]]
+    elif damage == "arc_to_blank":
+        module["executed_branches"] = [[2, 5]]
     elif damage == "statement_percent":
         data["totals"]["percent_statements_covered"] = 0
     elif damage == "branch_percent":

@@ -19,6 +19,7 @@ from gates.regression_pytest import (
     _file_digest,
     _pytest_arguments,
     _source_digest,
+    _validate_coverage_table,
     count_invariants,
     critical_module_coverage_issues,
     embedded_git_rev,
@@ -34,6 +35,10 @@ from .release_documents import verify_pdf, verify_rendered_sections, verify_revi
 # These tracked documents are products of this very run. Their own freshness
 # tests compare them with the generators during regression.
 _GENERATED = {"docs/manuscript/INDEX.md", "docs/reference/_theorem_map.md"}
+_VIEWERS = {
+    "policy_lab": ("lab_assets", ("charts", "app")),
+    "inference_studio": ("studio_assets", ("plots", "diagnostics", "app")),
+}
 _PDF = "output/pdf/actinf_policy_entanglement_lean_combined.pdf"
 _FIXED_OUTPUTS = (
     _PDF,
@@ -127,6 +132,10 @@ def _source_identity(root: Path) -> tuple[str, str]:
     bodies = {f"docs/manuscript/{name}" for name in manuscript_bodies(root / "docs/manuscript")}
     if missing := bodies - tracked:
         raise ValueError(f"untracked manuscript bodies: {sorted(missing)}")
+    for directory, modules in _VIEWERS.values():
+        for asset in ("index.html", "style.css", *(f"{module}.js" for module in modules)):
+            if f"src/dashboard_types/{directory}/{asset}" not in tracked:
+                raise ValueError(f"untracked viewer source: {directory}/{asset}")
     digest = hashlib.sha256()
     for name in sorted(tracked):
         path = root / name
@@ -253,6 +262,7 @@ def _verify_regression(root: Path, commit: str) -> tuple[dict[str, int], float]:
     if not all(path.is_file() for path in streams) or _captured_output(capture) != log:
         raise ValueError("pytest log disagrees with raw capture")
     validate_recorded_pytest(tests, log, percent)
+    _validate_coverage_table(log, _object(coverage)["totals"])
     report = reports / "dashboard_invariants.txt"
     pair = count_invariants(report)
     if not pair or pair[0] != pair[1] or pair[0] < int(baseline["invariant_count_min"]):
@@ -274,6 +284,14 @@ def _verify_regression(root: Path, commit: str) -> tuple[dict[str, int], float]:
     bundle = (root / "output/data/dashboard_payload.json").read_bytes()
     if html.count(b"const BUNDLE = ") != 1 or b"const BUNDLE = " + bundle + b";" not in html:
         raise ValueError("dashboard HTML does not embed the saved payload")
+    # The payload alone is not a dashboard. Require the visible containers
+    # and their initializers independently of the vendored/CDN Plotly mode.
+    page, _, script = html.partition(b"const BUNDLE = ")
+    for name in ("Controls", "Panels", "Invariants"):
+        container = f'id="{name.lower()}-root"'.encode()
+        call = f"render{name}();".encode()
+        if page.count(container) != 1 or call not in script[len(bundle) :]:
+            raise ValueError(f"dashboard HTML lacks the {name} container or initializer")
     return counts, percent
 
 
@@ -310,16 +328,15 @@ def _verify_mathlib(root: Path) -> None:
 
 def _verify_viewers(root: Path) -> None:
     from dashboard_types.experiment import lab_presets
-    from dashboard_types.lab import render_lab
-    from dashboard_types.studio import render_studio
+    from dashboard_types.portable import _render_viewer
 
     from .release_viewers import _verify_viewer_inputs
 
     specs = lab_presets()
     presets = set(specs)
-    for name, schema, cases, render in (
-        ("policy_lab", "policy-lab/v1", presets, render_lab),
-        ("inference_studio", "inference-studio/v1", (presets - {"chain"}) | {"path"}, render_studio),
+    for name, schema, cases in (
+        ("policy_lab", "policy-lab/v1", presets),
+        ("inference_studio", "inference-studio/v1", (presets - {"chain"}) | {"path"}),
     ):
         bundle = _object(root / f"output/data/{name}.json")
         if bundle.get("schema") != schema or not isinstance(bundle.get("cases"), dict) or not bundle["cases"]:
@@ -327,7 +344,13 @@ def _verify_viewers(root: Path) -> None:
         if set(bundle["cases"]) != cases:
             raise ValueError(f"invalid {name} release cases, expected {sorted(cases)}")
         _verify_viewer_inputs(name, bundle, specs)
-        if (root / f"output/web/{name}.html").read_bytes() != render(bundle).encode():
+        directory, modules = _VIEWERS[name]
+        expected = _render_viewer(bundle, root / "src/dashboard_types" / directory, modules)
+        marker = '<script type="application/json" id="data">'
+        data = json.dumps(bundle, separators=(",", ":"), allow_nan=False).replace("<", "\\u003c")
+        if expected.count(marker) != 1 or f"{marker}{data}</script>" not in expected:
+            raise ValueError(f"{name} viewer source does not embed a unique data bundle")
+        if (root / f"output/web/{name}.html").read_bytes() != expected.encode():
             raise ValueError(f"{name} HTML does not embed the recorded data in the current viewer")
 
 
