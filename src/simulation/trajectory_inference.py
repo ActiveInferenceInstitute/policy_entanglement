@@ -216,6 +216,18 @@ def _history(
     return _History(probabilities, base, ratios, contrasts, residual, raw_scores, observed, selected, terms)
 
 
+def _prefix_sum(values: ArrayF) -> ArrayF:
+    """Recover addition residuals with a second cumulative pass (Neumaier)."""
+    partial = np.cumsum(values)
+    previous = np.empty_like(partial)
+    previous[0] = 0.0
+    previous[1:] = partial[:-1]
+    residual = np.where(
+        np.abs(previous) >= np.abs(values), (previous - partial) + values, (values - partial) + previous
+    )
+    return np.asarray(partial + np.cumsum(residual))
+
+
 def _fit(history: _History, upper: float, points: int, alpha: float) -> dict[str, Any]:
     upper = _number(upper, "max_lambda")
     if upper <= 0:
@@ -230,8 +242,16 @@ def _fit(history: _History, upper: float, points: int, alpha: float) -> dict[str
     mle, status = history.maximize(upper)
     null_probs = history.log_probs(0.0)
     fitted_probs = history.log_probs(mle)
-    gain = fitted_probs - null_probs
-    cumulative = np.cumsum(gain)
+    # Cancel the observed base mass algebraically. Subtracting absolute
+    # log probabilities for a rare action can erase its entire log gain.
+    base_norm = logsumexp(history.log_base, axis=1)
+
+    def gains(lam: float) -> ArrayF:
+        tilted = history.log_base + lam * history.contrasts
+        return np.asarray(base_norm - logsumexp(tilted, axis=1))
+
+    gain = gains(mle)
+    cumulative = _prefix_sum(gain)
     score, expected, information, total_score = history.derivatives(mle)
 
     # A fixed uniform prior over hypotheses is updated with the entire
@@ -242,7 +262,7 @@ def _fit(history: _History, upper: float, points: int, alpha: float) -> dict[str
     profile = []
     for lam in grid:
         log_probs = history.log_probs(float(lam))
-        prefix = np.cumsum(log_probs - null_probs)
+        prefix = _prefix_sum(gains(float(lam)))
         _, _, info, gradient = history.derivatives(float(lam))
         profile.append(
             {
@@ -265,7 +285,7 @@ def _fit(history: _History, upper: float, points: int, alpha: float) -> dict[str
     null_likelihood = float(null_probs.sum())
 
     def log_gain(lam: float) -> float:
-        return float(np.cumsum(history.log_probs(lam) - null_probs)[-1])
+        return float(_prefix_sum(gains(lam))[-1])
 
     interval = likelihood_interval(
         log_gain,

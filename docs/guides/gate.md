@@ -338,7 +338,8 @@ exit indicates missing or inconsistent evidence. Checks cover the following.
   may change after the provisional snapshot. An added, removed or
   modified file elsewhere prevents sealing.
 - The verifier regenerates the Ising certificate and renders both full
-  viewers from the saved JSON. It requires matching bytes, all default
+  viewers from the saved JSON using the tracked assets of the checkout
+  being verified. It requires a single embedded bundle, matching bytes, all default
   release cases, input digests, grid sizes, checkpoint endpoint decisions,
   complete axiom lists and consistent readiness results.
   The [viewer checks](../../src/orchestration/release_viewers.py)

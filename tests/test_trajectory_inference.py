@@ -6,6 +6,8 @@ import hashlib
 import itertools
 import json
 import math
+import os
+import stat
 import subprocess
 import sys
 from collections import UserList, deque
@@ -622,6 +624,38 @@ def test_replay_uses_reconstructed_score_at_every_prefix(trace, step) -> None:
         assert checkpoint["endpoint_accepted"][0] == (checkpoint["confidence_interval"][0] == 0.0)
 
 
+@pytest.mark.parametrize(("horizon", "offset"), [(1, -3e-14), (256, 3e-14)])
+def test_rare_observations_preserve_both_sides_of_mixture_cutoff(horizon, offset) -> None:
+    # The rare action gains λ up to a correction below 1e-296. With two
+    # grid points the null is accepted iff (1 + exp(total gain))/2 <= 20.
+    upper = math.log(39) / horizon + offset
+    fit = fit_conditional_actions(
+        [[[1e-300, 1.0]]] * horizon,
+        [[0]] * horizon,
+        coupling_j=[1, 0],
+        coupling_kc=[0, 0],
+        max_lambda=upper,
+        profile_points=2,
+    )
+    assert (fit["confidence_interval"][0] == 0.0) == (offset < 0)
+    assert fit["profile"][-1]["log_gain"] == pytest.approx(horizon * upper, abs=1e-14)
+    assert fit["fitted_log_gain"] == fit["profile"][-1]["log_gain"]
+
+
+def test_rare_action_gain_survives_rounding_of_absolute_log_probabilities() -> None:
+    fit = fit_conditional_actions(
+        [[[1e-300, 1.0]]],
+        [[0]],
+        coupling_j=[1, 0],
+        coupling_kc=[0, 0],
+        max_lambda=1e-14,
+        profile_points=2,
+        alpha=0.999999999999999,
+    )
+    assert fit["steps"][0]["fitted_log_gain"] == pytest.approx(1e-14, abs=0, rel=1e-12)
+    assert fit["confidence_interval"][0] > 0
+
+
 def test_constant_law_is_accepted_even_at_the_largest_binary64_alpha() -> None:
     fit = fit_conditional_actions(
         [[[0.5, 0.5]]],
@@ -724,6 +758,25 @@ def test_agent_replay_requires_matching_software(live_trace) -> None:
     assert not fit_sampled_trace(changed)["agent_verified"]
     with pytest.raises(ValueError, match=r"versions.jax"):
         fit_sampled_trace(changed, verify_agent=True)
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX file modes")
+@pytest.mark.parametrize("command", ["fit", pytest.param("sampled", marks=pytest.mark.requires_pymdp)])
+def test_trajectory_json_is_private_at_creation(command, tmp_path: Path) -> None:
+    if command == "sampled":
+        if not pymdp_available():
+            pytest.skip("trace generation requires the real pymdp Agent")
+        args = ["sampled", "--seed", "17", "--horizon", "2"]
+        name = "sampled_rollout_17.json"
+    else:
+        args = ["fit", str(Path(__file__).parent / "fixtures" / "sampled_rollout_v1.json")]
+        name = "trajectory_fit_17.json"
+    previous = os.umask(0o022)
+    try:
+        run_long_horizon_cli(tmp_path, [*args, "--output-dir", str(tmp_path)])
+    finally:
+        os.umask(previous)
+    assert stat.S_IMODE((tmp_path / name).stat().st_mode) == 0o600
 
 
 def test_fit_cli_works_without_pymdp_and_preserves_previous_outputs(trace, tmp_path: Path) -> None:

@@ -4,6 +4,11 @@ const {cases, schema} = JSON.parse(byId("data").textContent);
 function commandNumber(value) {
   return Math.abs(value) >= 2 ** 53 ? BigInt(value).toString() : String(value);
 }
+function replayCommand(key, grid, calibration) {
+  // Keep a negative exponent-form target in the same token as its option.
+  const target = calibration ? " --target-score="+commandNumber(calibration.target) : "";
+  return `uv run python scripts/explore.py --spec ${key}.json --steps ${grid.steps} --stop ${commandNumber(grid.stop)}${target} --output-dir output/replay`;
+}
 const first = Object.keys(cases)[0];
 const fields = {
   total_correlation: ["Total correlation","nats","Dependence across all streams. This is the KL divergence from the joint law to the product of its current marginals."],
@@ -78,7 +83,7 @@ function loadCase(id, state = new URLSearchParams()) {
   }
   caption("hash",model.sha256);
   caption("plan",`${spec.priors.length} streams · ${spec.factors.length} factors · γ = ${spec.gamma}. ${BigInt(plan.joint_states).toLocaleString("en-US")} possible joint policies. The largest elimination table has ${plan.peak_table_entries} entries. Induced width ${plan.induced_width}.`);
-  caption("command",`uv run python scripts/explore.py --spec ${key}.json --steps ${grid.steps} --stop ${commandNumber(grid.stop)}${calibration ? " --target-score "+commandNumber(calibration.target) : ""} --output-dir output/replay`);
+  caption("command",replayCommand(key, grid, calibration));
   caption("fit",calibration ? `Fitted λ = ${calibration.lambda} for a mean of ${calibration.target}. Residual ${calibration.residual} after ${calibration.iterations} iterations.` : "");
   caption("stop",lambdaText(grid.stop));
   sweep.max = rows.length - 1;

@@ -100,17 +100,17 @@ def _center(values: ArrayF, support: NDArray[np.bool_], scale: float) -> ArrayF:
     return np.asarray(values - ref, dtype=np.float64)
 
 
-def _product_parts(values: ArrayF, scale: float) -> tuple[ArrayF, ArrayF]:
+def _product_parts(values: ArrayF, scale: float | ArrayF) -> tuple[ArrayF, ArrayF]:
     """Return a binary64 product and the part lost to rounding.
 
     Dekker's two-product runs on normalized significands so splitting a
     finite operand cannot overflow. Scale the residual back only once.
     """
     product = np.multiply(values, scale)
-    if scale in (0.0, 1.0, -1.0):
+    if not isinstance(scale, np.ndarray) and scale in (0.0, 1.0, -1.0):
         return product, np.zeros_like(product)
     a, ae = np.frexp(values)
-    b, be = np.frexp(float(scale))
+    b, be = np.frexp(scale)
     splitter = 2**27 + 1
     aa, bb = a * splitter, b * splitter
     ah, bh = aa - (aa - a), bb - (bb - b)

@@ -407,14 +407,23 @@ def test_final_correction_preserves_tight_bracket_near_endpoint(offset, left, ri
 
 
 @pytest.mark.parametrize("order", [(0, 1), (1, 0)])
-@pytest.mark.parametrize("cost, copies, upper", [(1e18, 1, 8.0), (1e18, 7, 160.0), (1e100, 19, 8.0)])
-def test_rare_policy_in_the_informative_stream_preserves_tilt_and_interval(order, cost, copies, upper):
-    # P(x0=1) = expit(λ − cost). Its normalizer correction is smaller than
+@pytest.mark.parametrize(
+    "modal, cost, copies, upper",
+    [
+        (0.0, 1e18, 1, 8.0),
+        (0.0, 1e18, 7, 160.0),
+        (0.0, 1e100, 19, 8.0),
+        (2.0**60, 2.0**200, 1, 8.0),
+        (2.0**60, 2.0**200, 7, 8.0),
+    ],
+)
+def test_rare_policy_in_the_informative_stream_preserves_tilt_and_interval(order, modal, cost, copies, upper):
+    # P(x0=1) = expit(λ + modal − cost). Its normalizer correction is smaller than
     # any representable float, so the relative log likelihood is linear.
     factor = CouplingFactor((0, 1), np.array([[0.0, 0.0], [1.0, 1.0]]))
     fit = fit_observed_coupling(
         [np.full(2, 0.5)] * 2,
-        [np.array([0.0, cost]), np.zeros(2)],
+        [np.array([modal, cost]), np.zeros(2)],
         [factor],
         1.0,
         [[1, 0]] * copies + [[0, 1]],

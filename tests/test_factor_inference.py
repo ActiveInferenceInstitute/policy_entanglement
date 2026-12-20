@@ -647,3 +647,90 @@ def test_small_reward_survives_nonzero_cost_product_residual(order, parent_cost,
             fit = model.fit([[0, 0], [0, 1], [1, 0], [1, 0]], bracket=(0.5, 1.0), profile_points=3)
             assert_allclose(fit.observed_mean_score, 0.525, rtol=0, atol=1e-12)
             assert_allclose(fit.expected_score, 0.525, rtol=0, atol=1e-10)
+
+
+@pytest.mark.parametrize("order", [(0, 1), (1, 0)])
+@pytest.mark.parametrize("shifted", [False, True])
+@pytest.mark.parametrize("d, gamma, lam", [(1e51, 0.3, np.pi), (1e34, 0.1, log(3))])
+def test_nonunit_tilt_preserves_separator_law_and_normalizer(order, shifted, d, gamma, lam):
+    """The edge and unary costs sum to a constant plus d only at (1, 1)."""
+    from lean import PreparedFactorModel
+
+    offset = d if shifted else 0.0
+    kc = np.array([[0.0, -d], [0.0, 0.0]]) + offset
+    model = PreparedFactorModel(
+        [np.ones(2)] * 2,
+        [np.zeros(2)] * 2,
+        [
+            CouplingFactor((0, 1), np.array([[0.0, 0.0], [1.0, 0.0]]), kc),
+            CouplingFactor((1,), np.zeros(2), np.array([0.0, d])),
+        ],
+        gamma=gamma,
+        elimination_order=order,
+    )
+    result = model.infer(lam)
+    # Factor out the common penalty analytically. The final cell has a finite
+    # log probability even though its mass and both moment contributions round to zero.
+    log_z = log(2 + np.exp(lam))
+    log_p = np.array([[0.0, 0.0], [lam, -lam * gamma * d]]) - log_z
+    law = np.exp(log_p)
+    p = law[1, 0]
+    assert_allclose(result.factor_marginals[0], law, rtol=0, atol=1e-12)
+    assert_allclose(result.expected_score, p - gamma * offset, rtol=1e-15, atol=1e-12)
+    assert_allclose(result.score_variance, p * (1 - p), rtol=0, atol=1e-12)
+    assert_allclose(result.log_partition, log_z - lam * gamma * offset, rtol=1e-15, atol=1e-12)
+    free_energy = log(3 + np.exp(lam)) - log_z + lam * gamma * offset
+    assert_allclose(result.free_energy, free_energy, rtol=1e-15, atol=1e-12)
+    logs = [model.log_likelihood(lam, [cell]) for cell in np.ndindex(2, 2)]
+    assert_allclose(logs, log_p.ravel(), rtol=1e-15, atol=1e-12)
+    assert_allclose(logsumexp(logs), 0.0, rtol=0, atol=1e-12)
+
+
+@pytest.mark.parametrize("order", [(0, 1, 2, 3), (0, 1, 3, 2), (1, 0, 2, 3), (3, 1, 2, 0), (2, 0, 1, 3)])
+def test_weighted_score_cancellation_preserves_interior_maximum(order):
+    """At zero tilt, the opposite scores cancel and the unit score has mass 1/4."""
+    from lean import PreparedFactorModel
+
+    # Every cell ties for the mode, so changing the order also changes the
+    # reference used to center the scores. Keep observing the zero-score cell.
+    scores = np.array([0.0, 2.0**53, 1.0, -(2.0**53)])
+    factor = CouplingFactor((0,), scores[list(order)])
+    model = PreparedFactorModel([np.ones(4)], [np.zeros(4)], [factor], gamma=1.0)
+    assert_allclose(model.infer(0.0).expected_score, 0.25, rtol=0, atol=1e-12)
+    fit = model.fit(
+        [[order.index(0)]], bracket=(-(2.0**-53), 0.0), profile_points=3, lambda_tolerance=1e-45, max_iterations=130
+    )
+    assert_allclose(fit.profile[-1].gradient, -0.25, rtol=0, atol=1e-12)
+    assert fit.status == "interior"
+    assert fit.bracket[0] < fit.lam < fit.bracket[1]
+
+
+@pytest.mark.parametrize("size", [3, 5])
+@pytest.mark.parametrize("first", [0, 1, 2])
+def test_odd_alphabet_weighted_mean_is_invariant_to_the_tied_mode(size, first):
+    """The weights 1/3 and 1/5 round, but the equal and opposite terms still cancel."""
+    scores = np.zeros(size)
+    scores[:3] = np.roll([2.0**53, -(2.0**53), 1.0], -first)
+    result = infer_factored([np.ones(size)], [np.zeros(size)], [CouplingFactor((0,), scores)], gamma=1.0, lam=0.0)
+    assert_allclose(result.expected_score, 1 / size, rtol=0, atol=1e-12)
+
+
+def test_base_partition_retains_cancelling_stream_cost_products():
+    """Every joint policy has zero total cost before multiplication by gamma."""
+    d = 2.0**110
+    costs = [np.full(2, value) for value in (d, 2 * d, -3 * d)]
+    result = infer_factored([np.ones(2)] * 3, costs, [], gamma=0.1, lam=0.0)
+    assert_allclose([result.log_partition, result.log_base_partition], log(8), rtol=0, atol=1e-12)
+
+
+@pytest.mark.parametrize("shift", [1.0, -1.0])
+def test_common_offset_does_not_change_a_canceling_endpoint_gradient(shift):
+    """Five equiprobable policies yield the same derivative after an exact translation."""
+    from lean import PreparedFactorModel
+
+    d = 2.0**52
+    scores = np.array([d, -d, 1.0, 0.0, 0.0]) + shift * d
+    model = PreparedFactorModel([np.ones(5)], [np.zeros(5)], [CouplingFactor((0,), scores)], gamma=1.0)
+    fit = model.fit([[3]], bracket=(-1 / d, 0.0), profile_points=3, lambda_tolerance=1e-45, max_iterations=130)
+    assert_allclose(fit.profile[-1].gradient, -0.2, rtol=0, atol=1e-12)
+    assert fit.status == "interior"

@@ -121,15 +121,13 @@ class _Histogram:
         at most 10^6 rows, each product then needs at most 32 + 20 bits.
         Retain the summation residual even when cells share a clique.
         """
-        values = table.value.ravel()[self.cells]
-        mantissa, exponent = np.frexp(values)
-        high = np.ldexp(np.trunc(mantissa * 2**32), exponent - 32)
-        return _parts(
-            high * self.counts,
-            (values - high) * self.counts,
-            table.correction.ravel()[self.cells] * self.counts,
-            () if table.remainder is None else table.remainder.ravel()[self.cells] * self.counts,
-        )
+        terms: list[NDArray[np.float64]] = []
+        for part in table.parts:
+            values = part.ravel()[self.cells]
+            mantissa, exponent = np.frexp(values)
+            high = np.ldexp(np.trunc(mantissa * 2**32), exponent - 32)
+            terms.extend((high * self.counts, (values - high) * self.counts))
+        return _parts(*terms)
 
 
 @dataclass(frozen=True, slots=True)
@@ -142,28 +140,17 @@ class _Observations:
 def _summarize(model: _Model, gamma: float, rows: _Indices) -> _Observations:
     """Compile the data once. Later likelihood calls only visit occupied cells."""
     n = len(rows)
-    score = _Sum(np.zeros(n), np.zeros(n))
+    score = _Sum([np.zeros(n)])
     histograms = []
-    offsets: list[float] = []
     for bucket in model.plan:
         cells = np.ravel_multi_index(tuple(rows[:, k] for k in bucket.scope), bucket.shape)
         counts = np.bincount(cells, minlength=prod(bucket.shape))
         occupied = np.flatnonzero(counts)
         histograms.append(_Histogram(occupied, counts[occupied]))
-        local = _bucket_score(model, bucket, gamma, offsets)
-        score.add(local.value.ravel()[cells])
-        score.correct(local.correction.ravel()[cells])
-        if local.remainder is not None:
-            score.correct(local.remainder.ravel()[cells])
-    # Divide after cancellation: individually rounded x/n terms need not
-    # sum to zero, even when the original integer observations do.
-    # A common product residual can cancel an equally large per-row
-    # correction. Restore it before rounding the sample mean.
-    for offset in offsets:
-        score.correct(np.asarray(offset))
-    parts = [score.value, score.correction]
-    if score.remainder is not None:
-        parts.append(score.remainder)
+        for part in _bucket_score(model, bucket, gamma).parts:
+            score.add(part.ravel()[cells])
+    # Divide only after cancellation of all per-row score components.
+    parts = score.parts
     try:
         average = fsum(chain.from_iterable(parts)) / n
     except OverflowError:
@@ -182,7 +169,6 @@ def _score_extreme(model: _Model, gamma: float, data: _Observations, *, maximum:
     eliminated subtree. This can be checked on the same occupied clique
     cells used for fitting, including ties. No Gibbs masses are needed.
     """
-    extreme = np.max if maximum else np.min
     terms: list[float] = []
     messages: dict[int, _Sum] = {}
     attained = True
@@ -190,31 +176,10 @@ def _score_extreme(model: _Model, gamma: float, data: _Observations, *, maximum:
         score = _bucket_score(model, bucket, gamma)
         for child in bucket.children:
             score.merge(messages.pop(child), model.plan[child].scope[1:], bucket.scope)
-        reference = extreme(score.value, axis=0)
-        if score.remainder is None:
-            shifted = (score.value - reference) + score.correction
-            best = extreme(shifted, axis=0)
-            message = _Sum(reference, best)
-        else:
-            # Keep the winning expansion intact when a parent can cancel
-            # the leading score and its product residual.
-            choose = np.argmax if maximum else np.argmin
-            anchor = choose(score.value, axis=0, keepdims=True)
-            origin = np.take_along_axis(score.correction, anchor, axis=0)[0]
-            shifted = (score.value - reference) + (score.correction - origin) + score.remainder
-            winner = choose(shifted, axis=0, keepdims=True)
-            best = np.take_along_axis(shifted, winner, axis=0)[0]
-            message = _Sum(
-                np.take_along_axis(score.value, winner, axis=0)[0],
-                np.take_along_axis(score.correction, winner, axis=0)[0],
-                np.take_along_axis(score.remainder, winner, axis=0)[0],
-            )
-        attained = attained and bool(np.all((shifted == best).ravel()[data.histograms[i].cells]))
+        _, message, shifted = score.extreme(maximum=maximum)
+        attained = attained and not np.any(shifted.rounded().ravel()[data.histograms[i].cells])
         if bucket.parent is None:
-            terms.extend((float(message.value), float(message.correction)))
-            if message.remainder is not None:
-                terms.append(float(message.remainder))
+            terms.extend(map(float, message.parts))
         else:
-            message.center(terms)
             messages[i] = message
     return terms, attained

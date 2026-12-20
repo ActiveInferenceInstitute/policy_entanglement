@@ -6,6 +6,7 @@ import json
 import os
 import stat
 from importlib.resources import files
+from importlib.resources.abc import Traversable
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
@@ -63,7 +64,11 @@ def load_model(path: Path) -> dict[str, Any]:
 
 def render_viewer(bundle: dict[str, Any], *, assets: str, modules: tuple[str, ...]) -> str:
     """Inline trusted package code first and untrusted JSON last."""
-    root = files("dashboard_types").joinpath(assets)
+    return _render_viewer(bundle, files("dashboard_types").joinpath(assets), modules)
+
+
+def _render_viewer(bundle: dict[str, Any], root: Traversable, modules: tuple[str, ...]) -> str:
+    """Render from the producer's package or the verifier's checked source tree."""
 
     def read(name: str) -> str:
         return root.joinpath(name).read_text(encoding="utf-8")

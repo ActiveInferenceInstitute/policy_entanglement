@@ -318,6 +318,15 @@ def validate_recorded_pytest(tests: dict[str, Any], log: str, percent: float) ->
         raise ValueError("pytest coverage summary disagrees with the command or coverage.json")
 
 
+def _validate_coverage_table(log: str, totals: dict[str, Any]) -> None:
+    """Match the branch-aware terminal TOTAL row independently of the pytest-cov verdict."""
+    rows = re.findall(r"(?m)^TOTAL\b[^\n]*", log)
+    fields = ("num_statements", "missing_lines", "num_branches", "num_partial_branches")
+    expected = ["TOTAL", *(str(totals[key]) for key in fields), f"{totals['percent_covered']:.2f}%"]
+    if len(rows) != 1 or rows[0].split() != expected:
+        raise ValueError("terminal coverage TOTAL row disagrees with coverage.json")
+
+
 def _validate_coverage_details(detail: dict[str, Any], label: str, source_lines: int) -> None:
     """Reconcile summary counts with the line and arc sets emitted by coverage.py."""
     summary = detail["summary"]
@@ -352,7 +361,10 @@ def _validate_coverage_details(detail: dict[str, Any], label: str, source_lines:
         not summary["num_statements"]
         or missing & (executed | excluded)
         or taken & missed
-        or any(start not in executed for start, _ in taken)
+        # Negative destinations denote exits. A positive destination must have run.
+        or any(
+            start not in executed or (end > 0 and end not in executed and end not in excluded) for start, end in taken
+        )
         or any(start not in executed | missing for start, _ in missed)
         or sum(start not in missing for start, _ in missed) != summary["num_partial_branches"]
         or len(executed - excluded) != summary["covered_lines"]
