@@ -506,23 +506,30 @@ def publication_metadata_issues(project_root: Path, ...) -> list[str]
 Release-readiness orchestrator consumed by ``scripts/readiness_report.py``.
 Emits ``output/reports/release_readiness.{md,json}``, ``release_note.md``,
 and ``release_index.md``. Pure audit helpers live in ``readiness_audit.py``.
-After final stage timings are written, the pipeline calls this complete
-producer again and inventories all four outputs. With `--no-manifest`, the
-existing manifest remains untouched; readiness reads the available evidence.
-
-Hygiene regex constants: ``FORBIDDEN_MATHLIB_LOCAL_TOKENS``,
-``MANIFEST_STAGE_RE``, ``MANIFEST_TOTAL_RE``.
+The pipeline finalizes all four artifacts using the current stage results,
+then inventories their final bytes. With `--no-manifest` it still uses the
+current timings and leaves any historical inventory alone. Standalone
+readiness reads the saved timing rows when present.
 
 ```python
-def write_release_readiness(project_root: Path) -> Path
+def write_release_readiness(project_root: Path, *, runtime_budget: dict[str, object] | None = None) -> Path
 ```
 
 ### `readiness_audit.py`
 
-Pure audit helpers for manifest timings, MathlibProofs hygiene, figure/PDF
-audits, and git worktree summaries.
+`ReadinessSnapshot.capture` shares a timestamp and observations across
+renderings. The audit records unreadable PNGs separately from absent ones.
+A green test report never cancels an independent failed stage. Reports with
+regression metadata must pass the gate's count, revision, Python input and
+coverage checks to receive `verified`. Imported project-only summaries are
+labelled `summary_only` and have no verified provenance. A pipeline that
+ran regression requires verified evidence for final readiness.
 
 ```python
+FORBIDDEN_MATHLIB_LOCAL_TOKENS: tuple[str, ...]
+class ReadinessSnapshot: ...
+def validate_test_report(project_root: Path, report: dict[str, object], status: ProjectStatus) -> str
+def current_run_budget(stages: list[StageSummary], total_wall_s: float, *, manifest_present: bool) -> dict[str, object]
 def status_counts(lines: list[str]) -> dict[str, int]
 def as_float(value: object, default: float = 0.0) -> float
 def as_int(value: object, default: int = 0) -> int
@@ -535,9 +542,47 @@ def theorem_status_counts(project_root: Path) -> dict[str, int]
 def manifest_stage_timings(manifest_path: Path | None = None, *, project_root: Path | None = None) -> dict[str, object]
 def mathlib_proofs_status(project_root: Path, runtime_budget: dict[str, object] | None = None) -> dict[str, object]
 def registered_figure_paths(project_root: Path) -> set[str]
-def figure_audit(project_root: Path, figures: list[Path]) -> dict[str, object]
+def figure_audit(project_root: Path, figures: list[Path], *, registered: set[str] | None = None) -> dict[str, object]
 def pdf_artifact_audit(project_root: Path, status) -> dict[str, object]
 def reconcile_runtime_budget(runtime_budget: dict[str, object], *, status, test_results: dict[str, object]) -> dict[str, object]
+```
+
+### `orchestration/pipeline_plan.py`
+
+`build_plan` receives the stage lists and concurrency rules from
+`orchestration.run_all`. It resolves the optional Mathlib and PDF groups
+before applying stage selectors. The immutable `PipelinePlan` exposes
+`scripts` in execution order and `as_dict()` for the JSON preview. Each
+`StageBatch` specifies its scripts, mode, worker count and failure policy.
+See the [gate guide](../guides/gate.md#stage-selection-and-capture).
+
+```python
+class StageBatch: ...
+class PipelinePlan: ...
+def build_plan(*, stages, mathlib, pdf, readiness, parallel_stems, validators,
+               only=(), skip=(), with_mathlib=False, with_pdf=False, serial=False,
+               max_workers=6, no_manifest=False, hash_all=False) -> PipelinePlan
+```
+
+### `orchestration/manifest.py`
+
+`StageSummary` contains the script, duration in seconds and return code.
+`write_manifest` accepts a run summary with `stages` and `total_wall_s` and
+atomically replaces the Markdown file. `parse_stage_timings` rejects
+ambiguous timing evidence. `check_stage_outputs` requires both policy lab
+files when the stage ran. `verify_manifest` reads the inventory without
+writing files and returns counts of stages, digest checks and size checks.
+It raises `ValueError` for inconsistent evidence or `OSError` for unreadable
+or unsupported entries.
+
+```python
+MANIFEST_STAGE_RE: re.Pattern[str]
+MANIFEST_TOTAL_RE: re.Pattern[str]
+class StageSummary(TypedDict): ...
+def write_manifest(*, project_root: Path, run_summary: dict[str, object], hash_all: bool = False, provisional: bool = False) -> Path
+def parse_stage_timings(text: str) -> tuple[list[dict[str, object]], float]
+def check_stage_outputs(project_root: Path, scripts: Iterable[str]) -> None
+def verify_manifest(project_root: Path, *, hash_all: bool = False) -> dict[str, int]
 ```
 
 ### `index_generator.py`

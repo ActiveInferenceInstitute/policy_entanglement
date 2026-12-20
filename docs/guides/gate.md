@@ -9,6 +9,7 @@ execute the same command — there is no second copy of a gate command to drift.
 ```bash
 make ci                     # the `ci` job: lock + lint + format + types + pipeline
 make test-fast              # fast local loop
+make explore                # regenerate the offline policy lab and sweep data
 make gnn                    # the `gnn-conformance` job
 python scripts/gate.py --list   # the arm catalog
 python scripts/gate.py lint types   # several arms in one process
@@ -36,14 +37,15 @@ arm stops the run and returns its exit code.
 | `regression` | `scripts/regression_gate.py` | compares against `scripts/regression_baseline.json` |
 | `docs` | `pytest --no-cov tests/test_project_wide_hyperlinks.py tests/test_docs_no_stale_registry_numbers.py tests/test_generate_index.py` | this repository has no mkdocs build; the hyperlink audit is its documentation check |
 | `gnn` | pinned upstream parser conformance | see below |
+| `explore` | `scripts/explore.py` | writes the offline policy lab to `output/web/policy_lab.html` and the factor sweep to `output/data/policy_lab.json` |
 | `pipeline` | `scripts/run_all.py` | Lean budget → artifacts → manuscript validation → regression gate |
 | `pipeline-pdf` | `scripts/run_all.py --with-pdf` | |
 | `pipeline-serial` | `scripts/run_all.py --serial` | legacy serial order |
-| `pipeline-release` | `scripts/run_all.py --with-pdf --with-mathlib` | |
+| `pipeline-release` | `scripts/run_all.py --with-pdf --with-mathlib --hash-all` | hashes every artifact |
 | `pdf` | `scripts/build_pdf.py` | Pandoc → `pandoc-crossref` → XeLaTeX/BibTeX; the preamble loads `DejaVuSans`/`DejaVuSansMono`, so a host without those fonts fails the render at the `fontspec` step |
 | `pdf-validate` | `scripts/validate_pdf.py` | text, TeX, LaTeX log, margins |
 | `ci` | `lock` + `lint` + `format` + `types` + `pipeline` | the `ci` workflow job |
-| `readiness` | `pipeline-pdf` + `pdf-validate` + `ci` + `scripts/readiness_report.py` | `make readiness` |
+| `readiness` | `pipeline-release` + `pdf-validate` + `lint` + `format` + `types` | `make readiness` |
 
 Selection is marker-based, using the markers declared in
 [`../../pyproject.toml`](../../pyproject.toml):
@@ -216,13 +218,54 @@ preserve historical timing/output records and report excluded prerequisites.
 
 ## Stage selection and capture
 
-`run_all.py --only` and `--skip` select exact registered stage names. Unknown
-names are rejected before any child launches. A skipped prerequisite is not
-silently reintroduced; consumers need its already-valid artifact or fail.
-The default DAG validates artifacts before the regression stage, and the
-legacy serial path preserves that ordering.
+From the repository root, preview the release schedule or a single stage
+using the prepared environment.
 
-Child output is spooled to disk, with a bounded in-memory diagnostic tail.
-The complete log remains available for failed-stage diagnosis; truncation of
-the terminal tail does not discard earlier stderr. A successful subprocess
-alone does not establish that its scientific or release outputs are current.
+```bash
+uv run --no-sync python scripts/run_all.py --dry-run --with-pdf --with-mathlib --hash-all
+uv run --no-sync python scripts/run_all.py --only explore --dry-run
+```
+
+`--dry-run` prints the same plan that drives execution, without launching
+stages or touching `output/`. The JSON lists the selected batches in order,
+parallel worker limits, fail-fast validators, skipped scripts, and manifest
+settings. A preview does not check installed tools or existing artifacts.
+
+Repeat `--only` or `--skip` with exact registered names without `.py`.
+Unknown names stop the command before any child launches. Skips take
+precedence. Selecting an optional stage directly enables that stage.
+Consumers still need valid artifacts from any omitted prerequisites.
+The default schedule runs `explore.py` after `build_dashboard.py` and
+validates artifacts before regression. Use `--serial` for live child output.
+Parallel children spool their logs to disk and print a bounded diagnostic
+tail in completion order. The manifest keeps the planned order.
+
+## Check an artifact snapshot
+
+To verify an existing run without rebuilding it, use the first command.
+For a new release that also hashes large files, run the final two commands.
+
+```bash
+uv run --no-sync python scripts/run_all.py --verify-manifest
+make pipeline-release
+uv run --no-sync python scripts/run_all.py --verify-manifest --hash-all
+```
+
+The verifier compares `output/MANIFEST.md` against the current files under
+`output/`, excluding `.DS_Store` and `MANIFEST.md`. Missing, added or
+changed artifacts, links, failed stages and incomplete snapshots fail the
+check. The JSON result reports the number of stages, files checked by
+`sha256` and files checked by `size_only`. By default files larger than
+8 MiB have only a byte count, so a same-size edit to one of them can escape
+detection. `make pipeline-release` uses `--hash-all`, which records or
+requires a digest for every artifact. Verification also recognizes a full
+inventory automatically. Whenever `explore.py` succeeds, both policy lab
+files must be present and nonempty. Partial runs that omit the stage do
+not require those files.
+
+This checks consistency with a local snapshot. It cannot authenticate the
+manifest or establish which files a partial run regenerated. Inspect the
+recorded stages before treating a snapshot as release evidence. A pipeline
+run with `--no-manifest` leaves the old file untouched and uses only the
+current stage results for readiness. Running a producer separately, including
+`make explore`, can change files and invalidate an existing snapshot.
