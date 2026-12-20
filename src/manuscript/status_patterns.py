@@ -12,6 +12,9 @@ class LiveStatus(Protocol):
     def tests_total(self) -> int: ...
 
     @property
+    def tests_collected(self) -> int | None: ...
+
+    @property
     def tests_passed(self) -> int: ...
 
     @property
@@ -78,7 +81,7 @@ def stale_doc_patterns(live: LiveStatus | None) -> dict[str, str]:
 
     return {
         r"\b844\b": (
-            f"use live pytest collection count {live.tests_total}"
+            f"use live pytest collection count {live.tests_collected or live.tests_total}"
             if live
             else "replace with a live pytest-status pointer"
         ),
@@ -137,6 +140,7 @@ def stale_literal_issues(text: str, rel: str, patterns: dict[str, str]) -> list[
 
 def live_status_line_issues(rel: str, line_no: int, line: str, live: LiveStatus) -> list[str]:
     issues: list[str] = []
+    collected = live.tests_collected or live.tests_total
     lowered = line.lower()
     table_match = re.match(r"\|\s*([^|]+?)\s*\|\s*([^|]+?)\s*\|", line)
     if table_match:
@@ -146,8 +150,8 @@ def live_status_line_issues(rel: str, line_no: int, line: str, live: LiveStatus)
             count_match = re.search(r"\b(\d+)\b", value)
             if count_match:
                 got = int(count_match.group(1))
-                if got != live.tests_total:
-                    issues.append(f"{rel}:{line_no}: tests collected table count {got} != live {live.tests_total}")
+                if got != collected:
+                    issues.append(f"{rel}:{line_no}: tests collected table count {got} != live {collected}")
         if metric == "passing":
             pass_skip = re.search(r"\b(\d+)\s+passed\s*\+\s*(\d+)\s+skipped\b", value)
             if pass_skip:
@@ -167,23 +171,28 @@ def live_status_line_issues(rel: str, line_no: int, line: str, live: LiveStatus)
                     issues.append(f"{rel}:{line_no}: coverage {got_cov:.2f}% != live {live.coverage_percent:.2f}%")
 
     if "pytest" in lowered or "test" in lowered or "python" in lowered:
+        for match in re.finditer(r"\b(\d+)[-\s]+(deselected|selected)\b", lowered):
+            value, kind = match.groups()
+            expected = live.tests_total if kind == "selected" else collected - live.tests_total
+            if int(value) != expected:
+                issues.append(f"{rel}:{line_no}: pytest {kind} count {value} != live {expected}")
         for match in re.finditer(r"\b(\d+)[-\s]+collected\b", line):
             got = int(match.group(1))
-            if got != live.tests_total:
-                issues.append(f"{rel}:{line_no}: pytest collected count {got} != live {live.tests_total}")
+            if got != collected:
+                issues.append(f"{rel}:{line_no}: pytest collected count {got} != live {collected}")
         for match in re.finditer(r"\b(\d+)\s+pytest items\b", line):
             got = int(match.group(1))
-            if got != live.tests_total:
-                issues.append(f"{rel}:{line_no}: pytest item count {got} != live {live.tests_total}")
+            if got != collected:
+                issues.append(f"{rel}:{line_no}: pytest item count {got} != live {collected}")
         for match in re.finditer(r"\b(\d+)\s+items\b", line):
             got = int(match.group(1))
-            if got != live.tests_total and "pytest" in line.lower():
-                issues.append(f"{rel}:{line_no}: pytest item count {got} != live {live.tests_total}")
+            if got != collected and "pytest" in line.lower():
+                issues.append(f"{rel}:{line_no}: pytest item count {got} != live {collected}")
         if "tests collected" in lowered:
             for match in re.finditer(r"\b(\d+)\s+tests collected\b", lowered):
                 got = int(match.group(1))
-                if got != live.tests_total:
-                    issues.append(f"{rel}:{line_no}: tests collected count {got} != live {live.tests_total}")
+                if got != collected:
+                    issues.append(f"{rel}:{line_no}: tests collected count {got} != live {collected}")
         pass_skip = re.search(r"\b(\d+)\s+passed\s*\+\s*(\d+)\s+skipped\b", line)
         if pass_skip:
             got_passed = int(pass_skip.group(1))

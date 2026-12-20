@@ -22,6 +22,9 @@ The harness is intentionally layered:
    driving `K` agents through `T` time steps under a fixed seed.
 6. **`simulation/sweep.py`** — λ-sweep aggregation (one
    `LambdaSweepResult` per λ value) and `total_correlation_curve`.
+7. **`simulation/sampled_trace.py`** and **`simulation/trajectory_inference.py`**
+   — replay of seeded experiments and conditional estimation of λ from
+   recorded joint actions.
 
 ## Install
 
@@ -202,11 +205,12 @@ print(result.joint_tail_kl.max(), result.joint_window_js)
 
 ### Sampled experiment CLI
 
-With the `sim` dependency group installed, this command records a
-separate sampled path for the configured Ising ensemble.
+Generating a trace requires the `sim` dependency group (`requires_pymdp`).
+The following command records a separate sampled path for the configured
+Ising ensemble.
 
 ```bash
-uv run python scripts/simulate_long_horizon.py sampled --seed 17 --horizon 12 \
+uv run --group sim python scripts/simulate_long_horizon.py sampled --seed 17 --horizon 12 \
   --lam 0.75 --tail-window 4 --transition-noise 0.1 --emission-noise 0.2
 ```
 
@@ -223,6 +227,112 @@ model arrays, agent settings, package versions, random seed, time-ordered
 step records and finite-window diagnostics. Its schema is
 `sampled-rollout/v1`. Running the script without arguments continues
 to generate only the configured distribution-mode outputs.
+
+### Fitting coupling from sampled actions
+
+Use the recorded actions and the policy probabilities available just
+before each action. This command analyzes the preceding experiment
+with NumPy and SciPy. It preserves the trace and writes
+`output/experiments/trajectory_fit_17.json`.
+
+```bash
+uv run --no-sync python scripts/simulate_long_horizon.py fit \
+  output/experiments/sampled_rollout_17.json \
+  --max-lambda 6 --profile-points 121 --alpha 0.05
+```
+
+The fit uses the observed history at each decision. In the example,
+the generating λ is 0.75 and the fitted λ is about 0.84. The fitted
+model gains about 3.18 nats over λ = 0 on the actions used to fit it.
+The sequential mixture gains about 1.39 nats when it predicts each
+action using only earlier actions and the current base law.
+
+In very unbalanced models, the probability of an alternative can round
+to zero while its contribution to a derivative is still representable.
+The conditional fit forms score differences from the observed action
+and evaluates small weighted contributions on a log scale. A masked
+entry in a history tensor invalidates the fit. A numerically ambiguous
+gradient can stop a search even when an exact optimum exists.
+
+| Read this field | To check |
+|---|---|
+| `status`, `fitted_lambda` | An interior estimate or a constrained optimum at the lower or upper bound. A flat likelihood uses zero as a representative. |
+| `true_lambda`, `true_in_range`, `true_log_gain` | Whether the declared range contains the generating value and how well that fixed value scores the path. |
+| `steps` | Each action's log probability, log gain against zero, cumulative gain, derivative and information. |
+| `profile` | Conditional log likelihood and its derivatives at the fixed grid points. |
+| `confidence_interval` | The continuous interval at the final decision under the assumptions below. A bound at the search limit can mean that the data leave larger values unresolved. |
+
+**Replay checks.** The default fit validates the configured Ising model,
+agent settings, noise levels and time order. It replays the separate
+state, emission and action draws from the seed, recomputes the Bayes
+filter, and checks the joint laws and tail diagnostics. The recorded
+mean-field inputs and software versions remain supplied data. Add
+`--verify-agent` with the original `sim` environment to require matching
+package versions and rerun policy inference. Use a fresh `--output-dir`
+for another fit. Each fit records a SHA-256 digest of the decoded input
+in compact, sorted JSON form. This associates results with a trace.
+It cannot establish who produced that trace.
+
+**Conditional model.** Write $b_t(a)=\prod_k q^k_t(a_k)$ for the base
+probability of joint action $a$ given the history through the current
+observation. Following the [sign conventions](../manuscript/S06_notation_and_concordance.md#sec:notation.sign_conventions),
+let $S=J-\gamma K_c$. The recorded policy marginals already include the
+individual expected free energies. The conditional action law is
+
+$$
+p_{t,\lambda}(a)=
+\frac{b_t(a)\exp(\lambda S(a))}
+{\sum_u b_t(u)\exp(\lambda S(u))}.
+$$
+
+This model permits the next base distribution to depend on previous
+actions. Holding each realized history fixed, only the action tilt
+depends explicitly on λ. The state transition and observation kernels
+do not contain λ. The sum $\ell_T(\lambda)=\sum_t\log p_{t,\lambda}(a_t)$
+therefore compares conditional action predictions along this path.
+It does not estimate the states, agent preferences or transition model.
+It does not assume independent, identically distributed time steps.
+
+The derivative contribution at time $t$ is
+$S(a_t)-\mathbb E_{p_{t,\lambda}} S$. The negative second derivative is
+$\operatorname{Var}_{p_{t,\lambda}}S$. Their sums give `score` and
+`information`. The numerical calculation centers moments on a likely
+action at each decision and keeps rounding residuals through the score
+sums. A cell with zero raw contrast can still contribute to the centered
+variance, including when its joint probability underflows. The solver
+locates the maximum on the whole bracket,
+including between grid points. The recorded λ and coupled joints serve
+only replay and benchmarking. For a different model or a prefix, call
+[`fit_conditional_actions`](../reference/python_api_simulation.md#trajectory_inferencepy)
+with just the predictive marginals, observed actions and known score inputs.
+
+**Sequential uncertainty.** Fix a bracket, grid $G$ and error probability
+$\alpha$ before observing actions. With equal initial weight on each grid
+point, the mixture likelihood at time $T$ is
+$M_T=|G|^{-1}\sum_{g\in G}\exp(\ell_T(g))$. Each grid model keeps the
+same coupling throughout the path. The per-step mixture log gain is the
+change in $\log M_T-\ell_T(0)$.
+
+For one fixed true λ in the bracket, assume the conditional laws above
+hold at every step, the bases are known before the draw, and support
+is common across candidates at that step. Conditional on the available
+history, each ratio $p_{t,g}(a_t)/p_{t,\lambda}(a_t)$ has expectation
+one under λ. Products over time and then a fixed mixture yield the
+nonnegative mean-one martingale $M_T/\exp(\ell_T(\lambda))$.
+The probability that it ever crosses $1/\alpha$ is at most $\alpha$.
+Inverting this inequality gives the confidence sequence
+
+$$
+\{\lambda\in[0,\lambda_{\max}] :
+\ell_T(\lambda)\ge \log M_T+\log\alpha\}.
+$$
+
+The implementation bisects the continuous likelihood on each side of
+the maximum. Coverage is a property of the specified random experiment.
+Replaying a seed checks reproducibility. Picking favorable seeds or
+choosing the grid after inspecting the path invalidates this coverage
+argument. The fitted log gain uses the full path and has no such
+sequential guarantee.
 
 ### Reading finite-window diagnostics
 

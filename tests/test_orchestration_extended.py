@@ -112,6 +112,22 @@ def test_render_combined_pdf_no_injected_files(tmp_path: Path) -> None:
         render_combined_pdf(project_root=tmp_path)
 
 
+@pytest.mark.parametrize("replacement", [None, "02_renamed.md"])
+def test_pdf_refuses_a_retired_rendered_section(tmp_path: Path, replacement: str | None) -> None:
+    _seed_minimal_injected_manuscript(tmp_path)
+    old = tmp_path / "docs/manuscript/01_intro.md"
+    if replacement:
+        old.rename(old.with_name(replacement))
+    else:
+        old.unlink()
+    rendered = tmp_path / "output/manuscript/01_intro.md"
+    before = rendered.read_bytes()
+    with pytest.raises(ValueError, match=r"extra .*01_intro") as failure:
+        render_combined_pdf(project_root=tmp_path)
+    assert not replacement or replacement in str(failure.value)
+    assert rendered.read_bytes() == before
+
+
 def test_render_combined_pdf_stubs_latex(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _seed_minimal_injected_manuscript(tmp_path)
 

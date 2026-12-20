@@ -164,6 +164,11 @@ def test_discovery_requires_audited_public_claims() -> None:
     root = PROJECT / "lean" / "MathlibProofs"
     names = mpg.audit_targets(root)
     assert "MathlibProofs.SymmetryBreaking.contrasting_responses" in names
+    assert "MathlibProofs.Identifiability.same_law_iff" in names
+    assert "MathlibProofs.Likelihood.constrained_mle" in names
+    assert "MathlibProofs.Likelihood.convex_confidence" in names
+    assert "MathlibProofs.FiniteConfidence.mixture_coverage" in names
+    assert "MathlibProofs.FiniteConfidence.anytime_finite" in names
     assert "MathlibProofs.Calibration.calibrate_mean" in names
     assert "MathlibProofs.Calibration.strictMonoOn_baselineKL" in names
     assert "MathlibProofs.Information.separation" in names
@@ -171,6 +176,29 @@ def test_discovery_requires_audited_public_claims() -> None:
     assert "MathlibProofs.CouplingTax.pinned_product_quadratic" in names
     assert "MathlibProofs.Lookahead.chain" in names
     assert len(set(names)) == len(names)
+
+
+@pytest.mark.parametrize(
+    "module, claims",
+    [
+        ("Identifiability", "log_posterior same_law_iff fixed_score_iff rescale"),
+        (
+            "Likelihood",
+            "hasDerivAt_logLikelihood hasDerivAt_score convex_confidence strictAnti_score strict_max constrained_mle",
+        ),
+        ("FiniteConfidence", "rejection_bound mixture_coverage log_cutoff crossing_bound anytime_finite"),
+    ],
+)
+def test_inference_claims_are_imported_and_declared(module: str, claims: str) -> None:
+    """A name seeded in the audit list alone is insufficient evidence of a declaration."""
+    root = PROJECT / "lean/MathlibProofs"
+    assert f"public import MathlibProofs.{module}" in (root / "MathlibProofs.lean").read_text().splitlines()
+    source = (root / "MathlibProofs" / f"{module}.lean").read_text()
+    declared = {line.split()[1] for line in source.splitlines() if line.startswith("theorem ")}
+    targets = mpg.audit_targets(root)
+    for name in claims.split():
+        assert name in declared
+        assert f"MathlibProofs.{module}.{name}" in targets
 
 
 def test_ambiguous_namespace_is_rejected(tmp_path: Path) -> None:

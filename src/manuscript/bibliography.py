@@ -162,6 +162,12 @@ def write_references_bib(reg: CitationRegistry, path: Path) -> None:
     ``output/manuscript/``) so the Layer-1 PDF pipeline resolves ``[@citekey]``
     without hand-maintaining a second ``.bib`` file.
     """
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(render_references_bib(reg), encoding="utf-8")
+
+
+def render_references_bib(reg: CitationRegistry) -> str:
+    """Use the same canonical BibTeX on publication and offline verification."""
     lines = [
         "% Auto-generated from docs/manuscript/refs/citations.yaml.",
         "% Do not edit; change the YAML and re-run inject_manuscript_variables.py.",
@@ -175,5 +181,4 @@ def write_references_bib(reg: CitationRegistry, path: Path) -> None:
             lines.append(f"  {field_name} = {_bibtex_brace_value(val)},")
         lines.append("}")
         lines.append("")
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("\n".join(lines).rstrip() + "\n", encoding="utf-8")
+    return "\n".join(lines).rstrip() + "\n"

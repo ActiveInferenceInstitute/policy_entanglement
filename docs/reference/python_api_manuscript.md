@@ -133,9 +133,13 @@ def render_section(text: str, *, registry: Registry,
                    variables: Mapping[str, Any],
                    manuscript_dir: Path) -> RenderResult
 
+def render_sources(*, manuscript_dir: Path, registry: Registry,
+                   variables_path: Path, lean_dir: Path | None = None
+                   ) -> tuple[dict[str, RenderResult], dict[str, str]]
+
 def render_all(*, manuscript_dir: Path, output_dir: Path,
-               registry: Registry,
-               variables_path: Path) -> dict[str, RenderResult]
+               registry: Registry, variables_path: Path,
+               lean_dir: Path | None = None) -> dict[str, RenderResult]
 ```
 
 ### `bibliography.py`
@@ -144,6 +148,7 @@ def render_all(*, manuscript_dir: Path, output_dir: Path,
 def auto_bibliography(reg: CitationRegistry,
                       topic: str = "all") -> str
 
+def render_references_bib(reg: CitationRegistry) -> str
 def write_references_bib(reg: CitationRegistry, path: Path) -> None
 ```
 
@@ -304,11 +309,22 @@ UNCERTAINTY_CAPTION_TEXT: dict[str, str]
 `UNCERTAINTY_CAPTION_TEXT` maps supported uncertainty semantics to the
 standard caption prose injected into rendered figure/manuscript text.
 
+### `meta_files.py`
+
+`manuscript_bodies(directory: Path) -> set[str]` returns the Markdown
+body names after excluding front matter, the abstract alias and registry
+files. `require_current_bodies(root: Path) -> None` compares source and
+rendered names and raises `ValueError` for extra or missing sections.
+It leaves the files intact.
+
 ### `status.py`
 
 Live status helpers used by `scripts/validate_manuscript.py` and
 `tests/test_status_docs.py` to keep volatile README / AGENTS / docs
-counts synchronized with generated artifacts.
+counts synchronized with generated artifacts. `tests_total` counts
+selected tests. The optional `tests_collected` also includes tests
+deselected by markers. Older evidence without collection metadata
+omits the collected and deselected counts from the summary.
 
 ```python
 @dataclass(frozen=True)
@@ -320,6 +336,7 @@ class ProjectStatus:
     coverage_percent: float
     pdf_pages: int
     pdf_size_bytes: int
+    tests_collected: int | None = None
     @property
     def pdf_size_mb(self) -> float
     @property
@@ -327,6 +344,7 @@ class ProjectStatus:
     @property
     def pdf_summary(self) -> str
 
+def format_test_summary(collected: int | None, selected: int, passed: int, skipped: int) -> str
 def load_project_status(project_root: Path) -> ProjectStatus
 def stale_reference_issues(project_root: Path) -> list[str]
 def mathlibproofs_claim_issues(project_root: Path) -> list[str]
@@ -511,6 +529,11 @@ then inventories their final bytes. With `--no-manifest` it still uses the
 current timings and leaves any historical inventory alone. Standalone
 readiness reads the saved timing rows when present.
 
+The Markdown renderers `render_readiness_report`, `readiness_emit.render_release_note`
+and `readiness_emit.render_release_index` share the recorded observation time.
+The JSON includes `worktree_counts` from the originating checkout. A reviewer
+can reproduce the summary even if their own working tree has different edits.
+
 ```python
 def write_release_readiness(project_root: Path, *, runtime_budget: dict[str, object] | None = None) -> Path
 ```
@@ -568,9 +591,16 @@ def build_plan(*, stages, mathlib, pdf, readiness, parallel_stems, validators,
 
 `StageSummary` contains the script, duration in seconds and return code.
 `write_manifest` accepts a run summary with `stages` and `total_wall_s` and
-atomically replaces the Markdown file. `parse_stage_timings` rejects
-ambiguous timing evidence. `check_stage_outputs` requires both policy lab
-files when the stage ran. `verify_manifest` reads the inventory without
+atomically replaces the Markdown file. The full pipeline uses a single
+`ReleaseInventory` instance for its provisional and final manifests.
+`capture_rendering(project_root)` records the rendered sections and PDF
+files after assembly. The provisional snapshot must still contain the
+same rendering. Across regression the guard compares full digests and paths for every artifact except
+explicitly named late reports and captures. `parse_stage_timings` rejects
+ambiguous timing evidence. `check_stage_outputs` requires the page and
+JSON sidecar for each selected interactive viewer. A successful full
+release includes a `release_source` pair containing the full commit and
+the tracked input digest. `verify_manifest` reads the inventory without
 writing files and returns counts of stages, digest checks and size checks.
 It raises `ValueError` for inconsistent evidence or `OSError` for unreadable
 or unsupported entries.
@@ -579,11 +609,53 @@ or unsupported entries.
 MANIFEST_STAGE_RE: re.Pattern[str]
 MANIFEST_TOTAL_RE: re.Pattern[str]
 class StageSummary(TypedDict): ...
-def write_manifest(*, project_root: Path, run_summary: dict[str, object], hash_all: bool = False, provisional: bool = False) -> Path
+class ReleaseInventory:
+    def capture_rendering(self, project_root: Path) -> None: ...
+def write_manifest(*, project_root: Path, run_summary: dict[str, object], hash_all: bool = False,
+                   provisional: bool = False, release_source: tuple[str, str] | None = None,
+                   release_inventory: ReleaseInventory | None = None) -> Path
 def parse_stage_timings(text: str) -> tuple[list[dict[str, object]], float]
 def check_stage_outputs(project_root: Path, scripts: Iterable[str]) -> None
 def verify_manifest(project_root: Path, *, hash_all: bool = False) -> dict[str, int]
 ```
+
+### `orchestration/release.py`
+
+`orchestration.run_all.verify_release` derives the canonical release order
+from the live stage registry and delegates to this module. It checks the
+saved full inventory, source revision and inputs, key artifact paths, and
+agreement among the regression, dashboard, viewer, proof and readiness
+records. The [viewer verifier](../../src/orchestration/release_viewers.py)
+replays the stored action trace, derives the required checkpoints from
+the data and checks consistency across the grid, fits and predictions.
+The verifier checks that the dashboard HTML embeds the saved JSON, rereads
+each audited theorem's dependencies from `output/reports/mathlib_axioms.txt`
+and recomputes the numerical Float residual report. This compares the
+ledger with the saved Lean transcript without running Lean again.
+
+Success returns `release_verified=True` plus the commit, input
+digest, test and inventory counts and coverage. Invalid records raise
+`ValueError`. File access failures may raise `OSError`. See the
+[release guide](../guides/gate.md#verify-a-full-release) for limits.
+
+```python
+from orchestration.run_all import verify_release
+def verify_release(project_root: Path) -> dict[str, object]
+```
+
+### `orchestration/release_documents.py`
+
+- `verify_rendered_sections(root)` calls `render_sources` with the current
+  registry, Lean snippets and saved manuscript variables. It compares the
+  final section text, configuration, preamble, bibliography and TeX inputs
+  against the archived files. This checks rendering given the saved values.
+- `verify_pdf(pdf, pages, size)` checks the header, final cross-reference
+  offset, end marker and both TeX logs. When installed, `pdfinfo` also
+  reads the document's page count and size. Without it, the page count
+  relies on the logs. Verification does not recompile the paper.
+- `verify_reviewer_reports(root, payload, status, snapshot, figures)`
+  reconstructs the readiness report, reviewer note and index and requires
+  their Markdown bytes to match the release.
 
 ### `index_generator.py`
 

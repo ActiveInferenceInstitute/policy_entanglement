@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 import sys
@@ -72,6 +73,21 @@ ANALYTIC_THEOREMS = (
     "Calibration.strictMono_mean",
     "Calibration.calibrate_mean",
     "Calibration.strictMonoOn_baselineKL",
+    "Identifiability.log_posterior",
+    "Identifiability.same_law_iff",
+    "Identifiability.fixed_score_iff",
+    "Identifiability.rescale",
+    "Likelihood.hasDerivAt_logLikelihood",
+    "Likelihood.hasDerivAt_score",
+    "Likelihood.convex_confidence",
+    "Likelihood.strictAnti_score",
+    "Likelihood.strict_max",
+    "Likelihood.constrained_mle",
+    "FiniteConfidence.rejection_bound",
+    "FiniteConfidence.mixture_coverage",
+    "FiniteConfidence.log_cutoff",
+    "FiniteConfidence.crossing_bound",
+    "FiniteConfidence.anytime_finite",
     "Curvature.energy_second_derivative",
     "Curvature.convexOn_iff_variance",
     "Curvature.strictConcaveOn_near_zero",
@@ -244,6 +260,8 @@ def axiom_audit(
             "theorems": {n: dependencies[n] for n in names},
             "sweep": {n: dependencies[n] for n in samples},
         }
+        # Retain the prover's own dependency statements for offline comparison.
+        report.with_suffix(".txt").write_text(out, encoding="utf-8")
         report.with_name("IsingSweep.lean").write_text("import MathlibProofs\n" + sweep, encoding="utf-8")
         report.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
     return violations
@@ -319,10 +337,16 @@ def run_mathlib_proofs_gate(project_root: Path) -> int:
         return 1
 
     with mathlib_proofs_lock(project_root):
-        _hydrate_mathlib_cache(mathlib_dir)
+        local = os.environ.get("ACTINF_LEAN_OFFLINE") == "1"
+        command = ["lake", "build"]
+        if local:
+            print(">>> Using provisioned Mathlib packages, cache downloads disabled")
+            command.append("--no-cache")
+        else:
+            _hydrate_mathlib_cache(mathlib_dir)
         print(">>> lake build (lean/MathlibProofs real analysis)")
         proc = subprocess.run(
-            ["lake", "build"],
+            command,
             cwd=str(mathlib_dir),
             check=False,
             capture_output=True,

@@ -7,6 +7,7 @@ counts must match generated artifacts instead of stale round notes.
 from __future__ import annotations
 
 import csv
+import json
 import os
 import re
 import tomllib
@@ -517,7 +518,7 @@ def test_status_properties_and_require_live_modes(tmp_path: Path) -> None:
         pdf_pages=12,
         pdf_size_bytes=2_500_000,
     )
-    assert status.test_summary == "3 collected; 2 passed + 1 skipped"
+    assert status.test_summary == "3 selected, 2 passed + 1 skipped"
     assert status.pdf_summary == "12 pages, 2.50 MB"
 
     readme = tmp_path / "README.md"
@@ -625,3 +626,30 @@ def test_status_patterns_helpers_on_temp_tree(tmp_path: Path) -> None:
         live,
     )
     assert any("pytest item count 800 != live 900" in issue for issue in line_issues)
+
+
+def test_status_collection_is_distinct_from_selected_outcomes(tmp_path: Path) -> None:
+    status = ProjectStatus(
+        tests_total=3,
+        tests_passed=2,
+        tests_skipped=1,
+        tests_failed=0,
+        tests_collected=5,
+        coverage_percent=95.5,
+        pdf_pages=12,
+        pdf_size_bytes=2_500_000,
+    )
+    assert not live_status_line_issues("notes.md", 1, "pytest collected 5 items", status)
+    assert live_status_line_issues("notes.md", 2, "| Tests collected | 3 |", status)
+    report = tmp_path / "output/reports/test_results.json"
+    report.parent.mkdir(parents=True)
+    report.write_text(json.dumps({"project": {"total": 3, "coverage_percent": 95.5}, "selection": {"selected": 2}}))
+    with pytest.raises(RuntimeError, match="pytest selection"):
+        load_project_status(tmp_path)
+
+
+def test_documentation_requires_consistent_selected_and_deselected_counts() -> None:
+    live = ProjectStatus(2478, 2468, 10, 0, 96.4, 161, 14829839, 2480)
+    text = "Pytest: 2480 collected, 1000 deselected, 1470 selected, 2468 passed + 10 skipped"
+    assert len(live_status_line_issues("README.md", 1, text, live)) == 2
+    assert not live_status_line_issues("README.md", 1, text.replace("1000", "2").replace("1470", "2478"), live)

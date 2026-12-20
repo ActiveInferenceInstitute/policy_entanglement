@@ -130,7 +130,20 @@ set, returning ``None`` (CDN fallback) otherwise.
 - `dashboard_types.lab.render_lab(bundle)` returns a self-contained HTML document from a `policy-lab/v1` bundle.
 - `lab_main(argv=None, *, output_dir=Path("output"))` handles CLI input, validation and export. The source launcher uses the project output directory. The installed module uses the working directory.
 
+- `dashboard_types.experiment.model_inputs(spec)` validates a pairwise model and returns `ModelInputs` with priors, costs, factors and precision.
+- `dashboard_types.portable.load_model(path)` reads one finite JSON object up to 16 MiB and rejects duplicate fields before validation.
+- `dashboard_types.portable.render_viewer(bundle, *, assets, modules)` embeds trusted package resources and escaped JSON. `export_viewer(output_dir, name, bundle, html, *, inputs)` writes the page and sidecar, checking input path aliases first.
+
 See the [experiment guide](../guides/policy_lab.md) for a complete model and replay instructions.
+
+### Inference Studio
+
+- `dashboard_types.observations.StudioGrid(max_lambda=4.0, profile_points=81, alpha=0.05)` fixes the hypothesis grid for every checkpoint.
+- `independent_case(spec, grid, *, observations=None, seed=17)` reads a CSV path or generates complete draws, then fits prefixes of the sample.
+- `trajectory_case(trace, grid, *, verify_agent=False)` validates a sampled path and computes prefix fits and sequential predictive gains.
+- `dashboard_types.studio.render_studio(bundle)` renders the `inference-studio/v1` page. `studio_main(argv=None, *, output_dir=Path("output"))` produces a matching HTML and JSON pair.
+
+Read the [studio guide](../guides/inference_studio.md) for data formats and [inference guide](../guides/observed_inference.md) for sampling, derivatives and interval semantics.
 
 ### `dashboard_types/dashboard.py`
 
@@ -235,6 +248,15 @@ def load_test_results(test_results_path: Path) -> dict[str, Any] | None
 def refresh_baseline(baseline: dict[str, Any], *, baseline_path: Path, project_root: Path, ...) -> None
 ```
 
+### `gates/regression_selection.py`
+
+The regression gate explicitly loads this pytest plugin. Its
+`pytest_collection_modifyitems` wrapper compares the collected items
+before and after filtering, including the slow-marker split.
+`pytest_terminal_summary` emits the effective configuration, marker,
+keyword and counts as a single JSON record in the pytest log.
+The runner copies that record to `test_results.json` under `selection`.
+
 ### `gates/regression_pytest.py`
 
 Fresh pytest+coverage snapshot, invariant parsing, Lean budget parse.
@@ -246,6 +268,7 @@ def parse_pytest_counts(output: str) -> dict[str, int]
 def coverage_percent_from_json(path: Path) -> float
 def critical_module_coverage_issues(path: Path, thresholds: dict[str, float] | None = None) -> list[str]
 def clear_bytecode_cache(project_root: Path) -> int
+def validate_recorded_pytest(tests: dict[str, Any], log: str, percent: float) -> None
 def write_fresh_test_results(*, project_root: Path, test_results_path: Path, pytest_log_path: Path, coverage_json_path: Path) -> dict[str, Any] | None
 def count_invariants(invariants_path: Path) -> tuple[int, int] | None
 def embedded_git_rev(invariants_path: Path) -> str | None

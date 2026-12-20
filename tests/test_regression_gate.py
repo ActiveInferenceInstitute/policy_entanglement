@@ -5,6 +5,8 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import json
+import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -12,6 +14,7 @@ from pathlib import Path
 import pytest
 
 from gates import regression_gate as rg
+from gates.regression_pytest import _validate_coverage_scope, _validate_selection
 
 PROJECT = Path(__file__).resolve().parent.parent
 SCRIPT = PROJECT / "scripts" / "regression_gate.py"
@@ -467,6 +470,7 @@ def test_fresh_snapshot_cannot_reuse_old_coverage(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, expected: int, addopts: str, rc: int
 ) -> None:
     """Exercise a real pytest-cov subprocess on an independent miniature project."""
+    (tmp_path / "pyproject.toml").write_text('[tool.coverage.run]\nomit = ["*/__init__.py"]\n')
     (tmp_path / "src").mkdir()
     (tmp_path / "src/__init__.py").touch()
     (tmp_path / "src/example.py").write_text("def square(x):\n    return x * x\n")
@@ -496,6 +500,9 @@ def test_fresh_snapshot_cannot_reuse_old_coverage(
         with pytest.raises(ValueError, match="did not produce fresh coverage"):
             rg._test_metrics(report, project_root=tmp_path, coverage_path=coverage)
     else:
+        assert report["selection"]["selected_sha256"] == report["selection"]["collected_sha256"]
+        _validate_selection(report["selection"], 1, marker="", log=(reports / "pytest.log").read_text())
+        _validate_coverage_scope(tmp_path, coverage)
         assert report["project"]["coverage_percent"] == 100.0
         assert report["coverage_sha256"] == hashlib.sha256(coverage.read_bytes()).hexdigest()
 
@@ -533,3 +540,180 @@ def test_fingerprint_refuses_linked_inputs(tmp_path: Path, linked_path: str) -> 
     (root / linked_path).symlink_to(tmp_path / "elsewhere")
     with pytest.raises(ValueError, match="cannot verify linked"):
         rg._source_digest(root)
+
+
+def test_real_cli_pins_selection_and_branch_coverage_despite_local_configs(tmp_path: Path) -> None:
+    """Run the actual script without PYTHONPATH. The failing test must still execute."""
+    for relative in (
+        "scripts/regression_gate.py",
+        "scripts/_bootstrap.py",
+        "scripts/regression_baseline.json",
+        "pyproject.toml",
+    ):
+        (tmp_path / relative).parent.mkdir(exist_ok=True)
+        shutil.copyfile(PROJECT / relative, tmp_path / relative)
+    shutil.copytree(PROJECT / "src/gates", tmp_path / "src/gates", ignore=shutil.ignore_patterns("__pycache__"))
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests/test_local.py").write_text(
+        "import pytest\n"
+        "def test_keep(): pass\n"
+        "def test_failure(): assert False\n"
+        "@pytest.mark.slow\ndef test_slow(): pass\n"
+    )
+    (tmp_path / "pytest.ini").write_text("[pytest]\naddopts = -k keep\n")
+    (tmp_path / ".coveragerc").write_text("[run]\nbranch = False\nomit = */regression_gate.py\n")
+    env = {k: v for k, v in os.environ.items() if k not in {"PYTHONPATH", "REGRESSION_GATE_USE_EXISTING_TEST_REPORT"}}
+    env.update(
+        PYTEST_ADDOPTS="-m 'not slow'",
+        COVERAGE_FILE=str(tmp_path / ".coverage"),
+        COVERAGE_RCFILE=str(tmp_path / ".coveragerc"),
+    )
+    result = subprocess.run(
+        [sys.executable, "-B", "scripts/regression_gate.py"],
+        cwd=tmp_path,
+        capture_output=True,
+        env=env,
+        text=True,
+        timeout=45,
+    )
+    reports = tmp_path / "output/reports"
+    assert result.returncode == 1 and (reports / "test_results.json").exists(), (result.stdout, result.stderr)
+    report = json.loads((reports / "test_results.json").read_text())
+    log = (reports / "pytest_regression_gate.log").read_text()
+    assert report["project"]["failed"] == 1 and report["project"]["passed"] == 1, log
+    names = [b"tests/test_local.py::test_" + n for n in (b"failure", b"keep", b"slow")]
+    assert report["selection"] == {
+        "collected_sha256": hashlib.sha256(b"\0".join(names)).hexdigest(),
+        "selected_sha256": hashlib.sha256(b"\0".join(names[:2])).hexdigest(),
+        "config": "pyproject.toml",
+        "keyword": "",
+        "markexpr": "not slow",
+        "collected": 3,
+        "selected": 2,
+        "deselected": 1,
+        "slow_collected": 1,
+        "slow_selected": 0,
+    }
+    _validate_selection(report["selection"], 2, marker="not slow", log=log)
+    for bad in (None, "Z" * 64, report["selection"]["collected_sha256"]):
+        with pytest.raises(ValueError, match="fingerprint"):
+            _validate_selection({**report["selection"], "selected_sha256": bad}, 2)
+    _validate_coverage_scope(tmp_path, reports / "coverage.json")
+    with pytest.raises(ValueError, match="log disagrees"):
+        _validate_selection(report["selection"], 2, marker="not slow", log=log.replace("1 deselected", "2 deselected"))
+
+
+@pytest.mark.parametrize(
+    "damage",
+    [
+        "executed_lines",
+        "missing_lines",
+        "missing_branches",
+        "executed_branches",
+        "overlap",
+        "duplicate",
+        "excluded",
+        "aggregate",
+        "partial",
+        "line_bound",
+        "arc_bound",
+        "arc_to_missing",
+        "arc_to_blank",
+        "statement_percent",
+        "branch_percent",
+        "bool",
+        "empty",
+    ],
+)
+def test_coverage_details_must_support_claimed_totals(tmp_path: Path, damage: str) -> None:
+    source = tmp_path / "src/example.py"
+    source.parent.mkdir()
+    source.write_text("def f(a):\n    if a:\n        return 1\n    return 0\n\n")
+    summary = dict(
+        num_statements=4,
+        covered_lines=3,
+        missing_lines=1,
+        excluded_lines=0,
+        num_branches=2,
+        covered_branches=1,
+        missing_branches=1,
+        percent_covered=100 * 4 / 6,
+        percent_statements_covered=75,
+        percent_branches_covered=50,
+        num_partial_branches=1,
+    )
+    module = dict(
+        summary=summary,
+        executed_lines=[1, 2, 3],
+        missing_lines=[4],
+        excluded_lines=[],
+        executed_branches=[[2, 3]],
+        missing_branches=[[2, 4]],
+    )
+    data = {"meta": {"branch_coverage": True}, "totals": summary.copy(), "files": {"src/example.py": module}}
+    report = tmp_path / "coverage.json"
+    report.write_text(json.dumps(data))
+    _validate_coverage_scope(tmp_path, report)
+    if damage == "partial":
+        summary["num_partial_branches"] = data["totals"]["num_partial_branches"] = 1000000
+    elif damage == "line_bound":
+        module["executed_lines"][0] = 1000000
+    elif damage == "arc_bound":
+        module["executed_branches"] = [[2, -1000000]]
+    elif damage == "arc_to_missing":
+        module["executed_branches"] = [[2, 4]]
+        module["missing_branches"] = [[2, 3]]
+    elif damage == "arc_to_blank":
+        module["executed_branches"] = [[2, 5]]
+    elif damage == "statement_percent":
+        data["totals"]["percent_statements_covered"] = 0
+    elif damage == "branch_percent":
+        summary["percent_branches_covered"] = 0
+    elif damage == "overlap":
+        module["missing_lines"] = [1]
+    elif damage == "duplicate":
+        module["executed_lines"] = [1, 2, 2]
+    elif damage == "bool":
+        module["executed_branches"] = [[True, 3]]
+    elif damage == "excluded":
+        module["excluded_lines"] = [3]
+    elif damage == "aggregate":
+        data["totals"]["missing_lines"] = 1_000_000
+    elif damage == "empty":
+        for field in summary:
+            summary[field] = 100 if field == "percent_covered" else 0
+        data["totals"] = summary.copy()
+        module.update(executed_lines=[], missing_lines=[], executed_branches=[], missing_branches=[])
+    else:
+        module[damage] = []
+    report.write_text(json.dumps(data))
+    with pytest.raises(ValueError, match="coverage"):
+        _validate_coverage_scope(tmp_path, report)
+
+
+@pytest.mark.parametrize("damage", ["command", "destination", "header", "coverage", "percent", "duplicate", "floor"])
+def test_recorded_pytest_must_agree_with_coverage_and_selection(damage: str) -> None:
+    from gates.regression_pytest import _pytest_arguments, validate_recorded_pytest
+
+    cmd = [sys.executable, *_pytest_arguments(PROJECT), "--cov-report=json:/test/coverage.json"]
+    report = {"pytest_command": cmd, "selection": {"collected": 4, "selected": 3, "deselected": 1}}
+    log = (
+        "collected 4 items / 1 deselected / 3 selected\nRequired test coverage of 95% reached. Total coverage: 96.40%\n"
+    )
+    validate_recorded_pytest(report, log, 96.3968)
+    if damage == "command":
+        cmd[0] = ""
+    elif damage == "destination":
+        cmd[-1] = "--cov-report=json:"
+    elif damage == "header":
+        log = log.replace("1 deselected / 3", "2 deselected / 2")
+    elif damage == "coverage":
+        log = log.replace("Required", "FAIL Required").replace("reached", "not reached")
+    elif damage == "percent":
+        log = log.replace("96.40%", "80.00%")
+    elif damage == "floor":
+        log = log.replace("95%", "60%")
+    else:
+        log *= 2
+    with pytest.raises(ValueError, match="pytest|coverage"):
+        validate_recorded_pytest(report, log, 96.3968)

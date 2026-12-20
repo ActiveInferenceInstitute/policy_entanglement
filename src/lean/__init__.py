@@ -92,6 +92,16 @@ from .joint_dist import (  # noqa: F401
     mean_field_to_joint,
     normalize,
 )
+from .observed_inference import (
+    LikelihoodPoint,
+    ObservedFit,
+    PreparedFactorModel,
+    fit_observed_coupling,
+    likelihood_interval,
+    log_likelihood,
+    mixture_log_threshold,
+    sample_factored,
+)
 from .spectral import (  # noqa: F401
     Archetype,
     archetype_marginal_pattern,
@@ -189,6 +199,15 @@ __all__ = [
     "m_projection",
     "mean_field_to_joint",
     "normalize",
+    # observed_inference
+    "LikelihoodPoint",
+    "ObservedFit",
+    "PreparedFactorModel",
+    "fit_observed_coupling",
+    "likelihood_interval",
+    "log_likelihood",
+    "mixture_log_threshold",
+    "sample_factored",
     # spectral
     "Archetype",
     "archetype_marginal_pattern",

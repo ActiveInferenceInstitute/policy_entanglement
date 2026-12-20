@@ -364,6 +364,22 @@ def render_all(
     tokens can embed live Lean source.
     """
     output_dir.mkdir(parents=True, exist_ok=True)
+    results, texts = render_sources(
+        manuscript_dir=manuscript_dir, registry=registry, variables_path=variables_path, lean_dir=lean_dir
+    )
+    for fname, body in texts.items():
+        (output_dir / fname).write_text(body, encoding="utf-8")
+    return results
+
+
+def render_sources(
+    *,
+    manuscript_dir: Path,
+    registry: Registry,
+    variables_path: Path,
+    lean_dir: Path | None = None,
+) -> tuple[dict[str, RenderResult], dict[str, str]]:
+    """Return section diagnostics and final text after cross-section anchor processing."""
     variables: dict[str, Any] = {}
     if variables_path.exists():
         variables = json.loads(variables_path.read_text(encoding="utf-8"))
@@ -419,9 +435,7 @@ def render_all(
     # multiply-defined warning.
     rendered_texts = _dedupe_anchor_labels(rendered_texts)
 
-    for fname, body in rendered_texts.items():
-        (output_dir / fname).write_text(body)
-    return out
+    return out, rendered_texts
 
 
 # Re-export Section for tooling that imports it from this module.

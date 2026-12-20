@@ -10,6 +10,9 @@ execute the same command — there is no second copy of a gate command to drift.
 make ci                     # the `ci` job: lock + lint + format + types + pipeline
 make test-fast              # fast local loop
 make explore                # regenerate the offline policy lab and sweep data
+make studio                 # fit the example observations and write the offline studio
+make pipeline-release       # build and verify a full release
+make verify-release         # recheck a saved full release without rebuilding it
 make gnn                    # the `gnn-conformance` job
 python scripts/gate.py --list   # the arm catalog
 python scripts/gate.py lint types   # several arms in one process
@@ -38,10 +41,12 @@ arm stops the run and returns its exit code.
 | `docs` | `pytest --no-cov tests/test_project_wide_hyperlinks.py tests/test_docs_no_stale_registry_numbers.py tests/test_generate_index.py` | this repository has no mkdocs build; the hyperlink audit is its documentation check |
 | `gnn` | pinned upstream parser conformance | see below |
 | `explore` | `scripts/explore.py` | writes the offline policy lab to `output/web/policy_lab.html` and the factor sweep to `output/data/policy_lab.json` |
+| `studio` | `scripts/inference_studio.py` | writes the offline studio to `output/web/inference_studio.html` and its fitted examples to `output/data/inference_studio.json` |
 | `pipeline` | `scripts/run_all.py` | Lean budget → artifacts → manuscript validation → regression gate |
 | `pipeline-pdf` | `scripts/run_all.py --with-pdf` | |
 | `pipeline-serial` | `scripts/run_all.py --serial` | legacy serial order |
-| `pipeline-release` | `scripts/run_all.py --with-pdf --with-mathlib --hash-all` | hashes every artifact |
+| `pipeline-release` | `scripts/run_all.py --with-pdf --with-mathlib --hash-all`, then `verify-release` | runs both workflows in order and propagates either failure |
+| `verify-release` | `scripts/run_all.py --verify-release` | checks the complete release against the current checkout without running any stage |
 | `pdf` | `scripts/build_pdf.py` | Pandoc → `pandoc-crossref` → XeLaTeX/BibTeX; the preamble loads `DejaVuSans`/`DejaVuSansMono`, so a host without those fonts fails the render at the `fontspec` step |
 | `pdf-validate` | `scripts/validate_pdf.py` | text, TeX, LaTeX log, margins |
 | `ci` | `lock` + `lint` + `format` + `types` + `pipeline` | the `ci` workflow job |
@@ -229,43 +234,171 @@ uv run --no-sync python scripts/run_all.py --only explore --dry-run
 `--dry-run` prints the same plan that drives execution, without launching
 stages or touching `output/`. The JSON lists the selected batches in order,
 parallel worker limits, fail-fast validators, skipped scripts, and manifest
-settings. A preview does not check installed tools or existing artifacts.
+settings. `release_candidate` indicates whether the selection requests
+every release stage and full hashing. A preview does not check installed
+tools or existing artifacts.
 
 Repeat `--only` or `--skip` with exact registered names without `.py`.
 Unknown names stop the command before any child launches. Skips take
 precedence. Selecting an optional stage directly enables that stage.
 Consumers still need valid artifacts from any omitted prerequisites.
-The default schedule runs `explore.py` after `build_dashboard.py` and
-validates artifacts before regression. Use `--serial` for live child output.
+The default schedule runs `explore.py` and then `inference_studio.py`
+after `build_dashboard.py`. Each viewer needs both its page and its JSON
+sidecar. Skipping either stage does not require that viewer's files.
+Artifact validation precedes regression. Use `--serial` for live child output.
 Parallel children spool their logs to disk and print a bounded diagnostic
 tail in completion order. The manifest keeps the planned order.
 
-## Check an artifact snapshot
+## Verify a full release
 
-To verify an existing run without rebuilding it, use the first command.
-For a new release that also hashes large files, run the final two commands.
+Start with the prepared release environment, including the simulation
+group, Mathlib and the PDF toolchain. Run from a Git checkout with stable
+inputs. The first command builds and verifies the release. The other two
+are equivalent ways to check it again without starting any stages.
+
+```bash
+make pipeline-release
+make verify-release
+uv run --no-sync python scripts/run_all.py --verify-release
+```
+
+For an already provisioned checkout, use the pinned Lean executables on
+`PATH` and set `ACTINF_LEAN_OFFLINE=1` to disable both explicit and
+automatic Mathlib cache downloads. Set `GIT_ALLOW_PROTOCOL=file`,
+`UV_OFFLINE=1` and `UV_PYTHON_DOWNLOADS=never` for a local run. Ensure
+the locked environment and pinned source trees are present first.
+The [Mathlib notes](../../lean/MathlibProofs/README.md) describe this mode.
+For `make gnn` use `POLICY_ENTANGLEMENT_GNN_ROOT` to point at an existing
+pinned checkout with its parser environment. This selects the read-only path.
+
+The full run records the Git commit and a content fingerprint before
+starting. It checks these again when publishing the final manifest and
+requires evidence that the designated outputs were written during the run.
+The release requires a fresh regression report. Leave
+`REGRESSION_GATE_USE_EXISTING_TEST_REPORT` unset and use the default
+pytest selection. The checker accepts the entire suite or `-m 'not slow'`
+with optional verbosity flags. The release stages already check both Lean
+packages independently.
+
+For review on another machine, copy the entire `output/` directory,
+including hidden files, into a checkout at the **same commit** with
+matching source bytes. The verifier ignores checkout locations and file
+timestamps. A merge commit with identical files has a different revision
+and needs a fresh release. Ordinary CI uses the shorter pipeline and
+transfers a subset of artifacts to other Python jobs. Those checks stand
+on their own and cannot qualify a full release.
+
+A successful check prints JSON with `release_verified`, the full Git commit,
+input digest, stage and file counts, test count and coverage. A nonzero
+exit indicates missing or inconsistent evidence. Checks cover the following.
+
+- The current ordered release plan must match every recorded successful
+  stage, including Mathlib, PDF validation, regression and final readiness.
+- The final manifest must have its release checksum and full SHA-256
+  inventory. Required nonempty files include the registered figures,
+  rendered sections, simulation results, dashboard and both viewers,
+  combined PDF and build logs, proof reports, regression evidence and
+  reviewer reports. The [output list](../../src/orchestration/release.py)
+  also derives required paths from the figure registry and multi-K settings.
+- The verifier checks the regression command and selection, revision,
+  Python inputs, pytest log and coverage digests, outcome breakdown,
+  aggregate and critical coverage floors, and dashboard invariants.
+  Both pytest and coverage use the tracked `pyproject.toml` explicitly.
+  The gate requires branch measurement, reconciles covered source paths
+  and totals, and checks the slow-marker split. The log and report
+  distinguish collected, deselected, selected, passed and skipped tests.
+  To compare two runs, check `collected_sha256` and `selected_sha256`
+  in the selection record. Each hashes the sorted UTF-8 pytest node IDs
+  joined by a NUL byte, retaining duplicates. These fingerprints describe
+  the collection hook before and after filtering. Compare them against
+  a trusted run with the same test tree, plugins and environment.
+  They cannot identify an undiscovered file on their own or authenticate
+  third-party plugins. The verifier also reconciles the bounded log with
+  captured stdout and stderr. It checks the collection header when present,
+  the coverage verdict, the nonempty command paths and the separately
+  reported statement and branch percentages. Line and arc numbers must
+  fit the current source files. Partial branch counts must agree with
+  the missing arcs that start on executed statements.
+- PDF assembly and release verification compare the rendered manuscript
+  bodies with the current sources. Full releases require all body sources
+  to be tracked. A retired file stops the run and
+  stays on disk for inspection.
+  Verification renders each section again using the source registry,
+  Lean snippets and saved variables. It checks the bibliography, config,
+  preamble, combined Markdown and corresponding TeX inputs. It also checks
+  the PDF trailer and cross-reference location, both engine logs and,
+  when available, the page count from `pdfinfo`. The full
+  pipeline also compares the manuscript and PDF inventory at the end
+  of PDF assembly with the snapshot before regression.
+- The full run retains a SHA-256 inventory across regression. It excludes
+  `output/MANIFEST.md` itself and macOS `.DS_Store` metadata. A nested
+  `MANIFEST.md` is an ordinary artifact. Only
+  regression reports, process capture logs and final readiness reports
+  named in [the manifest writer](../../src/orchestration/manifest.py)
+  may change after the provisional snapshot. An added, removed or
+  modified file elsewhere prevents sealing.
+- The verifier regenerates the Ising certificate and renders both full
+  viewers from the saved JSON using the tracked assets of the checkout
+  being verified. It requires a single embedded bundle, matching bytes, all default
+  release cases, input digests, grid sizes, checkpoint endpoint decisions,
+  complete axiom lists and consistent readiness results.
+  The [viewer checks](../../src/orchestration/release_viewers.py)
+  rerun the bundled Lab sweeps, regenerate the Studio observations from
+  each preset and seed, and refit the prefixes. The sampled path uses
+  the recorded agent marginals. Every displayed checkpoint, pair table,
+  step, profile coordinate and decision must agree with replay. Floating
+  results allow an absolute difference of `1e-9`. The verifier does not
+  launch the agent or refit arbitrary user uploads. It compares the axiom
+  ledger with the saved `mathlib_axioms.txt` transcript. To establish the
+  actual dependencies on a new build, run the live Mathlib gate.
+- Readiness details must agree with proof results, rendered section
+  counts and PDF artifacts. Dashboard checks compare the ordered names
+  and status of each invariant across the saved formats. The verifier
+  also regenerates the three reviewer-facing Markdown reports using the
+  captured build time and worktree counts.
+
+### What this evidence covers
+
+The Git fingerprint uses repository-relative tracked paths, working file
+contents and tracked link targets. It excludes the generated manuscript
+index and theorem map, which have separate freshness tests. Stable tracked
+edits are allowed, so retain those edits if another checkout must reproduce
+the check. Untracked notes, environment installations and local caches are
+outside that fingerprint. The regression report separately covers Python
+inputs, including untracked Python files in its source directories.
+
+During generation, a newly present file or a change in file identity,
+size or modification time is evidence of a write. This cannot establish
+which process wrote the file. The verifier repeats the small
+Ising sweep, so the recorded dyadic values must be reproducible on the
+verifying machine. Differences in numerical libraries may affect the
+last bits. Verification skips simulation, Lean execution and PDF
+compilation. It cannot authenticate the person who generated the records. Checksums
+can detect accidental changes. Anyone able to replace all evidence can
+also recompute them.
+
+## Check a partial artifact snapshot
+
+Use the following commands when inspecting a selected set of stages.
+The second command requires a digest even for large files.
 
 ```bash
 uv run --no-sync python scripts/run_all.py --verify-manifest
-make pipeline-release
 uv run --no-sync python scripts/run_all.py --verify-manifest --hash-all
 ```
 
 The verifier compares `output/MANIFEST.md` against the current files under
-`output/`, excluding `.DS_Store` and `MANIFEST.md`. Missing, added or
-changed artifacts, links, failed stages and incomplete snapshots fail the
-check. The JSON result reports the number of stages, files checked by
-`sha256` and files checked by `size_only`. By default files larger than
-8 MiB have only a byte count, so a same-size edit to one of them can escape
-detection. `make pipeline-release` uses `--hash-all`, which records or
-requires a digest for every artifact. Verification also recognizes a full
-inventory automatically. Whenever `explore.py` succeeds, both policy lab
-files must be present and nonempty. Partial runs that omit the stage do
-not require those files.
+`output/`, excluding `.DS_Store` and `MANIFEST.md`. Missing or extra
+artifacts, links, failed stages, incomplete snapshots and mismatched
+sizes or hashes fail the check. The JSON reports the number of stages,
+files checked by `sha256` and files checked by `size_only`. By default
+files larger than 8 MiB have only a byte count, so a same-size edit to one
+of them can escape detection. A full inventory automatically enables
+hashing of all files.
 
-This checks consistency with a local snapshot. It cannot authenticate the
-manifest or establish which files a partial run regenerated. Inspect the
-recorded stages before treating a snapshot as release evidence. A pipeline
-run with `--no-manifest` leaves the old file untouched and uses only the
-current stage results for readiness. Running a producer separately, including
-`make explore`, can change files and invalidate an existing snapshot.
+A successful inventory check can include files from earlier runs. Use
+`--verify-release` to require the full workflow and its provenance.
+A pipeline run with `--no-manifest` leaves the old file untouched and
+uses only the current stage results for readiness. Running a producer
+separately, including `make explore` or `make studio`, can invalidate an
+existing release.

@@ -255,7 +255,7 @@ def long_horizon_rollout(
     rollout: Rollout = simulate_coupled_rollout(
         spec,
         horizon=int(horizon),
-        lam=float(lam),
+        lam=lam,
         seed=int(seed),
         on_step=_on_step,
         dynamics=dynamics,

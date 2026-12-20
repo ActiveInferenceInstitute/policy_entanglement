@@ -38,12 +38,13 @@ Lean companion: ``ActinfPolicyEntanglement.Coupling`` (boundary form).
 from __future__ import annotations
 
 from collections.abc import Iterator, Sequence
+from math import isfinite
 
 import numpy as np
 from numpy.typing import NDArray
 from scipy.special import softmax
 
-from .joint_dist import _log_product
+from .joint_dist import _as_float64, _log_product
 
 ArrayF = NDArray[np.float64]
 
@@ -53,8 +54,23 @@ def trivial_coupling(shape: Sequence[int]) -> ArrayF:
     return np.zeros(tuple(shape), dtype=np.float64)
 
 
+def _scalar(value: object, name: str) -> float:
+    """Admit finite binary64 parameters without rounding integer scales."""
+    if isinstance(value, bool) or not isinstance(value, (float, int, np.integer, np.floating)):
+        raise ValueError(f"{name} must be a real number")
+    try:
+        result = float(value)
+    except OverflowError as exc:
+        raise ValueError(f"{name} must be finite in float64") from exc
+    if not isfinite(result):
+        raise ValueError(f"{name} must be finite")
+    if isinstance(value, (int, np.integer)) and int(value) != result:
+        raise ValueError(f"{name} must be exactly representable as float64")
+    return result
+
+
 def _finite_array(value: ArrayF, name: str) -> ArrayF:
-    a = np.asarray(value, dtype=np.float64)
+    a = _as_float64(value)
     if not np.all(np.isfinite(a)):
         raise ValueError(f"{name} must be finite")
     return a
@@ -64,8 +80,7 @@ def _prior_components(
     mf_prior: Sequence[ArrayF], coupling_j: ArrayF, lam: float, *, strict_positive: bool = False
 ) -> tuple[ArrayF, ArrayF]:
     """Validate the product support and habit potential before any tilt."""
-    if not np.isfinite(lam):
-        raise ValueError("lam must be finite")
+    _scalar(lam, "lam")
     log_base = _log_product(mf_prior, strict_positive=strict_positive)
     J = _finite_array(coupling_j, "J")
     if log_base.shape != J.shape:
@@ -85,28 +100,59 @@ def _center(values: ArrayF, support: NDArray[np.bool_], scale: float) -> ArrayF:
     return np.asarray(values - ref, dtype=np.float64)
 
 
-def _centered_score(J: ArrayF, Kc: ArrayF, support: NDArray[np.bool_], gamma: float, lam: float) -> ArrayF:
+def _product_parts(values: ArrayF, scale: float | ArrayF) -> tuple[ArrayF, ArrayF]:
+    """Return a binary64 product and the part lost to rounding.
+
+    Dekker's two-product runs on normalized significands so splitting a
+    finite operand cannot overflow. Scale the residual back only once.
+    """
+    product = np.multiply(values, scale)
+    if not isinstance(scale, np.ndarray) and scale in (0.0, 1.0, -1.0):
+        return product, np.zeros_like(product)
+    a, ae = np.frexp(values)
+    b, be = np.frexp(scale)
+    splitter = 2**27 + 1
+    aa, bb = a * splitter, b * splitter
+    ah, bh = aa - (aa - a), bb - (bb - b)
+    al, bl = a - ah, b - bh
+    error = (((ah * bh - a * b) + al * bh) + ah * bl) + al * bl
+    with np.errstate(under="ignore"):
+        return product, np.ldexp(error, ae + be)
+
+
+def _centered_score(
+    J: ArrayF, Kc: ArrayF, support: NDArray[np.bool_], gamma: float, lam: float, *, reference: int | None = None
+) -> ArrayF:
     """Shift J − γ Kc while retaining small differences between supported cells.
 
     Subtracting separately shifted potentials can lose a small contrast
     when the two potentials share a large peak. Direct subtraction alone
-    can lose it under a large *constant* offset. TwoDiff recovers the
-    subtraction residual so it can be added after the common shift.
+    can lose it under a large *constant* offset. Preserve both the
+    multiplication and subtraction residuals through the common shift.
+    A flat reference index requests contrasts to that supported action.
     """
     if lam == 0:
         return np.zeros_like(J)
     habit = np.where(support, J, 0.0)
     with np.errstate(over="ignore"):
-        penalty = np.multiply(Kc, gamma, out=np.zeros_like(Kc), where=support)
+        penalty, product_error = _product_parts(np.where(support, Kc, 0.0), gamma)
         score = habit - penalty
     if not np.isfinite(score).all():
         # Overflow of a common offset can still leave a finite contrast.
         score = _center(habit, support, lam) - gamma * _center(Kc, support, -gamma * lam)
-        return _center(_finite_array(score, "coupling score"), support, lam)
+        score = _finite_array(score, "coupling score")
+        return _center(score, support, lam) if reference is None else score - score.flat[reference]
     virtual = habit - score
-    residual = (habit - (score + virtual)) + (virtual - penalty)
-    shifted = _center(score, support, lam)
-    return _center(shifted + residual, support, lam)
+    difference_error = (habit - (score + virtual)) + (virtual - penalty)
+    # Subtract each component's origin separately. A product residual
+    # shared by only the competitive cells can exceed their entire contrast.
+    anchor = reference
+    if anchor is None:
+        anchor = int(np.argmax(np.where(support, score if lam > 0 else -score, -np.inf)))
+    shifted = score - score.flat[anchor]
+    correction = (difference_error - difference_error.flat[anchor]) - (product_error - product_error.flat[anchor])
+    relative = shifted + correction
+    return _center(relative, support, lam) if reference is None else relative
 
 
 def _centered_prior(mf_prior: Sequence[ArrayF], coupling_j: ArrayF, lam: float) -> tuple[ArrayF, ArrayF]:
@@ -181,7 +227,7 @@ def entangled_posterior(
     later rounds to zero.
     """
     log_base, score = _posterior_components(
-        mf_prior, per_stream_G, coupling_j, coupling_kc, gamma, lam, strict_positive_marginals
+        mf_prior, per_stream_G, coupling_j, coupling_kc, gamma, lam, strict_positive_marginals, joint_origin=True
     )
     return _normalize_log_weights(log_base + lam * score)
 
@@ -210,28 +256,43 @@ def _posterior_components(
     gamma: float,
     lam: float,
     strict_positive_marginals: bool = False,
+    *,
+    joint_origin: bool = False,
 ) -> tuple[ArrayF, ArrayF]:
     """Separate the log reference law from the support-centered score."""
-    if not np.isfinite(gamma):
-        raise ValueError("gamma must be finite")
+    gamma = _scalar(gamma, "gamma")
     base, J = _prior_components(mf_prior, coupling_j, lam, strict_positive=strict_positive_marginals)
     Kc = _finite_array(coupling_kc, "K_c")
     if Kc.shape != J.shape:
         raise ValueError(f"coupling K_c shape {Kc.shape} != joint shape {J.shape}")
     support = np.isfinite(base)
     score = _centered_score(J, Kc, support, gamma, lam)
-    log_weights = base
-    for k, G in enumerate(_stream_costs(per_stream_G, base.shape)):
+    log_weights = base.copy()
+    costs = list(_stream_costs(per_stream_G, base.shape))
+    for k, G in enumerate(costs):
         centered = _center(G, np.asarray(mf_prior[k]) > 0, -gamma)
         shape = (1,) * k + (-1,) + (1,) * (base.ndim - k - 1)
         log_weights -= gamma * centered.reshape(shape)
+    if joint_origin:
+        # Separate score and cost extrema may both be far from every
+        # competitive policy. Recenter both terms at a common supported
+        # policy before adding the log priors in that case.
+        combined = log_weights + lam * score
+        reference = int(np.argmax(combined))
+        if combined.flat[reference] < -4096 and np.isfinite(combined.flat[reference]):
+            score = _centered_score(J, Kc, support, gamma, lam, reference=reference)
+            coordinate = np.unravel_index(reference, base.shape)
+            log_weights = base
+            for k, G in enumerate(costs):
+                shape = (1,) * k + (-1,) + (1,) * (base.ndim - k - 1)
+                log_weights -= gamma * (G - G[coordinate[k]]).reshape(shape)
     return log_weights, score
 
 
 def expected_value(q: ArrayF, f: ArrayF) -> float:
     """`E_q[f] = ∑_pi q(pi) · f(pi)`."""
-    qa = np.asarray(q, dtype=np.float64)
-    fa = np.asarray(f, dtype=np.float64)
+    qa = _as_float64(q)
+    fa = _as_float64(f)
     if qa.shape != fa.shape:
         raise ValueError(f"expected_value shape mismatch: q={qa.shape}, f={fa.shape}")
     return float(np.sum(qa * fa))
@@ -246,10 +307,8 @@ def entangled_log_weight_affine_in_lambda(
     used in the Lean boundary), `b` is the slope ``J(pi) − gamma · K_c(pi)``.
     The structural lemma underlying Theorem 7.4 (e-geodesic).
     """
-    Ja = np.asarray(coupling_j, dtype=np.float64)
-    Kc = np.asarray(coupling_kc, dtype=np.float64)
     a = 0.0
-    b = float(Ja[pi_index] - gamma * Kc[pi_index])
+    b = float(coupling_log_weight(coupling_j, coupling_kc, gamma, 1.0)[pi_index])
     return a, b
 
 
@@ -266,8 +325,10 @@ def coupling_log_weight(coupling_j: ArrayF, coupling_kc: ArrayF, gamma: float, l
     which is used by the geometry and decomposition modules to test the
     affine-in-λ property numerically.
     """
-    Ja = np.asarray(coupling_j, dtype=np.float64)
-    Kc = np.asarray(coupling_kc, dtype=np.float64)
+    Ja = _as_float64(coupling_j)
+    Kc = _as_float64(coupling_kc)
     if Ja.shape != Kc.shape:
         raise ValueError("J and K_c must have identical shapes")
-    return lam * (Ja - gamma * Kc)
+    gamma, lam = _scalar(gamma, "gamma"), _scalar(lam, "lam")
+    penalty, residual = _product_parts(Kc, gamma)
+    return lam * ((Ja - penalty) - residual)

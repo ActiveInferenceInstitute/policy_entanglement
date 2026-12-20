@@ -120,6 +120,14 @@ mass. Zero weights exclude policies. Costs have one entry per policy.
 Tables follow scope order. Omit `kc` for zero cost. Multiple factors
 add, even when their scopes coincide. All entries must be finite.
 
+For both viewers, use integers that convert exactly to binary64.
+For example, `9007199254740993` and `9007199254740993.0` would both
+lose a unit, so the model reader rejects them. It also rejects nonfinite
+values and nonzero tokens such as `1e-400` that would create a false
+zero weight. If the source data already lost a contrast, go back to the
+original measurements. Subtract a common offset from the score table
+before exporting when only differences matter.
+
 For a portable display use 2–128 streams, 2–6 choices each, 1–128 pair
 factors and 2–401 grid points. The lab caps a single elimination table
 at 65,536 entries and divides an eight-million-entry planning budget by
@@ -136,6 +144,9 @@ canonical `input_json` and its SHA-256, sweep options, optional fit,
 elimination plan and rows. A row contains scalar diagnostics and
 `pairs` in input factor order. The CSV excludes nested tables. The
 joint state count is a decimal string to preserve large integers.
+The replay command prints large integral arguments in full to preserve
+their exact value. New HTML and JSON exports use owner-only permissions
+on POSIX systems. Replacement also respects stricter owner permissions.
 The digest covers the exact exported model bytes. Retain the full sweep
 and source revision to reproduce a run.
 

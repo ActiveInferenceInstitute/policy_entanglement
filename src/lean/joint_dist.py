@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 from collections.abc import Sequence
 from typing import Any
 
@@ -11,8 +12,32 @@ from numpy.typing import NDArray
 ArrayF = NDArray[np.float64]
 
 
+def _check_unmasked(value: Any) -> None:
+    """Check masks before array conversion can expose hidden entries."""
+    if isinstance(value, np.ndarray):
+        if np.ma.is_masked(value):
+            raise ValueError("complete data required, with no masked values")
+        if value.dtype.kind == "O":
+            for item in value.flat:
+                _check_unmasked(item)
+    elif isinstance(value, Sequence) and not isinstance(value, (str, bytes, bytearray, memoryview, range)):
+        for item in value:
+            _check_unmasked(item)
+
+
 def _as_float64(a: Any) -> ArrayF:
     """Cast to float64 ndarray without copy when possible."""
+    _check_unmasked(a)
+    raw = a if isinstance(a, np.ndarray) else np.asarray(a, dtype=object)
+    if raw.dtype.kind not in "iufO" or (
+        raw.dtype.kind == "O"
+        and any(isinstance(x, bool) or not isinstance(x, (int, float, np.integer, np.floating)) for x in raw.flat)
+    ):
+        raise ValueError("expected real numeric values without coercion")
+    if raw.dtype.kind in "iuO" and any(
+        isinstance(x, (int, np.integer)) and (abs(int(x)) > sys.float_info.max or int(x) != float(x)) for x in raw.flat
+    ):
+        raise ValueError("model integers must be exactly representable as float64")
     return np.asarray(a, dtype=np.float64)
 
 

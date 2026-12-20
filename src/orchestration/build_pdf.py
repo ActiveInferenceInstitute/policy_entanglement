@@ -19,7 +19,7 @@ from typing import Any
 
 import yaml
 
-from manuscript.meta_files import MANUSCRIPT_NON_BODY_MD
+from manuscript.meta_files import manuscript_bodies, require_current_bodies
 
 COMBINED_STEM = "_combined_manuscript"
 
@@ -71,13 +71,16 @@ def _mirror_render_auxiliary_files(*, source_manuscript: Path, injected_manuscri
     """Copy rendering-critical config/bibliography files into the injected tree."""
     if not source_manuscript.is_dir() or not injected_manuscript.is_dir():
         return
+    # Copy data and permissions, but let the write set a fresh mtime.
+    # Restoring the source timestamp (copy2) makes an identical rebuild
+    # indistinguishable from an omitted stage to the release verifier.
     for name in ("config.yaml", "preamble.md"):
         src = source_manuscript / name
         dst = injected_manuscript / name
         if src.is_file():
-            shutil.copy2(src, dst)
+            shutil.copy(src, dst)
     for bib in sorted(source_manuscript.glob("*.bib")):
-        shutil.copy2(bib, injected_manuscript / bib.name)
+        shutil.copy(bib, injected_manuscript / bib.name)
 
 
 def _section_sort_key(path: Path) -> tuple[int, str]:
@@ -86,7 +89,7 @@ def _section_sort_key(path: Path) -> tuple[int, str]:
 
 
 def _discover_manuscript_files(injected_manuscript: Path) -> list[Path]:
-    files = [path for path in injected_manuscript.glob("*.md") if path.name not in MANUSCRIPT_NON_BODY_MD]
+    files = [injected_manuscript / name for name in manuscript_bodies(injected_manuscript)]
     return sorted(files, key=_section_sort_key)
 
 
@@ -95,10 +98,15 @@ def _normalise_render_paths(text: str) -> str:
     return re.sub(r"\]\((?:\.\./){1,2}output/figures/", "](../figures/", text)
 
 
+def _combined_markdown(source_files: Sequence[Path]) -> bytes:
+    """Reproduce the exact Pandoc input from the rendered manuscript bodies."""
+    blocks = [_normalise_render_paths(path.read_text(encoding="utf-8")).rstrip() for path in source_files]
+    return ("\n\n---\n\n".join(blocks) + "\n").encode("utf-8")
+
+
 def _write_combined_markdown(source_files: Sequence[Path], *, combined_md: Path) -> None:
     combined_md.parent.mkdir(parents=True, exist_ok=True)
-    blocks = [_normalise_render_paths(path.read_text(encoding="utf-8")).rstrip() for path in source_files]
-    combined_md.write_text("\n\n---\n\n".join(blocks) + "\n", encoding="utf-8")
+    combined_md.write_bytes(_combined_markdown(source_files))
 
 
 def _clean_combined_artifacts(*, pdf_dir: Path, pdf_path: Path, preamble_tex: Path, xelatex_stdout: Path) -> None:
@@ -498,6 +506,7 @@ def render_combined_pdf(*, project_root: Path) -> Path:
     source_files = _discover_manuscript_files(injected_manuscript)
     if not source_files:
         raise FileNotFoundError(f"no injected manuscript markdown files found in {injected_manuscript}")
+    require_current_bodies(project_root)
     _clean_combined_artifacts(
         pdf_dir=pdf_dir,
         pdf_path=pdf_path,
@@ -506,7 +515,7 @@ def render_combined_pdf(*, project_root: Path) -> Path:
     )
     references = injected_manuscript / "references.bib"
     if references.exists():
-        shutil.copy2(references, pdf_dir / "references.bib")
+        shutil.copy(references, pdf_dir / "references.bib")
 
     _write_combined_markdown(source_files, combined_md=combined_md)
     _write_preamble_tex(source_manuscript=source_manuscript, preamble_tex=preamble_tex)
