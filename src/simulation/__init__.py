@@ -99,6 +99,7 @@ from .rollout import (  # noqa: F401
     RolloutStep,
     simulate_coupled_rollout,
 )
+from .sampled_trace import decode_sampled_trace, sampled_report
 from .specs import CoupledEnsembleSpec, StreamSpec  # noqa: F401
 from .statistics import (  # noqa: F401
     BundleSummary,
@@ -117,6 +118,7 @@ from .sweep import (  # noqa: F401
     marginal_trajectory,
     total_correlation_curve,
 )
+from .trajectory_inference import fit_conditional_actions, fit_sampled_trace
 
 __all__ = [
     "hyperparameters",
@@ -162,6 +164,10 @@ __all__ = [
     "RolloutDynamics",
     "RolloutStep",
     "simulate_coupled_rollout",
+    "sampled_report",
+    "decode_sampled_trace",
+    "fit_conditional_actions",
+    "fit_sampled_trace",
     # sweep
     "LambdaSweepResult",
     "coupled_marginal_trajectories",

@@ -17,6 +17,8 @@ Subpackage rules and pymdp guard-rails: [`AGENTS.md`](AGENTS.md).
 | [`agents.py`](agents.py) | `pymdp.agent.Agent` adapter from `inferactively-pymdp` — **the only file that imports `pymdp` / `jax`** | `pymdp_available`, `build_pymdp_agent`, `build_pymdp_agents`, `PYMDP_INSTALL_HINT` |
 | [`inference.py`](inference.py) | Per-stream EFE / policy-posterior, λ-coupled joint, free-energy bundle | `per_stream_efe`, `per_stream_policy_posterior`, `coupled_policy_posterior`, `FreeEnergyBundle`, `variational_free_energy`, `expected_free_energy_under_posterior`, `coupling_energy`, `free_energy_bundle`, `free_energy_curve` |
 | [`rollout.py`](rollout.py) | Seeded distribution or sampled-state rollouts | `RolloutDynamics`, `RolloutStep`, `Rollout`, `simulate_coupled_rollout` |
+| [`sampled_trace.py`](sampled_trace.py) | Generate and replay a sampled Ising experiment | `sampled_report`, `decode_sampled_trace` |
+| [`trajectory_inference.py`](trajectory_inference.py) | Fit conditional λ and compare sequential predictions | `fit_conditional_actions`, `fit_sampled_trace` |
 | [`sweep.py`](sweep.py) | λ-sweep across the coupled posterior | `LambdaSweepResult`, `lambda_sweep`, `total_correlation_curve`, `marginal_trajectory` |
 | [`statistics.py`](statistics.py) | Reduce a list of `FreeEnergyBundle` to scalars + quantile envelopes | `BundleSummary`, `QuantileEnvelope`, `pymdp_summary_statistics`, `summary_to_var_dict`, `quantile_envelope_over_sweeps`, `is_monotone_nondecreasing`, `total_correlation_saturation_index` |
 | [`logging_utils.py`](logging_utils.py) | Append-only JSONL run logger (the only module here that touches disk) | `RunLogger`, `TimedRecord`, `default_logger` |

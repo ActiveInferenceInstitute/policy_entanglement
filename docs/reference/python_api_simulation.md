@@ -1,16 +1,9 @@
 # Python API: subpackage `simulation/`
 
-*Latest generated audit.* The simulation API now includes the
-canonical pymdp harness plus reviewer-facing robustness, coupling
-ablation, and long-horizon replicate sidecars.  The new empirical
-surface is still source-driven: grids and seeds live in
-`hyperparameters.py`, numerical helpers live in `simulation/`, and
-scripts only orchestrate I/O.
-
-`inferactively-pymdp`-backed `pymdp` POMDP simulation harness:
-hyperparameters, agent factory, coupled-policy posterior, free-energy
-bundle, λ-sweep, seeded stochastic rollout, structured JSONL logging,
-bundle-aggregation statistics.
+The simulation API covers the pymdp agent factory, coupled policy
+inference, free-energy bundles, λ sweeps, seeded rollouts, trajectory
+fitting, robustness experiments and JSONL logging. Grid and seed
+defaults live in `hyperparameters.py`.
 
 Imports: `from simulation.<module> import …` (`pythonpath = src/`).
 
@@ -116,6 +109,10 @@ def free_energy_bundle(spec, observations, lam: float) -> FreeEnergyBundle
 def free_energy_curve(spec, observations, lams) -> list[FreeEnergyBundle]
 def decomposition_witness_curve(spec, observations, lams) -> list[DecompositionWitness]
 ```
+
+`coupled_policy_posterior` accepts recorded `precomputed_mf` inputs
+without requiring an installed Agent. Computing those inputs from observations
+requires the simulation group.
 
 `decomposition_witness_curve` is the pymdp-backed Theorem 5.1 identity
 check used by `scripts/simulate_pymdp.py`. It runs pymdp once for the
@@ -289,6 +286,60 @@ Passing an empty argument list runs the configured figure pipeline.
 The [`sampled` subcommand](../simulation/pomdp_simulation.md#sampled-experiment-cli)
 writes a separate `sampled-rollout/v1` JSON experiment with the model
 tensors, package versions, step records and joint diagnostics.
+The [`fit` subcommand](../simulation/pomdp_simulation.md#fitting-coupling-from-sampled-actions)
+reads that record and emits a `trajectory-fit/v1` JSON analysis.
+
+### `sampled_trace.py`
+
+```python
+def sampled_report(*, seed: int = H.LONG_HORIZON_SEED,
+                   horizon: int = H.LONG_HORIZON_STEPS,
+                   lam: float = H.LONG_HORIZON_LAMBDA,
+                   transition_noise: float = 0.0, emission_noise: float = 0.0,
+                   tail_window: int | None = None) -> dict[str, Any]
+def decode_sampled_trace(data: str | bytes) -> dict[str, Any]
+```
+
+`sampled_report` uses the real Agent and returns JSON-native values.
+It requires at least two decisions. The optional window is capped at
+half the horizon only when omitted. `decode_sampled_trace` rejects
+duplicate keys and nonfinite JSON numbers. `fit_sampled_trace` validates
+the model, step records and seed replay.
+
+### `trajectory_inference.py`
+
+```python
+def fit_conditional_actions(mean_field_marginals, sampled_actions, *,
+                            coupling_j, coupling_kc, gamma: float = 1.0,
+                            max_lambda: float = H.PARAMETER_SWEEP_LAMBDAS.stop,
+                            profile_points: int = H.PARAMETER_SWEEP_LAMBDAS.num,
+                            alpha: float = 0.05) -> dict[str, Any]
+def fit_sampled_trace(trace: dict[str, Any], *,
+                      max_lambda: float = H.PARAMETER_SWEEP_LAMBDAS.stop,
+                      profile_points: int = H.PARAMETER_SWEEP_LAMBDAS.num,
+                      alpha: float = 0.05, verify_agent: bool = False) -> dict[str, Any]
+```
+
+`fit_conditional_actions` takes one or more decisions. Each
+`mean_field_marginals[t][k]` is a probability vector over stream
+`k`'s actions before decision `t`. Each `sampled_actions[t][k]` is a
+zero-based integer with positive base probability. The two dense
+coupling tensors share shape $(n_0, \ldots, n_{K-1})$, one action axis
+per stream. All reported log quantities use nats. The grid has 2 to
+1001 points, including zero and a positive `max_lambda`.
+
+Both functions return a bounded continuous maximum (`fitted_lambda`,
+`status`), its derivative and negative curvature (`score`, `information`),
+the grid `profile`, individual `steps`, log likelihoods and gains
+over zero. `log_mixture` is the log of the uniform mixture likelihood.
+`confidence_interval` inverts the log likelihood at
+`log_threshold = log_mixture + log(alpha)`. See the
+[conditional model and coverage assumptions](../simulation/pomdp_simulation.md#fitting-coupling-from-sampled-actions).
+
+`fit_sampled_trace` also reports the generating λ, its log scores,
+the seed, `trace_sha256` and `agent_verified`. Ordinary replay uses
+recorded base probabilities and requires only the core dependencies.
+`verify_agent=True` requires the matching simulation environment.
 
 ### `multi_k_pipeline.py`
 
