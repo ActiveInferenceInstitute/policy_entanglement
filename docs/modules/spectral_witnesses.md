@@ -1,197 +1,58 @@
-# Module: `SpectralWitnesses`
+# Spectral witnesses
 
-Boundary witness-form definitions and theorems for the two
-spectral / tensor-network claims that were historically outside the
-boundary fragment: **Proposition 8.2** (Schmidt rank upper-semicontinuous in
-`λ`) and **Theorem 8.3** (sparsity-rank tradeoff for tensor-train
-coupling).  Manuscript anchors:
-[`../manuscript/2G_spectral.md`](../manuscript/2G_spectral.md)
-§8.1 (`spectral.bipartite` — Proposition 8.2) and §8.3
-(`spectral.multistream_tt` — Theorem 8.3).
+The [spectral section](../manuscript/2G_spectral.md) and
+[tensor-train appendix](../manuscript/S04_tensor_train_inference_algorithm.md)
+give the mathematical arguments. The [Lean module](../../lean/ActinfPolicyEntanglement/SpectralWitnesses.lean)
+packages their hypotheses. Both registry rows retain witness status.
 
-## Overview
+## Proposition 8.2 · Lower semicontinuity
 
-`SpectralWitnesses` packages **two** spectral / tensor-network
-analytic obligations as current `witness` status theorems:
+A nonzero minor persists locally, so the exact rank at a point is a
+**lower** bound on nearby ranks. The binary Ising example has rank one
+at zero and rank two at every positive coupling. This rules out an
+upper bound of one in any neighborhood of zero.
 
-* **Proposition 8.2** (`prop_7_2`, *Schmidt rank upper-semicontinuous
-  in `λ`*) — the topological statement that the rank curve respects
-  every ceiling on a tolerance window of any sample point.
-* **Theorem 8.3** (`thm_7_3`, *Sparsity-rank tradeoff*) — the
-  cut-by-cut bond-dimension envelope for `K`-stream tensor-train
-  coupling potentials.
-
-Both results are stated as **Mathlib-free, witness-consuming boundary
-theorems**: the caller (a separate MathlibProofs layer importing
-`Mathlib.Topology.Semicontinuous` and
-`Mathlib.LinearAlgebra.TensorProduct`) supplies the analytic /
-tensor-train evidence as a structural witness, and the boundary
-fragment certifies the resulting existence claim by extracting the
-witness fields.
-
-The module is `Mathlib`-free, `sorry`-free, and `axiom`-free.  It
-follows the *witness-structure idiom* introduced in
-[`Heterogeneous.lean`](../../lean/ActinfPolicyEntanglement/Heterogeneous.lean)
-(`BoundedQuadraticTax`, `SmallLambdaTolerance`) and reused in
-[`Convexity.lean`](../../lean/ActinfPolicyEntanglement/Convexity.lean)
-and
-[`MarkovBlanket.lean`](../../lean/ActinfPolicyEntanglement/MarkovBlanket.lean).
-
-## Definitions provided
-
-| Lean name | Kind | Purpose |
-|---|---|---|
-| `UpperSemicontinuousRankWitness` | `structure` | Carries (i) the mean-field anchor `rankCurve 0 = 1` and (ii) the universally-quantified upper-semicontinuity inequality: every `λ₀` admits a tolerance window `δ > 0` on which `rankCurve` stays bounded by any ceiling `r₀` that the curve respects at `λ₀`.  Two fields. |
-| `SparsityRankEnvelope` | `structure` | Carries (i) the per-cut Schmidt-rank curve `cut_rank : Fin K → Float → Nat`, (ii) the a priori per-cut bond bound `bond_bound : Fin K → Nat`, and (iii) the universally-quantified envelope `cut_rank k λ ≤ bond_bound k` for every cut and every `λ`.  Three fields. |
-| `schmidtRank_upperSemicontinuous_witness` | `theorem` | Boundary witness form of Proposition 8.2. |
-| `sparsityRank_tradeoff_witness` | `theorem` | Boundary witness form of Theorem 8.3. |
-| `sparsityRank_meanField_at_zero` | `theorem` (corollary) | Mean-field corollary at `λ = 0`: every cut rank collapses to `1` provided the caller's envelope respects the rank-`1` anchor.  Discharged via `rw + Nat.le_refl 1`. |
-
-## Key theorems
-
-### `schmidtRank_upperSemicontinuous_witness` (Proposition 8.2 — `prop_7_2`)
+`LowerSemicontinuousRankWitness` supplies the anchor at zero and a
+window for each base point. The theorem uses transitivity to propagate
+any weaker lower bound. A window on Float inputs does not prove the
+real-valued result. Code using the former upper-bound witness must
+change the inequality and supply the new `lsc` field.
 
 ```lean
-theorem schmidtRank_upperSemicontinuous_witness
+theorem schmidtRank_lowerSemicontinuous_witness
     (rankCurve : Float → Nat)
-    (witness : UpperSemicontinuousRankWitness rankCurve) :
+    (witness : LowerSemicontinuousRankWitness rankCurve) :
     rankCurve 0.0 = 1
       ∧ ∀ (lam0 : Float) (r0 : Nat),
-          rankCurve lam0 ≤ r0 →
+          r0 ≤ rankCurve lam0 →
           ∃ delta : Float, 0.0 < delta ∧
-            ∀ lam : Float, (lam - lam0).abs < delta → rankCurve lam ≤ r0 :=
-  ⟨witness.rank_at_zero, witness.usc⟩
+            ∀ lam : Float, (lam - lam0).abs < delta → r0 ≤ rankCurve lam := by
+  refine ⟨witness.rank_at_zero, ?_⟩
+  intro lam0 r0 h
+  obtain ⟨delta, hd, floor_at⟩ := witness.lsc lam0
+  exact ⟨delta, hd, fun lam hnear => Nat.le_trans h (floor_at lam hnear)⟩
 ```
 
-The conjunction packages (i) the mean-field anchor (Schmidt rank
-collapses to `1` at `λ = 0`) and (ii) the upper-semicontinuity
-inequality.  The proof is a single anonymous constructor — exactly
-the witness-form pattern.
+## Theorem 8.3 · Crossing factors
 
-### `sparsityRank_tradeoff_witness` (Theorem 8.3 — `thm_7_3`)
+`SparsityRankEnvelope K` indexes the interior cuts by `Fin (K - 1)`.
+Each bound must hold uniformly in the coupling. The product of
+dimension bounds of the exponentiated factors spanning a cut supplies
+one such envelope. A cut with no crossing factors has rank one.
 
 ```lean
 theorem sparsityRank_tradeoff_witness (K : Nat)
     (witness : SparsityRankEnvelope K) :
-    ∀ (k : Fin K) (lam : Float),
+    ∀ (k : Fin (K - 1)) (lam : Float),
       witness.cut_rank k lam ≤ witness.bond_bound k :=
   witness.envelope
 ```
 
-The theorem says: every per-cut Schmidt rank respects the bond-bound
-envelope at every `λ`.  The proof extracts the witness's `envelope`
-field directly — one line, witness-form pattern.
+## Numerical checks
 
-### `sparsityRank_meanField_at_zero` (corollary)
-
-```lean
-theorem sparsityRank_meanField_at_zero (K : Nat)
-    (witness : SparsityRankEnvelope K)
-    (hAnchor : ∀ k : Fin K, witness.cut_rank k 0.0 = 1) :
-    ∀ k : Fin K, witness.cut_rank k 0.0 ≤ 1 := by
-  intro k
-  rw [hAnchor k]
-  exact Nat.le_refl 1
-```
-
-At `λ = 0` every cut rank collapses to `1` — the multi-cut analog
-of `rank_at_zero` for `UpperSemicontinuousRankWitness`.  Discharged
-constructively without analytic content.
-
-## Wiring
-
-| Track | Resolves to |
-|---|---|
-| Manuscript section (Prop 8.2) | [`§8.1 Bipartite Schmidt decomposition`](../manuscript/2G_spectral.md) (`spectral.bipartite`). |
-| Manuscript section (Thm 8.3) | [`§8.3 Multi-stream tensor decomposition`](../manuscript/2G_spectral.md) (`spectral.multistream_tt`). |
-| Lean module | [`SpectralWitnesses.lean`](../../lean/ActinfPolicyEntanglement/SpectralWitnesses.lean) (2 structures, 3 theorems, zero `sorry`, zero `axiom`). |
-| Registry labels | `prop_7_2` (Prop 8.2) and `thm_7_3` (Thm 8.3) in [`docs/manuscript/refs/labels.yaml`](../manuscript/refs/labels.yaml); both are current `status: witness` rows. |
-| Python sanity rail | [`src/lean/spectral`](../../src/lean/spectral.py) — `schmidt_rank(q, atol=1e-9)` and `tensor_train_ranks(q, atol=1e-9)` produce the numerical witnesses on K-stream Ising joints. |
-| Multi-K experiments | [`scripts/simulate_multi_k.py`](../../scripts/simulate_multi_k.py) sweeps the K-stream Ising ensemble at $K \in \{3, 4\}$ and writes `output/data/multi_k_summary.json` plus three figures (`multi_k_total_correlation`, `multi_k_aligned_mass`, `multi_k_tt_rank_profile`) that empirically envelope the boundary witnesses on the multi-stream sparsity grid. |
-| Tests | [`tests/test_spectral.py`](../../tests/test_spectral.py) and [`tests/test_witness_theorems.py`](../../tests/test_witness_theorems.py) — the latter exercises both witnesses against floating tolerance on the canonical Ising ensemble. |
-
-## Examples / use-cases (witness construction)
-
-A Mathlib-side caller that wishes to certify Proposition 8.2 on a
-concrete rank curve constructs a `UpperSemicontinuousRankWitness` by
-supplying the analytic content as explicit proof terms:
-
-```lean
-def myUSCWitness
-    (rankAtZero : mySchmidtRankCurve 0.0 = 1)
-    (uscProof :
-      ∀ (lam0 : Float) (r0 : Nat),
-        mySchmidtRankCurve lam0 ≤ r0 →
-        ∃ delta : Float, 0.0 < delta ∧
-          ∀ lam : Float,
-            (lam - lam0).abs < delta → mySchmidtRankCurve lam ≤ r0) :
-    UpperSemicontinuousRankWitness mySchmidtRankCurve where
-  rank_at_zero := rankAtZero
-  usc := uscProof
-```
-
-and then invokes
-
-```lean
-example : ... := schmidtRank_upperSemicontinuous_witness
-                   mySchmidtRankCurve
-                   (myUSCWitness rankAtZero uscProof)
-```
-
-to discharge the existence claim.  Analogously, a `SparsityRankEnvelope`
-witness for a K-stream tensor-train coupling supplies the per-cut
-ranks and bonds:
-
-```lean
-def myEnvelope (K : Nat)
-    (cutRank : Fin K → Float → Nat)
-    (bonds : Fin K → Nat)
-    (rankEnvelope :
-      ∀ (k : Fin K) (lam : Float), cutRank k lam ≤ bonds k) :
-    SparsityRankEnvelope K where
-  cut_rank   := cutRank
-  bond_bound := bonds
-  envelope   := rankEnvelope
-```
-
-## Reproducing the numerical comparisons
-
-Run the [analytical generator](../../scripts/generate_figures.py) and
-the [multi-stream sweep](../../scripts/simulate_multi_k.py) from the
-repository root.
-
-```bash
-uv sync --locked --group sim
-uv run --no-sync python scripts/generate_figures.py
-uv run --no-sync python scripts/simulate_multi_k.py
-```
-
-The first command writes `output/figures/tensor_train_rank_surface.png`.
-The second writes `output/figures/multi_k_tt_rank_profile.png` and
-`output/figures/multi_k_total_correlation.png`. Compare the ranks at
-each cut for matching stream counts and couplings. The total correlation
-measures dependence in nats. Its magnitude alone does not determine a
-rank or supply a proof of the witness assumptions.
-
-## Cross-references
-
-* [`spectral_structure.md`](spectral_structure.md) — the boundary
-  fragment that provides `Bipartite.IsBipartiteMeanField` and the
-  forward / converse Schmidt-rank-1 factorization lemmas (Prop 8.1).
-* [`free_energy.md`](free_energy.md) defines `totalCorrelation`.
-* [`connections_witnesses.md`](connections_witnesses.md) — the
-  companion round-3 module covering Theorem 17.1 + Proposition 17.2
-  (the §17 witness graduations).
-* [`convexity.md`](convexity.md) — round-2 witness module
-  (`Convexity.lean`); the same witness-structure idiom is reused
-  here.
-* [`heterogeneous_ensembles.md`](heterogeneous_ensembles.md) — the
-  original witness-structure idiom (`BoundedQuadraticTax`,
-  `SmallLambdaTolerance`).
-* [`../reference/lean_reference.md`](../reference/lean_reference.md) —
-  per-theorem status table.  Round 3 added the
-  `SpectralWitnesses.lean` rows.
-* [`../../lean/ActinfPolicyEntanglement/MathlibRefinementRoadmap.md`](../../lean/ActinfPolicyEntanglement/MathlibRefinementRoadmap.md) — the
-  Mathlib payload-discharge roadmap; `schmidtRank_upperSemicontinuous_witness`
-  and `sparsityRank_tradeoff_witness` are the two new entries in
-  that roadmap.
+The [spectral module](../../src/lean/spectral.py) computes numerical ranks
+using a singular-value threshold. The [tests](../../tests/test_spectral.py)
+check a rank-one score whose exponential has full rank, and compare
+structural bounds with computed ranks for different stream orderings.
+These examples illustrate the claims at finite precision. The matrix
+arguments remain open for formal verification in the separate Mathlib layer.

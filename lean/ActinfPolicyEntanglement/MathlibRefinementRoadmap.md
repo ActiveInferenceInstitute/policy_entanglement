@@ -119,10 +119,10 @@ and above* what the live code already certifies.
 |---|---|---|---|
 | `thm_4_1` (Entanglement decomposition) | `Decomposition.entanglement_decomposition` | `EntanglementDecomposition` (four-term algebraic split) | Gibbs algebra; would discharge via finite-sum manipulation (`Finset.sum_comm` + `MeasureTheory.integral_add`) in Mathlib once `Float` is replaced by `ℝ`. |
 | `prop_6_5` (Pythagorean) | `Geometry.dualFlat_pythagorean_witness` | `(klVal, tcVal, residual)` triple + identity | KL chain rule (Mathlib has partial coverage in `Mathlib.InformationTheory.KullbackLeibler.Basic`; the chain-rule lemma is not yet a single named result). |
-| `thm_8_1` (Heterogeneous coupling tax) | `Heterogeneous.couplingTax_quadratic_bound` | `BoundedQuadraticTax {C, C_nonneg, bound}` | Bregman Taylor expansion — **not yet in Mathlib**; would build atop `Mathlib.Analysis.Convex.SpecificFunctions.Deriv` and `Mathlib.Analysis.Calculus.Taylor`. |
-| `cor_8_2` (Small-λ tolerance) | `Heterogeneous.couplingTax_small_lambda_tolerance` | `SmallLambdaTolerance {lamMax, lamMax_pos, bound}` | Same Bregman-Taylor toolkit as `thm_8_1`; once `thm_8_1` is discharged, this follows from real-analytic continuity at λ = 0 (`Mathlib.Analysis.Calculus.ContDiff`). |
+| `thm_8_1` (Heterogeneous coupling tax) | `Heterogeneous.couplingTax_quadratic_bound` | `BoundedQuadraticTax {C, C_nonneg, bound}` | Product-reference KL chain rule and integration of the tilted score variance, bounded by a quarter of the squared supported range. |
+| `cor_8_2` (Small-λ tolerance) | `Heterogeneous.couplingTax_small_lambda_tolerance` | `SmallLambdaTolerance {lamMax, lamMax_pos, bound}` | Invert the score-range bound for positive range and prove constant posterior for zero range. |
 | `prop_7_1` (Bipartite mean-field, converse) | `Spectral.Bipartite.schmidtRankOne_iff_isBipartiteMeanField` | Matrix-outer-product structure | `Matrix.rank_one_outer_product` (or equivalent) — available in Mathlib once `Float` is replaced by `ℝ` and `Coupling` is moved to `Matrix`-valued joints. |
-| `prop_7_2` (Schmidt rank USC) | `SpectralWitnesses.schmidtRank_upperSemicontinuous_witness` | `UpperSemicontinuousRankWitness` (USC of rank under matrix convergence) | `Mathlib.Topology.Semicontinuous` + `Matrix.rank_lowerSemicontinuous` (partial — Mathlib has lower-semicontinuity of rank; upper-semicontinuity of `Schmidt`-rank requires the contrapositive specialization). |
+| `prop_7_2` (Schmidt rank LSC) | `SpectralWitnesses.schmidtRank_lowerSemicontinuous_witness` | `LowerSemicontinuousRankWitness` (LSC of rank under matrix convergence) | `Mathlib.Topology.Semicontinuous` + `Matrix.rank_lowerSemicontinuous` (partial — Mathlib has lower-semicontinuity of rank; lower-semicontinuity of `Schmidt`-rank requires the contrapositive specialization). |
 | `thm_7_3` (Sparsity-rank tradeoff) | `SpectralWitnesses.sparsityRank_tradeoff_witness` | `SparsityRankEnvelope` (support graph + TT-rank envelope) | Tensor-train rank composition — **not in Mathlib**; needs new development atop `Mathlib.LinearAlgebra.TensorProduct` and `Mathlib.LinearAlgebra.Matrix.Spectrum`. |
 | `thm_4_3` (Convexity of F in λ) | `Convexity.freeEnergy_convex_in_lam_witness` | `FreeEnergyConvexityWitness` (curve + convexity hypothesis) | Convexity from second-derivative non-negativity — available via `Mathlib.Analysis.Convex.SpecificFunctions.Deriv.convexOn_of_deriv2_nonneg`. |
 | `prop_10_1` (Local concavity at λ=0) | `Convexity.freeEnergy_localConcavity_at_zero_witness` | `LocalConcavityAtZero` (Taylor coefficients with `a₂ ≤ 0`) | Taylor expansion — available via `Mathlib.Analysis.Calculus.Taylor` / `Mathlib.Analysis.Calculus.ContDiff`. |
@@ -169,18 +169,18 @@ Layer 3 — convexity from second derivative
   • thm_4_3   free-energy convexity in λ
   • prop_10_1 local concavity at λ = 0
 
-Layer 4 — Bregman Taylor expansion (new development atop Layer 3)
-  • Mathlib.Analysis.Calculus.Taylor
+Layer 4 — KL divergence along a finite tilt
+  • Product-reference chain rule and a bound on variance by score range
   ⇓ discharges
-  • thm_8_1   heterogeneous coupling tax  (Bregman quadratic bound)
-  • cor_8_2   small-λ tolerance           (real-analytic continuity at 0)
+  • thm_8_1   heterogeneous coupling tax  (integrated variance bound)
+  • cor_8_2   small-λ tolerance           (inversion of the bound)
 
 Layer 5 — matrix rank semicontinuity
   • Mathlib.LinearAlgebra.Matrix.Rank
   • Mathlib.Topology.Semicontinuous
   ⇓ discharges
   • prop_7_1  bipartite mean-field        (matrix-outer-product structure)
-  • prop_7_2  Schmidt rank USC            (semicontinuity of rank)
+  • prop_7_2  Schmidt rank LSC            (semicontinuity of rank)
 
 Layer 6 — tensor-train rank composition (new development atop Layer 5)
   • Mathlib.LinearAlgebra.TensorProduct
@@ -203,9 +203,8 @@ Layer 8 — categorical / recursive-update infrastructure
 ```
 
 Layers 0–3 are nearly mechanical once the scalar substitution is in
-place. Layers 4 and 6 require new Mathlib development (Bregman Taylor
-and tensor-train rank composition are not yet first-class Mathlib4
-citizens). Layer 8 is the most open-ended and would likely live in a
+place. Layers 4 and 6 require additional formalization of the score-range
+bound and tensor-train rank composition. Layer 8 is the most open-ended and would likely live in a
 project-local module that uses Mathlib only for its `Real`/`EReal`
 arithmetic.
 

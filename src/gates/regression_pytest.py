@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -13,7 +14,7 @@ import tomllib
 from contextlib import nullcontext
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeGuard
 
 from gates.regression_baseline import fail as _fail
 from gates.regression_baseline import info as _info
@@ -140,12 +141,44 @@ def parse_pytest_counts(output: str) -> dict[str, int]:
     return counts
 
 
+def _valid_percent(value: Any) -> TypeGuard[float | int]:
+    return type(value) in (float, int) and 0 <= value <= 100
+
+
 def coverage_percent_from_json(path: Path) -> float:
     if not path.exists():
         return 0.0
     data = json.loads(path.read_text(encoding="utf-8"))
     totals = data.get("totals", {}) if isinstance(data, dict) else {}
-    return float(totals.get("percent_covered", 0.0))
+    value = totals.get("percent_covered") if isinstance(totals, dict) else None
+    if not _valid_percent(value):
+        raise ValueError(f"invalid total coverage in {path}")
+    return float(value)
+
+
+def _file_digest(path: Path) -> str:
+    """Hash file contents without buffering the entire file."""
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def _source_digest(project_root: Path) -> str:
+    """Bind pytest evidence to Python inputs, including uncommitted files."""
+    files = [project_root / name for name in ("pyproject.toml", "uv.lock", "conftest.py")]
+    for folder in ("src", "scripts", "tests"):
+        root = project_root / folder
+        if root.is_symlink():
+            raise ValueError(f"cannot verify linked source directory {folder}")
+        files.extend(root.rglob("*.py"))
+    digest = hashlib.sha256()
+    for path in sorted(files):
+        if path.is_symlink():
+            raise ValueError(f"cannot verify linked input {path.relative_to(project_root)}")
+        if path.is_file():
+            digest.update(os.fsencode(path.relative_to(project_root)))
+            digest.update(b"\0")
+            digest.update(_file_digest(path).encode("ascii"))
+    return digest.hexdigest()
 
 
 def critical_module_coverage_issues(
@@ -168,8 +201,10 @@ def critical_module_coverage_issues(
         if not isinstance(summary, dict) or "percent_covered" not in summary:
             issues.append(f"{module}: missing coverage summary")
             continue
-        percent = float(summary.get("percent_covered", 0.0))
-        if percent + 1e-9 < floor:
+        percent = summary["percent_covered"]
+        if not _valid_percent(percent):
+            issues.append(f"{module}: invalid coverage percentage")
+        elif percent + 1e-9 < floor:
             issues.append(f"{module}: coverage {percent:.2f}% < floor {floor:.2f}%")
     return issues
 
@@ -211,7 +246,6 @@ def write_fresh_test_results(
         "pytest",
         "tests/",
         "--cov=src",
-        f"--cov-report=json:{coverage_json_path}",
         "--cov-report=term",
         f"--cov-fail-under={fail_under:g}",
         "-q",
@@ -223,13 +257,26 @@ def write_fresh_test_results(
         "PYTHONDONTWRITEBYTECODE": "1",
     }
     _info("running fresh pytest + coverage snapshot for regression gate")
-    proc, combined_output = run_captured_bounded(
-        cmd,
-        cwd=project_root,
-        env=env,
-        timeout=_GATE_PYTEST_TIMEOUT_SECONDS,
-        capture_dir=pytest_log_path.parent / f"{pytest_log_path.stem}_capture",
-    )
+    git_rev = current_short_head(project_root)
+    source_digest = _source_digest(project_root)
+    # A pytest invocation can succeed without producing coverage (for
+    # example, PYTEST_ADDOPTS=--no-cov). Never pair it with a previous run.
+    digest = None
+    coverage_percent = 0.0
+    with tempfile.TemporaryDirectory(dir=reports_dir, prefix=".pytest-") as staging:
+        fresh_coverage = Path(staging) / "coverage.json"
+        cmd.append(f"--cov-report=json:{fresh_coverage}")
+        proc, combined_output = run_captured_bounded(
+            cmd,
+            cwd=project_root,
+            env=env,
+            timeout=_GATE_PYTEST_TIMEOUT_SECONDS,
+            capture_dir=pytest_log_path.parent / f"{pytest_log_path.stem}_capture",
+        )
+        if fresh_coverage.is_file():
+            coverage_percent = coverage_percent_from_json(fresh_coverage)
+            digest = _file_digest(fresh_coverage)
+            fresh_coverage.replace(coverage_json_path)
     pytest_log_path.write_text(combined_output, encoding="utf-8")
 
     counts = parse_pytest_counts(combined_output)
@@ -242,8 +289,10 @@ def write_fresh_test_results(
         + counts["xfailed"]
         + counts["xpassed"]
     )
-    coverage_percent = coverage_percent_from_json(coverage_json_path)
     report: dict[str, Any] = {
+        "git_rev": git_rev,
+        "python_inputs_sha256": source_digest,
+        "coverage_sha256": digest,
         "generated_at": datetime.now(UTC).isoformat(),
         "generated_by": "scripts/regression_gate.py",
         "pytest_command": cmd,
@@ -276,10 +325,17 @@ def count_invariants(invariants_path: Path) -> tuple[int, int] | None:
     if not invariants_path.exists():
         return None
     txt = invariants_path.read_text(encoding="utf-8")
-    m = re.search(r"summary:\s+(\d+)\s*/\s*(\d+)\s+passed", txt)
-    if not m:
+    summaries = re.findall(r"(?m)^summary:[ \t]+(\d+) */ *(\d+) +passed(?:, +(\d+) +failed)?[ \t]*$", txt)
+    if len(summaries) != 1:
         return None
-    return int(m.group(1)), int(m.group(2))
+    passed, total, failed = summaries[0]
+    counts = int(passed), int(total)
+    if failed and int(passed) + int(failed) != int(total):
+        return None
+    rows = re.findall(r"(?m)^[ \t]*\[(PASS|FAIL)\]", txt)
+    if rows and counts != (rows.count("PASS"), len(rows)):
+        return None
+    return counts
 
 
 def embedded_git_rev(invariants_path: Path) -> str | None:

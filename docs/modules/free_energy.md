@@ -104,7 +104,15 @@ Dirichlet samples (see
 
 ## Examples
 
-The Python mirror gives the standard sanity-rail checks:
+The Python implementation masks zero trial mass in entropy and KL.
+A positive trial mass at a zero reference gives infinite KL and free energy.
+The Float boundary uses a logarithm floor. The real proof assumes positive
+priors. These conventions have different behavior at the support boundary.
+
+`total_correlation_via_kl` sums marginal log probabilities before taking
+the expectation. This keeps a tiny positive joint event from being compared
+to a marginal product rounded to zero. The simulation and analytical
+companions share the same per-stream free-energy implementation.
 
 ```python
 import numpy as np

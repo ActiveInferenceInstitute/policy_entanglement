@@ -37,11 +37,13 @@ Lean companion: ``ActinfPolicyEntanglement.Coupling`` (boundary form).
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 
 import numpy as np
 from numpy.typing import NDArray
-from scipy.special import logsumexp
+from scipy.special import softmax
+
+from .joint_dist import _log_product
 
 ArrayF = NDArray[np.float64]
 
@@ -51,25 +53,84 @@ def trivial_coupling(shape: Sequence[int]) -> ArrayF:
     return np.zeros(tuple(shape), dtype=np.float64)
 
 
-def _entangled_prior_log_weights(mf_prior: Sequence[ArrayF], coupling_j: ArrayF, lam: float) -> ArrayF:
-    """Combine the mean-field log mass and habit potential before exponentiation."""
-    if not mf_prior:
-        raise ValueError("mean_field_to_joint requires at least one stream")
-    with np.errstate(divide="ignore"):
-        log_base = np.log(np.asarray(mf_prior[0], dtype=np.float64))
-        for marginal in mf_prior[1:]:
-            log_base = np.add.outer(log_base, np.log(np.asarray(marginal, dtype=np.float64)))
-    Ja = np.asarray(coupling_j, dtype=np.float64)
-    if log_base.shape != Ja.shape:
-        raise ValueError(f"coupling shape {Ja.shape} != mean-field shape {log_base.shape}")
-    return log_base + lam * Ja
+def _finite_array(value: ArrayF, name: str) -> ArrayF:
+    a = np.asarray(value, dtype=np.float64)
+    if not np.all(np.isfinite(a)):
+        raise ValueError(f"{name} must be finite")
+    return a
+
+
+def _prior_components(
+    mf_prior: Sequence[ArrayF], coupling_j: ArrayF, lam: float, *, strict_positive: bool = False
+) -> tuple[ArrayF, ArrayF]:
+    """Validate the product support and habit potential before any tilt."""
+    if not np.isfinite(lam):
+        raise ValueError("lam must be finite")
+    log_base = _log_product(mf_prior, strict_positive=strict_positive)
+    J = _finite_array(coupling_j, "J")
+    if log_base.shape != J.shape:
+        raise ValueError(f"coupling shape {J.shape} != mean-field shape {log_base.shape}")
+    return log_base, J
+
+
+def _center(values: ArrayF, support: NDArray[np.bool_], scale: float) -> ArrayF:
+    """Drop a constant before adding small log masses to large scores.
+
+    Choose the extremum on the supported states. Impossible states must
+    never set the reference offset, even at negative coupling.
+    """
+    if scale == 0.0:
+        return np.zeros_like(values)
+    ref = values.max(where=support, initial=-np.inf) if scale > 0 else values.min(where=support, initial=np.inf)
+    return np.asarray(values - ref, dtype=np.float64)
+
+
+def _centered_score(J: ArrayF, Kc: ArrayF, support: NDArray[np.bool_], gamma: float, lam: float) -> ArrayF:
+    """Shift J − γ Kc while retaining small differences between supported cells.
+
+    Subtracting separately shifted potentials can lose a small contrast
+    when the two potentials share a large peak. Direct subtraction alone
+    can lose it under a large *constant* offset. TwoDiff recovers the
+    subtraction residual so it can be added after the common shift.
+    """
+    if lam == 0:
+        return np.zeros_like(J)
+    habit = np.where(support, J, 0.0)
+    with np.errstate(over="ignore"):
+        penalty = np.multiply(Kc, gamma, out=np.zeros_like(Kc), where=support)
+        score = habit - penalty
+    if not np.isfinite(score).all():
+        # Overflow of a common offset can still leave a finite contrast.
+        score = _center(habit, support, lam) - gamma * _center(Kc, support, -gamma * lam)
+        return _center(_finite_array(score, "coupling score"), support, lam)
+    virtual = habit - score
+    residual = (habit - (score + virtual)) + (virtual - penalty)
+    shifted = _center(score, support, lam)
+    return _center(shifted + residual, support, lam)
+
+
+def _centered_prior(mf_prior: Sequence[ArrayF], coupling_j: ArrayF, lam: float) -> tuple[ArrayF, ArrayF]:
+    """Return shifted log weights and the matching shifted habit scores."""
+    base, J = _prior_components(mf_prior, coupling_j, lam)
+    centered = _center(J, np.isfinite(base), lam)
+    return base + lam * centered, centered
+
+
+def _stream_costs(per_stream_G: Sequence[ArrayF], shape: tuple[int, ...]) -> Iterator[ArrayF]:
+    """Validate the number, length and finiteness of the per-stream costs."""
+    if len(per_stream_G) != len(shape):
+        raise ValueError("per_stream_G must contain one vector per stream")
+    for k, cost in enumerate(per_stream_G):
+        G = _finite_array(cost, f"stream {k} EFE")
+        if G.shape != (shape[k],):
+            raise ValueError(f"stream {k}: EFE shape {G.shape} != {(shape[k],)}")
+        yield G
 
 
 def _normalize_log_weights(log_weights: ArrayF) -> ArrayF:
-    log_z = float(logsumexp(log_weights))
-    if log_z == -np.inf:
-        raise ValueError("cannot normalize a non-positive mass: total=0.0")
-    return np.asarray(np.exp(log_weights - log_z), dtype=np.float64)
+    if np.isnan(log_weights).any() or not np.isfinite(log_weights.max()):
+        raise ValueError("log weights exceed the finite normalization range")
+    return np.asarray(softmax(log_weights), dtype=np.float64)
 
 
 def entangled_prior_unnormalised(
@@ -82,7 +143,8 @@ def entangled_prior_unnormalised(
     The unnormalized mass can overflow when its true value is outside
     float64 range. Normalized prior/posterior callers stay in log space.
     """
-    return np.exp(_entangled_prior_log_weights(mf_prior, coupling_j, lam))
+    base, J = _prior_components(mf_prior, coupling_j, lam)
+    return np.exp(base + lam * J)
 
 
 def entangled_prior(
@@ -91,7 +153,8 @@ def entangled_prior(
     lam: float,
 ) -> ArrayF:
     """Normalized lambda-entangled prior, as a proper joint PMF tensor."""
-    return _normalize_log_weights(_entangled_prior_log_weights(mf_prior, coupling_j, lam))
+    log_weights, _ = _centered_prior(mf_prior, coupling_j, lam)
+    return _normalize_log_weights(log_weights)
 
 
 def entangled_posterior(
@@ -110,45 +173,59 @@ def entangled_posterior(
 
     Mirrors ``ActinfPolicyEntanglement.entangledPosteriorLogWeight``.
 
-    **Positivity precondition (RedTeam Methods H5 / B3, 2026-05-20).**
-    The MathlibProofs ℝ keystone `free_energy_decomposition_full`
-    requires *strict positivity* of every per-stream marginal
-    (`hEkpos : ∀ k a, 0 < Ek k a`).  Production simulations use full-
-    rank `D, C` preferences so this is satisfied trivially; degenerate
-    edge cases (one-hot preferences, near-zero D entries) silently
-    slip through because downstream `total_correlation` masks zeros.
-    Pass ``strict_positive_marginals=True`` to assert the precondition
-    explicitly and raise ``ValueError`` on violation — recommended for
-    research code that might explore degenerate boundaries.  Default
-    is ``False`` for backward compatibility with the production
-    pipeline which never sees degenerate inputs.
+    Each prior and cost vector describes one axis of the joint tensor.
+    Finite non-negative prior weights may include structural zeros. Pass
+    ``strict_positive_marginals=True`` to check the stronger input
+    positivity hypothesis of the real-valued decomposition theorem.
+    This checks the supplied priors, even if a tiny posterior entry
+    later rounds to zero.
     """
-    if strict_positive_marginals:
-        for k, m in enumerate(mf_prior):
-            ma = np.asarray(m, dtype=np.float64)
-            mn = float(ma.min())
-            if mn <= 0.0:
-                raise ValueError(
-                    f"entangled_posterior: per-stream marginal {k} has min "
-                    f"entry {mn} ≤ 0 but strict_positive_marginals=True. "
-                    f"The MathlibProofs ℝ keystone requires `0 < Ek k a` "
-                    f"for every per-stream marginal entry; degenerate "
-                    f"boundaries fall outside the discharged ℝ theorem."
-                )
-    Ja = np.asarray(coupling_j, dtype=np.float64)
-    Kc = np.asarray(coupling_kc, dtype=np.float64)
-    if Kc.shape != Ja.shape:
-        raise ValueError(f"coupling K_c shape {Kc.shape} != joint shape {Ja.shape}")
-    log_weights = _entangled_prior_log_weights(mf_prior, Ja - gamma * Kc, lam)
-    if len(per_stream_G) != log_weights.ndim:
-        raise ValueError("per_stream_G must contain one vector per stream")
-    for k, G_k in enumerate(per_stream_G):
-        Ga = np.asarray(G_k, dtype=np.float64)
-        if Ga.shape != (log_weights.shape[k],):
-            raise ValueError(f"stream {k}: EFE shape {Ga.shape} != {(log_weights.shape[k],)}")
-        shape = tuple(log_weights.shape[k] if axis == k else 1 for axis in range(log_weights.ndim))
-        log_weights -= gamma * Ga.reshape(shape)
-    return _normalize_log_weights(log_weights)
+    log_base, score = _posterior_components(
+        mf_prior, per_stream_G, coupling_j, coupling_kc, gamma, lam, strict_positive_marginals
+    )
+    return _normalize_log_weights(log_base + lam * score)
+
+
+def entangled_posterior_limit(
+    mf_prior: Sequence[ArrayF],
+    per_stream_G: Sequence[ArrayF],
+    coupling_j: ArrayF,
+    coupling_kc: ArrayF,
+    gamma: float,
+) -> ArrayF:
+    """Limit for λ → +∞, conditioning the uncoupled weights on the maximizing set.
+
+    Ties preserve relative base weights and use exact equality of the
+    computed float scores. A structural zero cannot be a maximizer.
+    """
+    log_base, score = _posterior_components(mf_prior, per_stream_G, coupling_j, coupling_kc, gamma, 1.0)
+    return _normalize_log_weights(np.where(score == 0.0, log_base, -np.inf))
+
+
+def _posterior_components(
+    mf_prior: Sequence[ArrayF],
+    per_stream_G: Sequence[ArrayF],
+    coupling_j: ArrayF,
+    coupling_kc: ArrayF,
+    gamma: float,
+    lam: float,
+    strict_positive_marginals: bool = False,
+) -> tuple[ArrayF, ArrayF]:
+    """Separate the log reference law from the support-centered score."""
+    if not np.isfinite(gamma):
+        raise ValueError("gamma must be finite")
+    base, J = _prior_components(mf_prior, coupling_j, lam, strict_positive=strict_positive_marginals)
+    Kc = _finite_array(coupling_kc, "K_c")
+    if Kc.shape != J.shape:
+        raise ValueError(f"coupling K_c shape {Kc.shape} != joint shape {J.shape}")
+    support = np.isfinite(base)
+    score = _centered_score(J, Kc, support, gamma, lam)
+    log_weights = base
+    for k, G in enumerate(_stream_costs(per_stream_G, base.shape)):
+        centered = _center(G, np.asarray(mf_prior[k]) > 0, -gamma)
+        shape = (1,) * k + (-1,) + (1,) * (base.ndim - k - 1)
+        log_weights -= gamma * centered.reshape(shape)
+    return log_weights, score
 
 
 def expected_value(q: ArrayF, f: ArrayF) -> float:
@@ -183,7 +260,7 @@ def coupling_log_weight(coupling_j: ArrayF, coupling_kc: ArrayF, gamma: float, l
     the normalization constant ``log Z_E(λ)``.  The full log-weight of the
     λ-entangled prior for a given joint policy π is::
 
-        log E_λ(π) = Σ_k log E_k(π^k) + lam · J(π) − γ · lam · K_c(π) − log Z_E(λ)
+        log E_λ(π) = Σ_k log E_k(π^k) + lam · J(π) − log Z_E(λ)
 
     This function returns only the ``lam · J − γ · lam · K_c`` piece,
     which is used by the geometry and decomposition modules to test the

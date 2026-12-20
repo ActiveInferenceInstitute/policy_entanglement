@@ -81,7 +81,7 @@ def run_long_horizon_pipeline(project_root: Path) -> int:
     )
     elapsed = time.perf_counter() - start_t
     print(
-        f"[long-horizon] finished {horizon} steps in {elapsed:.2f}s (habit_accumulation={result.habit_accumulation})",
+        f"[long-horizon] finished {horizon} steps in {elapsed:.2f}s (tail_kl_within_tolerance={result.habit_accumulation})",
         flush=True,
     )
 

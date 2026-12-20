@@ -4,7 +4,14 @@ from __future__ import annotations
 
 from typing import Any
 
+import numpy as np
+from numpy.typing import NDArray
+
+from lean.joint_dist import normalize
+
 from .specs import CoupledEnsembleSpec, StreamSpec
+
+ArrayF = NDArray[np.float64]
 
 PYMDP_INSTALL_HINT = (
     "inferactively-pymdp is required for the POMDP simulation harness. Install with: `uv sync --group sim`"
@@ -151,3 +158,14 @@ def build_pymdp_agents(spec: CoupledEnsembleSpec, **kwargs: Any) -> list[Any]:
     _require_pymdp()
     spec.validate()
     return [build_pymdp_agent(s, gamma=spec.gamma, **kwargs) for s in spec.streams]
+
+
+def _infer_stream(agent: Any, observation: int) -> tuple[ArrayF, ArrayF, ArrayF]:
+    """Run one static inference from D, returning policy PMF, EFE costs and policy prior."""
+    qs = agent.infer_states([jnp.asarray([int(observation)])], agent.D)
+    q_pi, neg_efe = agent.infer_policies(qs)
+    return (
+        normalize(np.asarray(q_pi, dtype=np.float64).reshape(-1)),
+        -np.asarray(neg_efe, dtype=np.float64).reshape(-1),
+        np.asarray(agent.E, dtype=np.float64).reshape(-1),
+    )

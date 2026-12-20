@@ -32,7 +32,7 @@ witnesses without changing these files.
 | [`Monotonicity.lean`](Monotonicity.lean) | Named constructive wrappers around Lean core order/list facts. | `nat_le_refl`, `nat_le_trans`, `list_length_append`, `fin_lt_size` |
 | [`Convexity.lean`](Convexity.lean) | Convexity and local-concavity witness contracts. | `FreeEnergyConvexityWitness`, `freeEnergy_convex_in_lam_witness`, `LocalConcavityAtZero`, `freeEnergy_localConcavity_at_zero_witness` |
 | [`MarkovBlanket.lean`](MarkovBlanket.lean) | Markov-blanket separation witness contract. | `MarkovBlanketSeparationWitness`, `markovBlanket_separation_identity_witness`, `markovBlanket_separation_saturates_at_meanField` |
-| [`SpectralWitnesses.lean`](SpectralWitnesses.lean) | Spectral semicontinuity and sparsity-rank witness contracts. | `UpperSemicontinuousRankWitness`, `schmidtRank_upperSemicontinuous_witness`, `SparsityRankEnvelope`, `sparsityRank_tradeoff_witness` |
+| [`SpectralWitnesses.lean`](SpectralWitnesses.lean) | Spectral semicontinuity and sparsity-rank witness contracts. | `LowerSemicontinuousRankWitness`, `schmidtRank_lowerSemicontinuous_witness`, `SparsityRankEnvelope`, `sparsityRank_tradeoff_witness` |
 | [`ConnectionsWitnesses.lean`](ConnectionsWitnesses.lean) | Classical-AIF and sophisticated-inference witness contracts. | `HierarchicalConcentrationWitness`, `hierarchicalAIF_lambda_limit_witness`, `SophisticatedInferenceEmbedding`, `sophisticatedInference_embedding_witness` |
 
 ## How To Read The Boundary

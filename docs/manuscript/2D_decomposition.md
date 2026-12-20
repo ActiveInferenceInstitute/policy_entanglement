@@ -99,11 +99,11 @@ comparison and must be retained when varying the model coupling.
 
 The Lean companions for the three immediate corollaries are auto-extracted below.
 
-[[THMREF:cor_4_2]] (the *coupling-pays-for-itself* verdict) is a
-tri-state classifier from the sign of the bookkeeping, *now upgraded
-to a proved theorem* (`status: proved`) whose Lean form discharges the
-sign-soundness identity by direct case analysis on the bookkeeping
-variable:
+**[[THMREF:cor_4_2]].** Given a gain and a tax, the Boolean
+`couplingVerdict` returns true precisely when the gain strictly exceeds
+the tax. A tie returns false. The proof verifies the comparison itself.
+The modeler must specify both inputs. In particular, an increase in
+total correlation alone cannot decide whether free energy falls.
 
 [[LEAN:cor_4_2]]
 
@@ -114,11 +114,9 @@ correlation-gain pair:
 [[LEAN:cor_4_3]]
 
 [[THMREF:cor_4_4]] (strict gain when $q$ is non-mean-field) is the
-sign companion of [[EQREF:total_correlation]]. Unlike the two proved
-corollaries above, its Lean companion is a typed boundary witness
-(`status: boundary`, `faithfulness: typed-witness`): the strict-gain
-inequality is carried as a typed contract, with the analytic discharge
-at the Mathlib layer.
+sign companion of [[EQREF:total_correlation]]. The Lean companion unfolds the definition of total correlation. Strict
+positivity away from the product law follows analytically from the
+equality case of KL divergence.
 
 [[LEAN:cor_4_4]]
 
@@ -172,7 +170,9 @@ test.
 **Formal scope.** The [Lean companion](../../lean/ActinfPolicyEntanglement/Decomposition.lean)
 `Decomposition.freeEnergy_closedForm_witness` records the algebraic
 identity conditionally. The attainment argument above is an analytic
-proof in the text.
+proof in the text. The [numerical companion](../../src/lean/decomposition.py)
+`free_energy_slopes` evaluates the initial and limiting slopes on the
+original prior support.
 
 [[LEAN:thm_4_2]]
 

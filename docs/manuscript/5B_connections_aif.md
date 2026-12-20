@@ -138,28 +138,29 @@ Hierarchical AIF [@friston-2017; @pezzulo-2018] decomposes the agent
 into a hierarchy of slow (high-level) and fast (low-level) generative
 models with explicit message passing.
 
-**[[THMREF:thm_11_1]] Structural analog of hierarchical AIF
-(witness-form).** With block-bidiagonal $J$ coupling adjacent levels
-of an $L$-level ensemble and $\lambda \to \infty$, the entangled
-posterior concentrates on the cross-level coordination shadow of
-hierarchical AIF: each adjacent pair $(\pi^\ell, \pi^{\ell+1})$
-becomes deterministically linked.  The Lean companion
-`ConnectionsWitnesses.hierarchicalAIF_lambda_limit_witness` is now
-live in the boundary fragment in *witness-consuming* form: the caller
-supplies the entangled family $\lambda \mapsto q_\lambda$, the
-hierarchical fixed point $q_\infty$, and the universally quantified
-$(\varepsilon, \lambda_0)$ concentration inequality as a
-`HierarchicalConcentrationWitness` structure; the boundary fragment
-certifies the resulting existence claim by extracting the witness
-fields.  We do not claim that this recovers hierarchical AIF in full
-— the *temporal scale separation* and *directed top-down/bottom-up
-message passing* that characterize standard hierarchical AIF
-[@friston-2017; @pezzulo-2018] are additional structures not encoded
-by symmetric $J$ alone. The construction here recovers the
-*coupling-structural* component machine-checked at the witness level.
-A generative-model-side embedding (with explicit per-level $B^\ell$
-dynamics) would be required to upgrade the analogy to a recovery, and
-that stronger construction is outside the present artifact.
+**[[THMREF:thm_11_1]] (Concentration and its hierarchical interpretation).**
+For fixed finite potentials, let $M$ be the maximizers of $J-\gamma K_c$
+on the support of $q_0$. Dividing all weights by the largest exponential
+factor leaves the original weights on $M$. All other weights tend
+to zero. The limiting law is $q_\infty=q_0(\cdot\mid M)$, which
+preserves relative weights among tied policies. The
+[analytical companion](../../src/lean/coupling.py) computes this law
+directly with `entangled_posterior_limit`.
+
+At each finite coupling $q_\lambda(\cdot\mid M)=q_\infty$, hence
+$D_{\mathrm{KL}}(q_\infty\|q_\lambda)=-\log q_\lambda(M)\to 0$.
+The opposite divergence is infinite whenever $M$ excludes a supported
+policy, because that policy retains positive mass at every finite
+coupling. The Lean contract `hierarchicalAIF_lambda_limit_witness`
+requires a caller-supplied concentration bound in the first direction
+using the boundary's floating-point logarithm.
+
+For adjacent levels, deterministic coordination requires every
+maximizing configuration to respect the proposed relation.
+Adjacency alone permits conflicting or tied solutions.
+The hierarchical analogy also requires a separate account of temporal
+scales and directed messages [@friston-2017; @pezzulo-2018]. A
+concentration calculation alone cannot establish those dynamics.
 
 ## Sophisticated Inference (recursive EFE)
 

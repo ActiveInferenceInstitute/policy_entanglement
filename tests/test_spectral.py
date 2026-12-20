@@ -11,9 +11,12 @@ from lean.spectral import (
     archetype_marginal_pattern,
     entanglement_entropy,
     entanglement_spectrum,
+    mps_decomposition,
+    mps_marginals,
     schmidt_decomposition,
     schmidt_rank,
     schmidt_rank_one_iff_mean_field,
+    tensor_train_rank_bounds,
     tensor_train_ranks,
 )
 
@@ -230,3 +233,79 @@ def test_mps_K2_middle_bond_equals_schmidt_rank():
     q = np.array([[0.5, 0.0], [0.0, 0.5]])  # schmidt rank 2
     factors = mps_decomposition(q)
     assert factors[0].shape[2] == schmidt_rank(q) == 2
+
+
+def test_rank_one_score_can_give_full_rank_after_exponentiation():
+    from lean.coupling import entangled_posterior
+
+    # At λ = log 2 the unnormalized rows are powers of distinct bases.
+    J = np.outer(np.arange(4), np.arange(4))
+    assert schmidt_rank(J) == 1
+    q = entangled_posterior([np.full(4, 0.25)] * 2, [np.zeros(4)] * 2, J, 0 * J, 1.0, np.log(2))
+    assert schmidt_rank(q) == 4
+
+
+def test_rank_can_drop_at_an_interior_coupling():
+    # The last row at λ = 1 equals twice the middle row minus the first.
+    J = np.log([[1, 1, 1], [1, 2, 3], [1, 3, 5]])
+    ranks = []
+    for lam in (0.0, 0.5, 1.0, 2.0):
+        weights = np.exp(lam * J)
+        ranks.append(schmidt_rank(weights / weights.sum()))
+    assert ranks == [1, 3, 2, 3]
+
+
+def test_rank_bounds_track_crossing_factors_and_stream_order():
+    factor = np.array([[2.0, 1.0], [1.0, 2.0]])
+    q = np.einsum("ij,kl->ijkl", factor, factor) / 36
+    adjacent = tensor_train_rank_bounds(q.shape, [(0, 1), (3, 2)])
+    crossed = tensor_train_rank_bounds(q.shape, [(0, 2), (1, 3)])
+    assert adjacent == tensor_train_ranks(q) == [2, 1, 2]
+    assert crossed == tensor_train_ranks(q.swapaxes(1, 2)) == [2, 4, 2]
+
+
+def test_rank_bounds_clip_local_products_and_handle_empty_cuts():
+    assert tensor_train_rank_bounds((2, 3, 4), [(2, 1, 0), (0, 1)]) == [2, 4]
+    assert tensor_train_rank_bounds((2, 3, 4), [(0,)]) == [1, 1]
+    assert tensor_train_rank_bounds((2,), []) == []
+
+
+@pytest.mark.parametrize(
+    "shape, scopes", [([], []), ([0], []), ([1.2], []), ([2], [[]]), ([2], [[0, 0]]), ([2], [[1]]), ([2], [[0.5]])]
+)
+def test_rank_bounds_reject_bad_shapes_and_scopes(shape, scopes):
+    with pytest.raises(ValueError):
+        tensor_train_rank_bounds(shape, scopes)
+
+
+@pytest.mark.parametrize("shape", [(3,), (2, 3, 4), (2, 3, 1, 5)])
+def test_mps_marginals_match_dense_contraction_and_preserve_mass(shape):
+    from lean.joint_dist import joint_marginals
+
+    q = np.random.default_rng(301).uniform(size=shape)
+    q *= 3 / q.sum()
+    actual = mps_marginals(mps_decomposition(q))
+    for marginal, expected in zip(actual, joint_marginals(q), strict=True):
+        np.testing.assert_allclose(marginal, expected, atol=1e-12)
+
+
+def test_mps_marginals_on_large_product_without_materializing_joint():
+    p = np.array([0.2, 0.8])
+    marginals = mps_marginals([p.reshape(1, 2, 1)] * 100)
+    np.testing.assert_allclose(marginals, np.tile(p, (100, 1)))
+
+
+@pytest.mark.parametrize(
+    "cores",
+    [
+        [],
+        [np.ones(2)],
+        [np.ones((1, 2, 2))],
+        [np.ones((1, 2, 2)), np.ones((3, 2, 1))],
+        [np.full((1, 2, 1), np.nan)],
+        [np.ones((1, 0, 1))],
+    ],
+)
+def test_mps_marginals_reject_invalid_cores(cores):
+    with pytest.raises(ValueError):
+        mps_marginals(cores)

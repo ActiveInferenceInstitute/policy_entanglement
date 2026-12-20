@@ -100,7 +100,7 @@ from witness payload to the Mathlib4 area that should discharge it:
 |---|---|---|
 | Finite KL / entropy chain rule | [[THMREF:thm_4_1]], [[THMREF:prop_6_3]], [[THMREF:prop_6_5]], [[THMREF:prop_11_3]] | PMF / finite-measure probability, finite sums, logarithms, and KL-style entropy identities |
 | Convexity and local Taylor behavior in $\lambda$ | [[THMREF:thm_4_3]], [[THMREF:prop_10_1]] | Convex analysis, differentiability / Taylor expansion, real logarithm and exponential facts |
-| Bregman / quadratic coupling-tax envelope | [[THMREF:thm_8_1]], [[THMREF:cor_8_2]] | Taylor expansion plus local convex-analysis primitives; no current Mathlib Bregman divergence module is assumed |
+| Quadratic coupling-tax envelope | [[THMREF:thm_8_1]], [[THMREF:cor_8_2]] | Product-reference KL chain rule, log-partition derivatives and a variance bound from the supported score range |
 | Rank and spectral continuity | [[THMREF:prop_7_2]], [[THMREF:thm_7_3]] | Matrix rank, semicontinuity, tensor-product and finite-dimensional linear-algebra infrastructure |
 | Concentration and recursive embedding | [[THMREF:thm_11_1]], [[THMREF:prop_11_2]] | measure tightness, KL convergence, and recursive fixed-point infrastructure |
 

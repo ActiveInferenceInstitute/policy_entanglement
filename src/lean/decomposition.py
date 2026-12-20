@@ -43,7 +43,16 @@ import numpy as np
 from numpy.typing import NDArray
 from scipy.special import logsumexp
 
-from .coupling import _entangled_prior_log_weights, expected_value
+from .coupling import (
+    _center,
+    _centered_prior,
+    _finite_array,
+    _normalize_log_weights,
+    _prior_components,
+    _stream_costs,
+    entangled_posterior,
+    expected_value,
+)
 from .free_energy import (
     marginal_free_energy,
     shannon_entropy,
@@ -90,12 +99,16 @@ def sum_marginal_free_energies(
 ) -> float:
     """`∑_k F[q^k]`.  Mirrors ``sumMarginalFreeEnergies``."""
     qa = np.asarray(q, dtype=np.float64)
+    if len(mf_prior) != qa.ndim or len(per_stream_G) != qa.ndim:
+        raise ValueError("expected one prior and one cost vector per stream")
     return float(sum(marginal_free_energy(qa, mf_prior, per_stream_G, gamma, k) for k in range(qa.ndim)))
 
 
 def coupling_cost_term(q: ArrayF, coupling_kc: ArrayF, gamma: float, lam: float) -> float:
     """`gamma · lam · E_q[K_c]`.  Mirrors ``couplingCostTerm``."""
-    return gamma * lam * expected_value(q, coupling_kc)
+    if not np.isfinite(gamma) or not np.isfinite(lam):
+        raise ValueError("gamma and lam must be finite")
+    return gamma * lam * expected_value(q, _finite_array(coupling_kc, "K_c"))
 
 
 def coupling_prior_term(q: ArrayF, coupling_j: ArrayF, mf_prior: Sequence[ArrayF], lam: float) -> float:
@@ -109,9 +122,9 @@ def coupling_prior_term(q: ArrayF, coupling_j: ArrayF, mf_prior: Sequence[ArrayF
 
     Mirrors ``couplingPriorTerm``.
     """
-    Ja = np.asarray(coupling_j, dtype=np.float64)
-    log_Z = float(logsumexp(_entangled_prior_log_weights(mf_prior, Ja, lam)))
-    return log_Z - lam * expected_value(q, Ja)
+    # The common offset cancels between log Z and the expectation.
+    log_weights, centered = _centered_prior(mf_prior, coupling_j, lam)
+    return float(logsumexp(log_weights)) - lam * expected_value(q, centered)
 
 
 def _marginals_efes_broadcast_to_joint(
@@ -121,12 +134,7 @@ def _marginals_efes_broadcast_to_joint(
     """Pointwise \\(\\sum_k G_k(\\pi^k)\\) reshaped like the coupling tensor."""
     acc = np.zeros(joint_shape, dtype=np.float64)
     nd = len(joint_shape)
-    for k, Gk in enumerate(per_stream_G):
-        Ga = np.asarray(Gk, dtype=np.float64)
-        if Ga.shape != (joint_shape[k],):
-            raise ValueError(
-                f"stream {k}: per_stream_G has shape {Ga.shape}; expected {(joint_shape[k],)} to match coupling tensor"
-            )
+    for k, Ga in enumerate(_stream_costs(per_stream_G, joint_shape)):
         expand_shape = tuple(joint_shape[k] if axis == k else 1 for axis in range(nd))
         acc += Ga.reshape(expand_shape)
     return acc
@@ -195,10 +203,12 @@ def free_energy_against_entangled_prior(
     """
     qa = np.asarray(q, dtype=np.float64)
     Ja = np.asarray(coupling_j, dtype=np.float64)
-    Kc_a = np.asarray(coupling_kc, dtype=np.float64)
+    if not np.isfinite(gamma):
+        raise ValueError("gamma must be finite")
+    Kc_a = _finite_array(coupling_kc, "K_c")
     if Ja.shape != Kc_a.shape or qa.shape != Ja.shape:
         raise ValueError("q, coupling_j and coupling_kc must share the joint shape")
-    log_prior = _entangled_prior_log_weights(mf_prior, Ja, lam)
+    log_prior, _ = _centered_prior(mf_prior, Ja, lam)
     log_prior -= float(logsumexp(log_prior))
 
     stream_part = _marginals_efes_broadcast_to_joint(per_stream_G, Ja.shape)
@@ -229,11 +239,42 @@ def decomposition_at_zero(
     return entanglement_decomposition_rhs(q, mf_prior, per_stream_G, coupling_j, coupling_kc, gamma, lam=0.0)
 
 
-def coupling_pays_for_itself(q_lam: ArrayF, q_zero: ArrayF, atol: float = 1e-12) -> bool:
-    """Coupling-pays-for-itself verdict: the lambda-entangled posterior
-    has strictly higher total correlation than the lambda=0 baseline.
+def free_energy_slopes(
+    mf_prior: Sequence[ArrayF],
+    per_stream_G: Sequence[ArrayF],
+    coupling_j: ArrayF,
+    coupling_kc: ArrayF,
+    gamma: float,
+) -> tuple[float, float]:
+    """Return the initial and limiting slopes of optimized free energy.
 
-    Mirrors the ``CouplingVerdict.pays`` branch of the Lean
-    ``couplingVerdict`` definition.
+    Initial descent and a positive limiting slope suffice for a finite
+    interior minimum. A nonpositive tail slope excludes that conclusion
+    only under additional hypotheses such as convexity and initial descent.
+    Restrict maxima to the original support, independent of rounding in q₀.
     """
-    return total_correlation(q_lam) > total_correlation(q_zero) + atol
+    log_base, J = _prior_components(mf_prior, coupling_j, 0.0)
+    prior = _normalize_log_weights(log_base)
+    q0 = entangled_posterior(mf_prior, per_stream_G, coupling_j, coupling_kc, gamma, 0.0)
+    J = _center(J, np.isfinite(log_base), 1.0)
+    score = J - gamma * np.asarray(coupling_kc, dtype=np.float64)
+    # The centered habit has supported maximum zero. Use log weights to
+    # distinguish structural zeros from underflowed product probabilities.
+    initial = expected_value(prior, J) - expected_value(q0, score)
+    return initial, -float(score[np.isfinite(log_base)].max())
+
+
+def coupling_verdict(gain: float, tax: float) -> bool:
+    """Mirror Lean's strict comparison of two supplied bookkeeping terms."""
+    if not np.isfinite(gain) or not np.isfinite(tax):
+        raise ValueError("gain and tax must be finite")
+    return bool(tax < gain)
+
+
+def coupling_pays_for_itself(q_lam: ArrayF, q_zero: ArrayF, atol: float = 1e-12) -> bool:
+    """Legacy dependence diagnostic comparing total correlations.
+
+    An increase in dependence alone gives no free-energy verdict. Use
+    ``coupling_verdict`` for an explicit gain and tax comparison.
+    """
+    return coupling_verdict(total_correlation(q_lam), total_correlation(q_zero) + atol)

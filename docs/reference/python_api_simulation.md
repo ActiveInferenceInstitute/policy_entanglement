@@ -9,7 +9,7 @@ scripts only orchestrate I/O.
 
 `inferactively-pymdp`-backed `pymdp` POMDP simulation harness:
 hyperparameters, agent factory, coupled-policy posterior, free-energy
-bundle, λ-sweep, deterministic rollout, structured JSONL logging,
+bundle, λ-sweep, seeded stochastic rollout, structured JSONL logging,
 bundle-aggregation statistics.
 
 Imports: `from simulation.<module> import …` (`pythonpath = src/`).
@@ -52,7 +52,8 @@ def make_bernoulli_stream(name: str, *,
                           preference_strength: float = 1.0,
                           prior_bias: float = 0.5) -> StreamSpec
 def ising_coupling_tensor(shape: tuple[int, ...], scale: float = 1.0) -> ArrayF
-def make_ising_ensemble(*, coupling_lambda: float = 1.0,
+def make_ising_ensemble(*, coupling_amplitude: float | None = None,
+                        coupling_lambda: float | None = None,
                         preference_strength: float = 1.0,
                         num_streams: int = 2, gamma: float = 1.0) -> CoupledEnsembleSpec
 ```
@@ -63,8 +64,11 @@ def make_ising_ensemble(*, coupling_lambda: float = 1.0,
 PYMDP_INSTALL_HINT: str
 def pymdp_available() -> bool
 def build_pymdp_agent(spec: StreamSpec, *,
-                      policy_len: int = 1, gamma: float = 1.0,
-                      inference_algo: str = "fpi") -> Any  # source returns Any (pymdp.agent.Agent at runtime)
+                      policy_len: int | None = None, gamma: float = 1.0,
+                      inference_algo: str | None = None, num_iter: int | None = None,
+                      action_selection: str | None = None, alpha: float | None = None,
+                      use_states_info_gain: bool | None = None,
+                      use_param_info_gain: bool | None = None) -> Any  # source returns Any (pymdp.agent.Agent at runtime)
 def build_pymdp_agents(spec: CoupledEnsembleSpec, **kwargs) -> list[Any]  # source returns list[Any] (list of pymdp Agents at runtime)
 ```
 
@@ -73,7 +77,7 @@ def build_pymdp_agents(spec: CoupledEnsembleSpec, **kwargs) -> list[Any]  # sour
 ```python
 def per_stream_efe(spec, observations) -> list[ArrayF]
 def per_stream_policy_posterior(spec, observations) -> list[ArrayF]
-def coupled_policy_posterior(spec, observations, lam: float) -> ArrayF
+def coupled_policy_posterior(spec, observations, lam: float, *, precomputed_mf=None) -> ArrayF
 
 @dataclass(frozen=True)
 class FreeEnergyBundle:
@@ -289,6 +293,7 @@ class RolloutStep:
     mean_field_marginals: tuple[ArrayF, ...]
     coupled_joint: ArrayF
     sampled_actions: tuple[int, ...]; total_correlation: float
+    state_distributions: tuple[ArrayF, ...] = ()
 
 @dataclass(frozen=True)
 class Rollout:
@@ -303,6 +308,12 @@ def simulate_coupled_rollout(spec, *, horizon: int = 8, lam: float = 1.0,
                              on_step: Callable[[RolloutStep], None] | None = None
                              ) -> Rollout
 ```
+
+The generator stores each stream's pre-action environment distribution in
+`state_distributions`. Its first value is `D`. Policy inference uses the
+fixed prior `D` at every step, allowing the same stream to reuse its result
+for a repeated observation. Actions and observations are sampled with the
+local seeded generator. See the [replay protocol](../simulation/pomdp_simulation.md#replay-and-interpretation).
 
 ### `sweep.py`
 
@@ -363,15 +374,15 @@ def write_multi_k_csv(sim_dir: Path, k: int, results) -> Path
 def run_multi_k_pipeline(project_root: Path) -> int
 ```
 
-### `long_horizon.py` (T2: configured habit-accumulation rollout)
+### `long_horizon.py` (T2: configured rollout and tail dispersion)
 
 ```python
 @dataclass(frozen=True)
 class LongHorizonResult:
     T: int; lam: float; seed: int
     total_correlations: ArrayF
-    joint_trajectory: ArrayF
     marginal_trajectories: tuple[ArrayF, ...]
+    joint_trajectory: ArrayF
     tail_marginal_means: tuple[ArrayF, ...]
     tail_kl_per_stream: tuple[float, ...]
     tail_kl_first_per_stream: tuple[float, ...]
@@ -379,9 +390,9 @@ class LongHorizonResult:
     tail_kl_max_per_stream: tuple[float, ...]
     adjacent_kl_mean_per_stream: tuple[float, ...]
     adjacent_kl_max_per_stream: tuple[float, ...]
-    tail_window: int
     habit_accumulation: bool
     steady_state_tol: float
+    tail_window: int
 
 def long_horizon_rollout(
     *, coupling_lambda_gen, gamma, num_streams, horizon, lam, seed,
@@ -413,10 +424,10 @@ the first-tail KL against the trailing-window mean.  The richer
 `tail_window_kl_statistics` helper also returns mean-tail, max-tail,
 and adjacent-step KL summaries, so prose and captions do not conflate
 $D_{\mathrm{KL}}(q_t^k\|\bar q^k_{\mathrm{tail}})$ with
-$D_{\mathrm{KL}}(q_t^k\|q_{t-1}^k)$.  The habit-accumulation test uses
-the max-tail KL against `LONG_HORIZON_STEADY_STATE_TOL`, and all of
-this can be exercised at arbitrary synthetic horizons without
-re-running pymdp.
+$D_{\mathrm{KL}}(q_t^k\|q_{t-1}^k)$.  The legacy `habit_accumulation` flag checks whether
+the largest tail KL across streams and steps is at most
+`steady_state_tol`. The model parameters remain fixed. Both helpers require
+normalized probability rows and a common time axis across streams.
 Tests in [`tests/test_tail_window_kl.py`](../../tests/test_tail_window_kl.py).
 
 Hyperparameters consumed: `LONG_HORIZON_STEPS`, `LONG_HORIZON_LAMBDA`,
@@ -589,6 +600,7 @@ def rows_for_spec(
     spec: CoupledEnsembleSpec,
     observations: Sequence[int],
     lams: Sequence[float],
+    *, _posteriors: _ScenarioPosteriors | None = None,
 ) -> list[tuple[float, ArrayF, float, float, float, float, float, float, float]]
 ```
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import shutil
@@ -101,54 +102,13 @@ def _seed_boundary_lean(tmp_path: Path, *, body: str) -> None:
 PROJECT = Path(__file__).resolve().parent.parent.parent
 
 
-def test_regression_gate_write_fresh_test_results_stub(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    cov_path = tmp_path / "output" / "reports" / "coverage.json"
-    test_path = tmp_path / "output" / "reports" / "test_results.json"
-    log_path = tmp_path / "output" / "reports" / "pytest_regression_gate.log"
-    (tmp_path / "tests").mkdir()
-    (tmp_path / "tests" / "test_ok.py").write_text("def test_ok():\n    assert True\n", encoding="utf-8")
-    (tmp_path / "src").mkdir()
-    (tmp_path / "src" / "__pycache__").mkdir()
-    (tmp_path / "src" / "__pycache__" / "stale.pyc").write_bytes(b"x")
-
-    def fake_run(cmd: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
-        cov_path.parent.mkdir(parents=True, exist_ok=True)
-        cov_path.write_text(json.dumps({"totals": {"percent_covered": 96.0}, "files": {}}), encoding="utf-8")
-        return subprocess.CompletedProcess(cmd, 0, stdout="1 passed in 0.01s\n", stderr="")
-
-    monkeypatch.setattr(rg.subprocess, "run", fake_run)
-    report = rg._write_fresh_test_results(
-        project_root=tmp_path,
-        test_results_path=test_path,
-        pytest_log_path=log_path,
-        coverage_json_path=cov_path,
-    )
-    assert report is not None
-    assert report["project"]["coverage_percent"] == pytest.approx(96.0)
-    assert test_path.exists()
-    assert log_path.exists()
-
-
-def test_regression_gate_write_fresh_test_results_pytest_fail(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    cov_path = tmp_path / "output" / "reports" / "coverage.json"
-    test_path = tmp_path / "output" / "reports" / "test_results.json"
-    log_path = tmp_path / "output" / "reports" / "pytest_regression_gate.log"
-    (tmp_path / "tests").mkdir()
-
-    def fake_run(cmd: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
-        cov_path.parent.mkdir(parents=True, exist_ok=True)
-        cov_path.write_text(json.dumps({"totals": {"percent_covered": 50.0}}), encoding="utf-8")
-        return subprocess.CompletedProcess(cmd, 1, stdout="1 failed in 0.01s\n", stderr="boom\n")
-
-    monkeypatch.setattr(rg.subprocess, "run", fake_run)
-    report = rg._write_fresh_test_results(
-        project_root=tmp_path,
-        test_results_path=test_path,
-        pytest_log_path=log_path,
-        coverage_json_path=cov_path,
-    )
-    assert report is not None
-    assert report["pytest_returncode"] == 1
+def _bind_reports(root: Path) -> None:
+    reports = root / "output/reports"
+    path = reports / "test_results.json"
+    data = json.loads(path.read_text())
+    data["coverage_sha256"] = hashlib.sha256((reports / "coverage.json").read_bytes()).hexdigest()
+    data["python_inputs_sha256"] = rg._source_digest(root)
+    path.write_text(json.dumps(data))
 
 
 def test_regression_gate_critical_coverage_and_invariants(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -198,6 +158,7 @@ def test_regression_gate_critical_coverage_and_invariants(tmp_path: Path, monkey
         json.dumps({"totals": {"percent_covered": 95.0}, "files": {}}), encoding="utf-8"
     )
     inv.write_text("summary:      2/5 passed, 3 failed\n", encoding="utf-8")
+    _bind_reports(tmp_path)
     monkeypatch.setenv("REGRESSION_GATE_USE_EXISTING_TEST_REPORT", "1")
     monkeypatch.setattr(
         rg, "_lean_budget_snapshot", lambda **_: {"lake_jobs": 5, "sorries": 0, "axioms": 0, "unsafe": 0}
@@ -245,6 +206,7 @@ def test_regression_gate_unparseable_lake_jobs(tmp_path: Path, monkeypatch: pyte
     def _bad_jobs(**_kwargs: object) -> dict[str, int]:
         return {"lake_jobs": -1, "sorries": 0, "axioms": 0, "unsafe": 0}
 
+    _bind_reports(tmp_path)
     monkeypatch.setenv("REGRESSION_GATE_USE_EXISTING_TEST_REPORT", "1")
     monkeypatch.setattr(rg, "_lean_budget_snapshot", _bad_jobs)
     assert rg.gate(project_root=tmp_path, scripts_dir=scripts, baseline_path=baseline) == 1
@@ -643,6 +605,7 @@ def test_regression_gate_gate_with_lean_snapshot(tmp_path: Path, monkeypatch: py
         ),
         encoding="utf-8",
     )
+    _bind_reports(tmp_path)
     monkeypatch.setenv("REGRESSION_GATE_USE_EXISTING_TEST_REPORT", "1")
     assert rg.gate(project_root=tmp_path, scripts_dir=scripts, baseline_path=baseline) == 0
 
@@ -894,8 +857,8 @@ def test_regression_gate_update_baseline_on_pass(tmp_path: Path, monkeypatch: py
         json.dumps(
             {
                 "pytest_returncode": 0,
-                "summary": {"total_tests": 10, "total_failed": 0, "project_coverage": 92.0},
-                "project": {"total": 10, "failed": 0, "coverage_percent": 92.0},
+                "summary": {"total_tests": 10, "total_failed": 0, "project_coverage": 96.0},
+                "project": {"total": 10, "failed": 0, "coverage_percent": 96.0},
             }
         ),
         encoding="utf-8",
@@ -904,7 +867,7 @@ def test_regression_gate_update_baseline_on_pass(tmp_path: Path, monkeypatch: py
     (reports / "coverage.json").write_text(
         json.dumps(
             {
-                "totals": {"percent_covered": 92.0},
+                "totals": {"percent_covered": 96.0},
                 "files": {
                     "src/manuscript/status.py": {"summary": {"percent_covered": 96.0}},
                     "src/manuscript/pdf_validation.py": {"summary": {"percent_covered": 96.0}},
@@ -916,8 +879,9 @@ def test_regression_gate_update_baseline_on_pass(tmp_path: Path, monkeypatch: py
         ),
         encoding="utf-8",
     )
+    _bind_reports(tmp_path)
     monkeypatch.setenv("REGRESSION_GATE_USE_EXISTING_TEST_REPORT", "1")
-    monkeypatch.setattr(rg, "_lean_budget_snapshot", lambda **_: None)
+    (tmp_path / "build_lean.py").write_text("print('5 lake jobs · 0 sorries · 0 axioms · 0 unsafe')\n")
     assert rg.gate(project_root=tmp_path, scripts_dir=tmp_path, baseline_path=baseline_path, update_baseline=True) == 0
     refreshed = json.loads(baseline_path.read_text(encoding="utf-8"))
     assert refreshed["test_count_min"] >= 10

@@ -27,17 +27,17 @@ abbrev HorizonProfile (K : Nat) := StreamIdx K → Nat
 
 /-! ## §9.3 The O(λ²) coupling-tax bound (Theorem 9.1) -/
 
-/-- The coupling tax: difference between the free energy at λ and the
-mean-field baseline at λ = 0. Boundary abstract: parameterized by an
-abstract `taxFunction` that the caller supplies. -/
+/-- The boundary subtracts the value at zero from an abstract
+`taxFunction` that the caller supplies. In the mixed-mode model this is
+KL from the full joint to the pinned product, which vanishes at zero. -/
 def couplingTax (taxFunction : Float → Float) (lam : Float) : Float :=
   taxFunction lam - taxFunction 0.0
 
 /-- **Boundary witness for Theorem 9.1**: a non-negative constant `C`
 together with the proof that `couplingTax taxFunction λ ≤ C · λ²` for
-every `λ`. Supplied by the analytic Mathlib extension. -/
+every `λ`. The analytic bound is a caller obligation. -/
 structure BoundedQuadraticTax (taxFunction : Float → Float) where
-  /-- The quadratic envelope constant (depends on the coupling-norm). -/
+  /-- The manuscript uses the squared supported score range divided by eight. -/
   C : Float
   /-- `C ≥ 0`. -/
   C_nonneg : 0.0 ≤ C
@@ -55,9 +55,9 @@ universally over `λ` — is supplied as a structural hypothesis
 (`BoundedQuadraticTax`); the boundary fragment re-publishes it as an
 existence claim.  The Python numerical companion in
 [`src/lean/heterogeneous.py`](../../src/lean/heterogeneous.py)
-verifies the bound on concrete parameter sweeps; the separate
-MathlibProofs layer will discharge it from Taylor expansion of the
-coupling-prior log-partition. -/
+checks the bound on concrete parameter sweeps. The manuscript proof
+uses the product-reference KL chain rule and an integrated variance
+bound. A formal discharge in the separate MathlibProofs layer remains open. -/
 theorem couplingTax_quadratic_bound (taxFunction : Float → Float)
     (witness : BoundedQuadraticTax taxFunction) :
     ∃ (C : Float), 0.0 ≤ C ∧
@@ -84,8 +84,7 @@ theorem boundedQuadraticTax_bound_at
   witness.bound lam
 
 /-- **Boundary witness for Corollary 9.2**: a positive `lamMax` such
-that `|λ| ≤ lamMax` implies the tax is bounded by `eps`. Supplied by
-the continuity argument in the Mathlib extension. -/
+that `|λ| ≤ lamMax` implies the tax is bounded by `eps`. The manuscript inverts the score-range bound over the reals. -/
 structure SmallLambdaTolerance (taxFunction : Float → Float) (eps : Float) where
   /-- The tolerance window. -/
   lamMax : Float

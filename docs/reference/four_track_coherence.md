@@ -177,7 +177,7 @@ graduated the two `sketch` rows (`cor_4_2`, `prop_6_1`) to `proved`:
 
 | Registry label | Manuscript | New Lean witness | Witness structure (round 3) |
 |---|---|---|---|
-| `prop_7_2` | Proposition 8.2 — Schmidt rank upper-semicontinuous in λ | [`SpectralWitnesses.schmidtRank_upperSemicontinuous_witness`](../../lean/ActinfPolicyEntanglement/SpectralWitnesses.lean) | `UpperSemicontinuousRankWitness {rank_at_zero, usc}` |
+| `prop_7_2` | Proposition 8.2 — Schmidt rank lower-semicontinuous in λ | [`SpectralWitnesses.schmidtRank_lowerSemicontinuous_witness`](../../lean/ActinfPolicyEntanglement/SpectralWitnesses.lean) | `LowerSemicontinuousRankWitness {rank_at_zero, lsc}` |
 | `thm_7_3` | Theorem 8.3 — Sparsity-rank tradeoff | [`SpectralWitnesses.sparsityRank_tradeoff_witness`](../../lean/ActinfPolicyEntanglement/SpectralWitnesses.lean) | `SparsityRankEnvelope {cut_rank, bond_bound, envelope}` |
 | `thm_11_1` | Theorem 17.1 — Hierarchical AIF as λ → ∞ limit | [`ConnectionsWitnesses.hierarchicalAIF_lambda_limit_witness`](../../lean/ActinfPolicyEntanglement/ConnectionsWitnesses.lean) | `HierarchicalConcentrationWitness {concentrate}` |
 | `prop_11_2` | Proposition 17.2 — Sophisticated-inference embedding | [`ConnectionsWitnesses.sophisticatedInference_embedding_witness`](../../lean/ActinfPolicyEntanglement/ConnectionsWitnesses.lean) | `SophisticatedInferenceEmbedding {source, siValue, embed, preserveVFE}` |
@@ -197,7 +197,7 @@ exposes **10 witness structures**:
 * `BoundedQuadraticTax`, `SmallLambdaTolerance` in `Heterogeneous.lean` (round 1)
 * `FreeEnergyConvexityWitness`, `LocalConcavityAtZero` in `Convexity.lean` (round 2)
 * `MarkovBlanketSeparationWitness` in `MarkovBlanket.lean` (round 2)
-* `UpperSemicontinuousRankWitness`, `SparsityRankEnvelope` in `SpectralWitnesses.lean` (round 3)
+* `LowerSemicontinuousRankWitness`, `SparsityRankEnvelope` in `SpectralWitnesses.lean` (round 3)
 * `HierarchicalConcentrationWitness`, `SophisticatedInferenceEmbedding` in `ConnectionsWitnesses.lean` (round 3)
 * `PythagoreanWitness` in `Geometry.lean` (round 5)
 

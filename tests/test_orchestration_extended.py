@@ -193,27 +193,36 @@ def test_render_combined_pdf_copies_references_bib(tmp_path: Path, monkeypatch: 
     assert (tmp_path / "output" / "pdf" / "references.bib").exists()
 
 
-def test_latex_to_pdf_with_stubbed_xelatex(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    pdf_dir = tmp_path / "pdf"
-    pdf_dir.mkdir()
-    combined_tex = pdf_dir / f"{COMBINED_STEM}.tex"
-    combined_tex.write_text("\\documentclass{article}\n\\begin{document}\n\\end{document}\n", encoding="utf-8")
-    pdf_path = pdf_dir / "out.pdf"
-    log_path = pdf_dir / "log.txt"
-
-    def _fake_run(cmd, *, cwd, stdout_path=None):
-        (cwd / f"{COMBINED_STEM}.pdf").write_bytes(b"%PDF-1.4")
-
-    monkeypatch.setattr(bp, "_run", _fake_run)
-    monkeypatch.setattr(bp, "_run_bibtex", lambda **_: None)
+@pytest.mark.skipif(
+    not (shutil.which("xelatex") and shutil.which("bibtex")),
+    reason="requires the optional XeLaTeX and BibTeX toolchain",
+)
+def test_latex_to_pdf_resolves_real_cross_references(tmp_path: Path) -> None:
+    combined_tex = tmp_path / f"{COMBINED_STEM}.tex"
+    combined_tex.write_text(
+        r"""\documentclass{article}
+\begin{document}
+See Section~\ref{sec:result} and \cite{example}.
+\section{Result}\label{sec:result}
+\bibliographystyle{plain}
+\bibliography{refs}
+\end{document}
+""",
+        encoding="utf-8",
+    )
+    (tmp_path / "refs.bib").write_text(
+        "@book{example, author={A. Author}, title={A result}, publisher={Press}, year={2020}}\n",
+        encoding="utf-8",
+    )
+    log_path = tmp_path / "log.txt"
     produced = bp._latex_to_pdf(
         combined_tex=combined_tex,
-        pdf_dir=pdf_dir,
-        pdf_path=pdf_path,
+        pdf_dir=tmp_path,
+        pdf_path=tmp_path / "out.pdf",
         xelatex_stdout=log_path,
     )
-    assert produced == pdf_path
-    assert pdf_path.exists()
+    assert produced.read_bytes().startswith(b"%PDF-")
+    assert "undefined" not in log_path.read_text(encoding="utf-8").lower()
 
 
 def test_run_all_pre_regression_manifest(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

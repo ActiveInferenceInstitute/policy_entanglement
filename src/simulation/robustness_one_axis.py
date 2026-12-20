@@ -10,7 +10,7 @@ from numpy.typing import NDArray
 from . import hyperparameters as H  # noqa: N812
 from .metrics import aligned_hypercube_mass as _aligned_mass
 from .metrics import half_saturation_lambda as _half_saturation
-from .robustness_core import rows_for_spec
+from .robustness_core import _ScenarioPosteriors, rows_for_spec
 from .robustness_scenarios import (
     RobustnessRow,
     RobustnessScenario,
@@ -32,6 +32,7 @@ def run_robustness_suite(
     grid = [float(x) for x in (H.ROBUSTNESS_SWEEP_LAMBDAS.values() if lams is None else lams)]
     scenarios = robustness_scenarios()
     rows: list[RobustnessRow] = []
+    posteriors = _ScenarioPosteriors()
     for idx, scenario in enumerate(scenarios, start=1):
         if progress_callback is not None:
             progress_callback(idx, len(scenarios), scenario)
@@ -40,6 +41,7 @@ def run_robustness_suite(
             spec,
             scenario.observations,
             grid,
+            _posteriors=posteriors,
         ):
             rows.append(
                 RobustnessRow(

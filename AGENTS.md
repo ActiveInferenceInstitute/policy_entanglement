@@ -180,7 +180,7 @@ revision history.)
 
 - **Two new Lean submodules.**
   [`SpectralWitnesses.lean`](lean/ActinfPolicyEntanglement/SpectralWitnesses.lean)
-  with `schmidtRank_upperSemicontinuous_witness` (Prop 8.2) and
+  with `schmidtRank_lowerSemicontinuous_witness` (Prop 8.2) and
   `sparsityRank_tradeoff_witness` (Thm 8.3); and
   [`ConnectionsWitnesses.lean`](lean/ActinfPolicyEntanglement/ConnectionsWitnesses.lean)
   with `hierarchicalAIF_lambda_limit_witness` (Thm 17.1) and
@@ -307,7 +307,7 @@ the other so the two stay in sync.
 | Free energies, entropies, total correlation | [`FreeEnergy`](lean/ActinfPolicyEntanglement/FreeEnergy.lean) | [`src/lean/free_energy.py`](src/lean/free_energy.py) |
 | e/m-flatness, m-projection, Pythagorean | [`Geometry`](lean/ActinfPolicyEntanglement/Geometry.lean) | [`src/lean/geometry.py`](src/lean/geometry.py) |
 | Bipartite mean-field factorization, archetypes | [`Spectral`](lean/ActinfPolicyEntanglement/Spectral.lean) | [`src/lean/spectral.py`](src/lean/spectral.py) |
-| Schmidt rank upper-semicontinuity, sparsity-rank envelope | [`SpectralWitnesses`](lean/ActinfPolicyEntanglement/SpectralWitnesses.lean) | (round-3 witness payload) |
+| Schmidt rank lower-semicontinuity, sparsity-rank envelope | [`SpectralWitnesses`](lean/ActinfPolicyEntanglement/SpectralWitnesses.lean) | (round-3 witness payload) |
 | Hierarchical AIF λ-limit, sophisticated-inference embedding | [`ConnectionsWitnesses`](lean/ActinfPolicyEntanglement/ConnectionsWitnesses.lean) | (round-3 witness payload) |
 | Heterogeneous VFE / EFE, coupling tax (Thm 9.1) | [`Heterogeneous`](lean/ActinfPolicyEntanglement/Heterogeneous.lean) | [`src/lean/heterogeneous.py`](src/lean/heterogeneous.py) |
 | K=2 Bernoulli toy | [`BernoulliToy`](lean/ActinfPolicyEntanglement/BernoulliToy.lean) | [`src/lean/bernoulli_toy.py`](src/lean/bernoulli_toy.py) |

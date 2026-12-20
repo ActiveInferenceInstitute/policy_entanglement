@@ -20,7 +20,7 @@ Mathlib-import-free, and `unsafe`/`partial`/`noncomputable`-free. Round 2
 added the `Convexity` and `MarkovBlanket` submodules; round 3 added
 `SpectralWitnesses` and `ConnectionsWitnesses`, graduating the four
 remaining `deferred` theorems (Prop 8.2 Schmidt-rank
-upper-semicontinuity, Thm 8.3 sparsity-rank tradeoff, Thm 17.1
+lower-semicontinuity, Thm 8.3 sparsity-rank tradeoff, Thm 17.1
 hierarchical AIF λ→∞ limit, Prop 17.2 sophisticated-inference
 embedding) to `witness` status.  Zero deferred theorems remain.
 
@@ -101,7 +101,7 @@ Everything under
 | `Monotonicity` | Constructive `Nat`/`Or`/`List`/`Fin` lemmas |
 | **`Convexity`** (round 2) | Thm 5.6 (convexity of F in λ) + Prop 11.1 (local concavity at λ=0), both witness-form |
 | **`MarkovBlanket`** (round 2) | Prop 19.3 Markov-blanket separation identity `sep = 1 − I(q)/H(q)`, witness-form |
-| **`SpectralWitnesses`** (round 3) | Prop 8.2 (Schmidt rank upper-semicontinuous in λ) + Thm 8.3 (sparsity-rank tradeoff), both witness-form |
+| **`SpectralWitnesses`** (round 3) | Prop 8.2 (Schmidt rank lower-semicontinuous in λ) + Thm 8.3 (sparsity-rank tradeoff), both witness-form |
 | **`ConnectionsWitnesses`** (round 3) | Thm 17.1 (hierarchical AIF as λ→∞ limit) + Prop 17.2 (sophisticated-inference embedding), both witness-form |
 | `FloatRealResidualWitness` | Typed numerical-to-real residual witness boundary for finite-precision audit rows |
 

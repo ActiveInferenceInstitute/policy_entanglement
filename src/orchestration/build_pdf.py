@@ -463,12 +463,15 @@ def _latex_to_pdf(
     pdf_path: Path,
     xelatex_stdout: Path,
 ) -> Path:
-    first_pass = ["xelatex", "-interaction=nonstopmode", "-halt-on-error", combined_tex.name]
-    _run(first_pass, cwd=pdf_dir)
+    # The first three passes resolve citations, cross-references and
+    # pagination. Only the final pass needs to encode all images as PDF.
+    engine = ["xelatex", "-interaction=nonstopmode", "-halt-on-error"]
+    draft = [*engine, "-no-pdf", combined_tex.name]
+    _run(draft, cwd=pdf_dir)
     _run_bibtex(pdf_dir=pdf_dir)
-    _run(first_pass, cwd=pdf_dir)
-    _run(first_pass, cwd=pdf_dir)
-    _run(first_pass, cwd=pdf_dir, stdout_path=xelatex_stdout)
+    _run(draft, cwd=pdf_dir)
+    _run(draft, cwd=pdf_dir)
+    _run([*engine, combined_tex.name], cwd=pdf_dir, stdout_path=xelatex_stdout)
 
     generated = pdf_dir / f"{COMBINED_STEM}.pdf"
     if not generated.exists():

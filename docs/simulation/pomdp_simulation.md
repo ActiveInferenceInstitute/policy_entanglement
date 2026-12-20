@@ -18,7 +18,7 @@ The harness is intentionally layered:
    when the `sim` group is not installed.
 4. **`simulation/inference.py`** — per-stream EFE / policy-posterior
    plus the λ-coupled joint via `coupling.entangled_posterior`.
-5. **`simulation/rollout.py`** — deterministic `simulate_coupled_rollout`
+5. **`simulation/rollout.py`** — stochastic `simulate_coupled_rollout`
    driving `K` agents through `T` time steps under a fixed seed.
 6. **`simulation/sweep.py`** — λ-sweep aggregation (one
    `LambdaSweepResult` per λ value) and `total_correlation_curve`.
@@ -80,7 +80,7 @@ This is the contract to preserve when modifying `src/simulation/`:
 | Contract | Implementation | Verification |
 |---|---|---|
 | Exactly one adapter imports `pymdp` / JAX. | [`src/simulation/agents.py`](../../src/simulation/agents.py) imports `pymdp.agent.Agent`, constructs batched `float32` JAX arrays, and exposes `pymdp_available()`. | `tests/test_simulation_pymdp.py::test_pymdp_available_returns_true_when_imported`; static review of imports. |
-| Per-stream inference is real pymdp, not a mock. | [`_run_pymdp_per_stream`](../../src/simulation/inference.py) calls `agent.infer_states(...)` then `agent.infer_policies(qs)` for each stream. | `tests/test_simulation_pymdp.py`, `tests/test_simulation_free_energy.py`, and JSONL runtime records from `simulate_pymdp.py`. |
+| Per-stream inference is real pymdp, not a mock. | [`_infer_stream`](../../src/simulation/agents.py) calls `agent.infer_states(...)` then `agent.infer_policies(qs)` for each stream. | `tests/test_simulation_pymdp.py`, `tests/test_simulation_free_energy.py`, and JSONL runtime records from `simulate_pymdp.py`. |
 | EFE is not double-counted. | `coupled_policy_posterior` feeds pymdp's posterior marginals to `entangled_posterior` and passes zero per-stream `G`, because pymdp has already used `γ·G` internally. | `test_coupled_policy_posterior_lambda_zero_is_outer_product` and the λ=0 free-energy-bundle baseline tests. |
 | λ=0 recovers mean field. | The analytical coupling layer is neutral at `lam=0`, so the joint posterior is the outer product of pymdp's per-stream policy posteriors. | `tests/test_simulation_pymdp.py::test_coupled_policy_posterior_lambda_zero_is_outer_product`. |
 | `FreeEnergyBundle` is one-source-per-λ. | `free_energy_bundle` computes the joint posterior, marginals, EFE vectors, VFE, entropy, total correlation, coupling term, and action distribution from one pymdp pass plus one analytical coupling pass. | `tests/test_simulation_free_energy.py` and the `pymdp_free_energy_bundle.csv` output gate. |
@@ -129,10 +129,43 @@ Output (representative):
 2.0  0.315358742156  True
 ```
 
-The total-correlation curve grows monotonically from the mean-field
-baseline 0 toward the configured sweep saturation, bounded above by
-`log 2` in this binary K=2 setting.  This is the empirical witness of
-Prop 7.3 inside a grounded POMDP.
+Total correlation rises across this grid for the specified inputs. The
+[analytical examples](../modules/coupling.md) explain why this trend
+depends on the potentials and prior.
+
+## Replay and interpretation
+
+The [rollout](../../src/simulation/rollout.py) initializes the environment
+state distributions with `D` and starts from caller-supplied observations
+(zero by default). Every agent infers policies from its current observation
+and its fixed prior `D`. The harness draws a joint action with a seeded
+NumPy generator. For each stream it then propagates the distribution
+as `B[:, :, action] @ state` and draws the next observation from
+`A @ next_state`. Each `RolloutStep.state_distributions` records the
+pre-action state distributions. There is no sampled latent-state path.
+
+The Ising ensemble uses uniform state distributions and hold/swap actions.
+Both transitions preserve the uniform distribution, so the next observation
+has equal probability of either value under the identity likelihood.
+Fixing the seed reproduces the sample sequence. A different seed can change
+that sequence even though the agent's inference is deterministic.
+
+Because the agent always starts from `D`, each stream can reuse its inferred
+policy posterior for a repeated observation within a rollout. Static
+`lambda_sweep` and `free_energy_curve` runs also reuse one inference per
+stream across their grids. A robustness suite reuses a static posterior
+only when the observation, precision and all four model arrays match.
+The suite recomputes the coupling and decomposition for each scenario,
+then discards the stored posteriors. A model with recursive filtering or parameter
+learning would need to account for changing priors or model parameters.
+
+The [long-horizon diagnostic](../../src/simulation/long_horizon.py)
+compares each coupled marginal in the tail window with its own stream's
+tail mean. The legacy `habit_accumulation` field is true when the maximum
+KL across all streams and tail steps is at most `steady_state_tol`.
+This statistic is invariant to reordering within the window. It measures
+dispersion and cannot establish stationarity, periodicity or learning.
+Adjacent-step KL reports changes in time order separately.
 
 ## Reproduction
 
@@ -164,7 +197,7 @@ Three additional `simulate_*.py` scripts ship in round 3:
 
 ```bash
 uv run python scripts/simulate_multi_k.py          # configured multi-K growth + TT-rank profile
-uv run python scripts/simulate_long_horizon.py     # configured long-horizon rollout + steady-state KL convergence
+uv run python scripts/simulate_long_horizon.py     # configured long-horizon rollout + tail-window KL dispersion
 uv run python scripts/simulate_revertibility.py    # m-projection KL identity sweep
 ```
 
@@ -172,7 +205,7 @@ Each emits a `output/data/*_summary.json` plus the figures registered
 in `docs/manuscript/refs/labels.yaml::figures` (six total — see
 [`visualizations.md`](visualizations.md)).  Multi-K invariants exercise
 the **sparsity-rank tradeoff witness** ([[THMREF:thm_7_3]]) and the
-**Schmidt-rank upper-semicontinuity witness** ([[THMREF:prop_7_2]])
+**Schmidt-rank lower-semicontinuity witness** ([[THMREF:prop_7_2]])
 empirically at `K > 2`; long-horizon exhibits the
 **hierarchical-AIF concentration witness** ([[THMREF:thm_11_1]])
 numerically.  Revertibility pins the m-projection KL identity at

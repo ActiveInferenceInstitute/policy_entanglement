@@ -382,9 +382,10 @@ def coupling_pays_invariants(
     grid: SweepGrid,
     lam_threshold: float = 0.1,
 ) -> list[Invariant]:
-    """Coupling-pays-for-itself: for every λ above ``lam_threshold`` the
-    λ-entangled joint has strictly higher total correlation than the
-    λ=0 baseline. Mirrors ``CouplingVerdict.pays`` in the Lean fragment.
+    """The symmetric Ising example gains dependence above the threshold.
+
+    The historic identifier tracks total correlation alone. A separate
+    gain and tax comparison is required for a net benefit verdict.
     """
     lams = grid.values()
     q_zero = ising_joint_posterior(0.0)

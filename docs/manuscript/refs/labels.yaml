@@ -61,25 +61,16 @@ figures:
   coupling_tax_quadratic:
     path: output/figures/coupling_tax_quadratic.png
     caption: |
-      **A reflexive (VFE-only) stream pays a quadratic price for
-      joining a planning (EFE) ensemble — the price is
-      $O(\lambda^2)$, not $O(\lambda)$.**  Numerical tax (dots) lies
-      under the one-point-pinned $C\lambda^2$ envelope (dashed; $C$
-      pinned at the canonical probe $\lambda$, not least-squares
-      fitted) on the entire
-      [[VAR:coupling_tax_grid_points]]-point sweep
+      **Information lost by pinning a reflexive stream and imposing
+      independence.** Dots show the mixed-mode KL divergence and the
+      dashed curve gives the score-range bound in [[EQREF:coupling_tax_bound]].
+      `visualizations.analytical_figures.figure_coupling_tax_quadratic`
+      evaluates `lean.heterogeneous.coupling_tax_example` on the
+      [[VAR:coupling_tax_grid_points]]-point `COUPLING_TAX_LAMBDAS` grid
       $\lambda \in [[[VAR:coupling_tax_lambda_min:g]],
-      [[VAR:coupling_tax_lambda_max:g]]]$.  This is the numerical
-      witness of [[THMREF:thm_8_1]] (and its small-$\lambda$ tolerance
-      corollary [[THMREF:cor_8_2]]) — a reflexive controller can ride
-      along with a planner up to a bounded coupling-norm tax.  The
-      curvature constant $C$ (legend) is fit at the canonical probe
-      $\lambda$ from `simulation.hyperparameters.COUPLING_TAX_PROBE_LAMBDA`
-      and tracks the `coupling_tax_curvature_C` entry in
-      `output/data/manuscript_variables.json`.  Per-stream modes are
-      pinned `(VFE, EFE)`; tax values from
-      `lean.heterogeneous.coupling_tax(...)` (Lean companion
-      `ActinfPolicyEntanglement.Heterogeneous.couplingTax_quadratic_bound`).
+      [[VAR:coupling_tax_lambda_max:g]]]$. The footer reports the
+      measured KL divided by squared coupling at
+      `COUPLING_TAX_PROBE_LAMBDA`. This probe plays no role in the bound.
     short: "O(λ²) coupling-tax envelope"
     sections: ["§9", "§13"]
     source: scripts/generate_figures.py::figure_coupling_tax_quadratic
@@ -137,7 +128,7 @@ figures:
       ($K_c = 0$, $\gamma = 0$).**  This step is the visual signature
       of the "rank-1 iff mean-field" identity [[THMREF:prop_7_1]]
       (Lean companion `Spectral.Bipartite.isBipartiteMeanField_factors`)
-      and the upper-semicontinuity prediction [[THMREF:prop_7_2]] — a
+      and the lower-semicontinuity prediction [[THMREF:prop_7_2]] — a
       birth-of-archetype crossover at small positive $\lambda$.  Joint
       posterior built by `lean.coupling.entangled_posterior`; rank
       extracted by `lean.spectral.schmidt_rank`
@@ -229,10 +220,9 @@ figures:
   tensor_train_rank_surface:
     path: output/figures/tensor_train_rank_surface.png
     caption: |
-      **Bond dimensions stay small even as the stream count grows:
-      $r_j \le 3$ across $K \in \{[[VAR:tt_rank_stream_counts]]\}$.**  This is the
-      sparsity-rank tradeoff in action — low-rank Ising couplings yield
-      low-rank posteriors, the empirical witness of
+      **Numerical bond dimensions for symmetric Ising ensembles
+      with $K \in \{[[VAR:tt_rank_stream_counts]]\}$.** Compare
+      the observed ranks with the upper bound in
       [[THMREF:thm_7_3]].  Each row of the panel is the bond-rank
       profile $(r_1, \ldots, r_{K-1})$ for one stream count at
       $\lambda = [[VAR:tt_rank_profile_lambda:g]]$.  Joint built via `lean.coupling.entangled_posterior`
@@ -255,11 +245,8 @@ figures:
       $(K-1)\log 2$ ceiling as $\lambda$ grows because the joint
       concentrates onto the two aligned diagonal corners — derivable
       from $H_{\text{marginals}} - H_{\text{joint}} = K \log 2 - \log 2$
-      under that mass concentration.  This is the **numerical
-      cross-cut** for [[THMREF:thm_7_3]] (sparsity-rank tradeoff) and
-      [[THMREF:prop_7_2]] (Schmidt-rank upper-semicontinuity) at every
-      $\lambda$ on the sweep; the corresponding rank-saturation
-      witness lives at [[FIGREF:multi_k_tt_rank_profile]].  Computed by
+      under that mass concentration. The bond profiles for this
+      sweep appear in [[FIGREF:multi_k_tt_rank_profile]]. Computed by
       `simulation.multi_k_experiments.run_multi_k_sweep` on
       the K-stream Ising ensemble built by
       `simulation.builders.ising_coupling_tensor`; sweep grid sourced
@@ -295,16 +282,12 @@ figures:
   multi_k_tt_rank_profile:
     path: output/figures/multi_k_tt_rank_profile.png
     caption: |
-      **Tensor-train bond ranks as $\lambda$ varies: ranks rise then
-      saturate at the bond-bound envelope predicted by the
-      sparsity-rank tradeoff.**  Each panel row shows the bond
-      profile $(r_1, \ldots, r_{K-1})$ at
+      **Numerical bond ranks along the coupling sweep.** Each row
+      gives the profile $(r_1, \ldots, r_{K-1})$ for a stream count
       $K \in \{[[VAR:multi_k_values_list]]\}$ across
-      `simulation.hyperparameters.MULTI_K_SWEEP_LAMBDAS`.  The envelope
-      ceiling is the empirical witness of the $K \ge 3$
-      generalization of [[THMREF:thm_7_3]] — bond ranks stay bounded
-      by the tensor-train representation of the coupling potential
-      even as $\lambda$ grows.  Bond dimensions extracted by
+      `simulation.hyperparameters.MULTI_K_SWEEP_LAMBDAS`.
+      [[THMREF:thm_7_3]] gives an upper bound. Individual ranks may
+      fall below it. Bond dimensions extracted by
       `lean.spectral.tensor_train_ranks`
       (`atol=[[VAR:spectral_rank_atol:.0e]]`); per-$K$
       max / sum aggregates in `output/data/multi_k_summary.json`.
@@ -316,20 +299,17 @@ figures:
   long_horizon_marginals:
     path: output/figures/long_horizon_marginals.png
     caption: |
-      **A $T = [[VAR:long_horizon_steps]]$-step coupled rollout under fixed seed: per-stream
-      marginals $q_t^k$ evolve from the mean-field initialization
-      toward a coupled steady state.**  The two heatmap rows are the
-      per-stream marginals; the right panel traces the coupled total
-      correlation $I(q_t)$ growing from $0$ to its
-      steady-state plateau.  The plateau exhibits the **habit
-      accumulation** predicted by [[SECREF:heterogeneous.habit]] —
-      the joint posterior settles onto a stable archetype
-      mixture under repeated observation.  Driven by
-      `simulation.rollout.simulate_coupled_rollout` at
+      **Coupled policy marginals fluctuate over a seeded
+      $T = [[VAR:long_horizon_steps]]$-step rollout.** The heatmaps
+      show each stream's marginal of the coupled posterior.
+      The right panel traces $I(q_t)$ from
+      $[[VAR:long_horizon_tc_initial:.4f]]$ to
+      $[[VAR:long_horizon_tc_final:.4f]]$ nats.
+      `simulation.rollout.simulate_coupled_rollout` uses
       `simulation.hyperparameters.LONG_HORIZON_STEPS`,
-      $\lambda = [[VAR:long_horizon_lambda:g]]$, seed
-      $[[VAR:long_horizon_seed]]$.  Bit-identical reproducibility under fixed seed is
-      asserted by
+      $\lambda = [[VAR:long_horizon_lambda:g]]$ and seed
+      $[[VAR:long_horizon_seed]]$. The coupling potential stays
+      fixed throughout. The reproducibility test is
       `tests/test_long_horizon.py::test_long_horizon_deterministic_under_fixed_seed`.
     short: "Long-horizon coupled rollout marginals"
     sections: ["§9.5", "§14"]
@@ -339,32 +319,21 @@ figures:
   long_horizon_steady_state:
     path: output/figures/long_horizon_steady_state.png
     caption: |
-      **The coupled joint at the tail of a
-      $T = [[VAR:long_horizon_steps]]$ rollout enters a tight
-      trailing-window neighborhood: the per-stream KL
-      $D_{\mathrm{KL}}(q_t^k \,\|\, \bar q^k_{\mathrm{tail}})$
-      stays small across the tail.**
-      The tail window of width
-      `simulation.hyperparameters.LONG_HORIZON_TAIL_WINDOW`
-      ([[VAR:long_horizon_tail_window]] steps) carries first-tail
-      max KL
-      $[[VAR:long_horizon_tail_kl_first_max:.4f]]$, mean-tail max KL
-      $[[VAR:long_horizon_tail_kl_mean_max:.4f]]$, and strict
-      window max KL
-      $[[VAR:long_horizon_tail_kl_window_max:.4f]]$
-      — under repeated observation at fixed
-      $\lambda = [[VAR:long_horizon_lambda:g]]$ the family enters a
-      tight trailing-window neighborhood of an empirical tail mean.
-      This is *not* the $\lambda \to \infty$ limit of
-      [[THMREF:thm_11_1]]; it is the finite-$\lambda$ tail-window
-      KL concentration that [[THMREF:thm_11_1]] would extrapolate to
-      in the limit.  Adjacent-step KL is
-      tracked separately (max
-      $[[VAR:long_horizon_adjacent_kl_max:.4f]]$), avoiding ambiguity
-      between tail-window and step-to-step convergence.  Computed by
-      `simulation.long_horizon.long_horizon_summary` on the rollout
-      trajectory; summary in `output/data/long_horizon_summary.json`.
-    short: "Long-horizon steady-state KL convergence"
+      **Dispersion of the coupled marginals around their tail means.**
+      The left panel shows the mean over the final
+      [[VAR:long_horizon_tail_window]] steps
+      (`simulation.hyperparameters.LONG_HORIZON_TAIL_WINDOW`).
+      The bars on the right summarize
+      $D_{\mathrm{KL}}(q_t^k \,\|\, \bar q^k_{\mathrm{tail}})$.
+      Across streams, the largest first-step, mean and maximum
+      tail divergences are $[[VAR:long_horizon_tail_kl_first_max:.4f]]$,
+      $[[VAR:long_horizon_tail_kl_mean_max:.4f]]$ and
+      $[[VAR:long_horizon_tail_kl_window_max:.4f]]$ nats.
+      The horizontal line marks the threshold of
+      $[[VAR:long_horizon_steady_state_tol:g]]$ nats.
+      `simulation.long_horizon.long_horizon_summary` reports these
+      statistics in `output/data/long_horizon_summary.json`.
+    short: "Long-horizon tail KL dispersion"
     sections: ["§9.5", "§17.2"]
     source: scripts/simulate_long_horizon.py
     uncertainty: canonical_seed
@@ -590,7 +559,7 @@ figures:
       $\{[[VAR:long_horizon_replicate_seeds_list]]\}$ and plots the
       total-correlation median, interquartile band, and min--max
       envelope over the same $T = [[VAR:long_horizon_steps]]$ rollout.
-      The habit-accumulation pass rate is
+      The tail KL pass rate is
       [[VAR:long_horizon_replicate_habit_pass_rate:.2f]], final
       total-correlation mean is
       [[VAR:long_horizon_replicate_tc_final_mean:.4f]], and the
@@ -609,7 +578,7 @@ figures:
       **Per-seed long-horizon diagnostics explain the replicate pass
       rate rather than tuning it away.**  Bars show each configured
       seed's strict tail-window KL and maximum adjacent-step KL, with
-      the canonical habit threshold
+      the canonical tail KL threshold
       [[VAR:long_horizon_steady_state_tol:.3f]] drawn as a dashed
       line.  The threshold-sensitivity probes
       $\{[[VAR:long_horizon_diagnostic_thresholds_list]]\}$ are
@@ -625,14 +594,13 @@ figures:
   long_horizon_threshold_sensitivity:
     path: output/figures/long_horizon_threshold_sensitivity.png
     caption: |
-      **Tail-window threshold sensitivity makes the long-horizon habit
-      pass rate auditable rather than tuned.**  Each bar reports the
+      **Sensitivity of the pass rate to the tail KL threshold.**  Each bar reports the
       fraction of configured replicate seeds whose strict tail-window
-      KL is below one diagnostic threshold in
+      KL is at most the indicated diagnostic threshold in
       $\{[[VAR:long_horizon_diagnostic_thresholds_list]]\}$.  The
       dashed line marks the canonical threshold
       [[VAR:long_horizon_steady_state_tol:.3f]] used by the main
-      habit-accumulation flag.  Across the diagnostic thresholds the
+      tail KL flag.  Across the diagnostic thresholds the
       pass-rate range is
       [[VAR:long_horizon_replicate_threshold_pass_rate_range:.2f]]
       with Wilson 95% interval
@@ -939,18 +907,18 @@ figures:
   pymdp_coupled_rollout:
     path: output/figures/pymdp_coupled_rollout.png
     caption: |
-      Deterministic
+      Seeded
       $T = [[VAR:pymdp_rollout_steps]]$-step coupled rollout from
       `simulation.rollout.simulate_coupled_rollout` under
       $\lambda = [[VAR:pymdp_rollout_lambda:g]]$ and seed
       $[[VAR:pymdp_rollout_seed]]$
       (`simulation.hyperparameters.PYMDP_ROLLOUT_STEPS`,
-      `PYMDP_ROLLOUT_LAMBDA`, `PYMDP_ROLLOUT_SEED`).  Per-stream
+      `PYMDP_ROLLOUT_LAMBDA`, `PYMDP_ROLLOUT_SEED`).  Coupled
       marginals $q_t^k$ from
-      `simulation.inference.per_stream_policy_posterior` (left two
+      `simulation.sweep.coupled_marginal_trajectories` (left two
       heatmaps) interleave with the coupled total correlation
       $I(q_t)$ from `lean.free_energy.total_correlation` (right).
-      Bit-identical reproducibility under fixed seed is asserted by
+      Seeded replay is tested by
       `tests/test_simulation_pymdp.py::test_simulate_coupled_rollout_deterministic_under_fixed_seed`.
     short: "pymdp coupled rollout"
     sections: ["§14"]
@@ -1041,7 +1009,7 @@ sections:
   heterogeneous:        {number: "9",  title: "Coupled Updates and Heterogeneous Inference: VFE / EFE Mixed Ensembles and the $O(\\lambda^2)$ Coupling-Tax Bound", file: "2H_heterogeneous.md"}
   heterogeneous.three_level: {number: "9.1", title: "Three-level update hierarchy",                  parent: heterogeneous}
   heterogeneous.coupled:     {number: "9.2", title: "Coupled marginal updates",                       parent: heterogeneous}
-  heterogeneous.bound:       {number: "9.3", title: "VFE-only suboptimality bound",                   parent: heterogeneous}
+  heterogeneous.bound:       {number: "9.3", title: "Pinned-product coupling tax",                   parent: heterogeneous}
   heterogeneous.precision:   {number: "9.4", title: "Updating λ: precision learning on coupling",     parent: heterogeneous}
   heterogeneous.habit:       {number: "9.5", title: "Habit accumulation and revertibility",           parent: heterogeneous}
   phase:                {number: "10",  title: "Phase Structure and Symmetry Breaking: Disordered, Mixed, and Frozen Coupling Regimes with Behavioral Phenomenology", file: "2I_phase_structure.md"}
@@ -1069,7 +1037,7 @@ sections:
   connections.cerebrum:      {number: "19.4",  title: "CEREBRUM and case grammar",                       parent: connections_multi_agent_geometry}
   lean_plan:            {number: "12", title: "Lean 4 Formalization: Current Boundary, Witness Contracts, and Mathlib Scope", file: "3B_lean_formalization.md"}
   empirical:            {number: "13", title: "Empirical Simulation Suite: Closed-Form Validation, Heterogeneous Coupling Tax, Phase Diagram, and Spectral Structure", file: "4B_empirical_suite.md"}
-  pymdp_harness:        {number: "14", title: "pymdp 1.0.5 Grounded POMDP Harness: Layered Architecture, $\\lambda$-Sweep, and Deterministic Coupled Rollout", file: "4C_pymdp_harness.md"}
+  pymdp_harness:        {number: "14", title: "pymdp 1.0.5 Grounded POMDP Harness: Layered Architecture, $\\lambda$-Sweep, and Seeded Coupled Rollout", file: "4C_pymdp_harness.md"}
   pymdp_free_energy:    {number: "15", title: "pymdp Free-Energy Bundle: VFE / EFE / Entropy / Coupling-Term Observables and Auto-Injected Summary Statistics", file: "4D_pymdp_free_energy.md"}
   pymdp_validation:     {number: "16", title: "pymdp Validation, Structured JSONL Logging, and the Reproducibility Contract", file: "4E_pymdp_validation.md"}
   open_questions:       {number: "20", title: "Open Questions: Analytical, Identifiability, Empirical, Conceptual, and Practical", file: "6B_open_questions.md"}
@@ -1119,7 +1087,7 @@ theorems:
   thm_6_4:    {kind: "Theorem",     number: "7.4",  name: "λ-family is an e-geodesic",         section: geometry.e_geodesic,     lean_module: Geometry,       lean_name: entangledFamily_eGeodesic,                        status: forwarder, faithfulness: forwarder}
   prop_6_5:   {kind: "Proposition", number: "7.5",  name: "Pythagorean decomposition",         section: geometry.e_geodesic,     lean_module: Geometry,       lean_name: dualFlat_pythagorean_witness,                     status: witness, faithfulness: typed-witness}
   prop_7_1:   {kind: "Proposition", number: "8.1",  name: "Bipartite mean-field factorization", section: spectral.bipartite,      lean_module: Spectral,       lean_name: "Bipartite.isBipartiteMeanField_factors",         status: proved, faithfulness: statement-restricted}
-  prop_7_2:   {kind: "Proposition", number: "8.2",  name: "Schmidt rank upper-semicontinuous in λ", section: spectral.bipartite, lean_module: SpectralWitnesses, lean_name: schmidtRank_upperSemicontinuous_witness,        status: witness, faithfulness: typed-witness}
+  prop_7_2:   {kind: "Proposition", number: "8.2",  name: "Schmidt rank lower-semicontinuous in λ", section: spectral.bipartite, lean_module: SpectralWitnesses, lean_name: schmidtRank_lowerSemicontinuous_witness,        status: witness, faithfulness: typed-witness}
   thm_7_3:    {kind: "Theorem",     number: "8.3",  name: "Sparsity-rank tradeoff",            section: spectral.multistream_tt, lean_module: SpectralWitnesses, lean_name: sparsityRank_tradeoff_witness,                  status: witness, faithfulness: typed-witness}
   thm_8_1:    {kind: "Theorem",     number: "9.1",  name: "Heterogeneous coupling tax",        section: heterogeneous.bound,     lean_module: Heterogeneous,  lean_name: couplingTax_quadratic_bound,                      status: witness, faithfulness: typed-witness}
   cor_8_2:    {kind: "Corollary",   number: "9.2",  name: "Reflexive-stream tolerance",        section: heterogeneous.bound,     lean_module: Heterogeneous,  lean_name: couplingTax_small_lambda_tolerance,               status: witness, faithfulness: typed-witness}
@@ -1191,8 +1159,10 @@ equations:
 
   coupling_tax_bound:
     latex: |
-      D_{\mathrm{KL}}(q^k_*\,\|\,q^k_\circ)
-        \;\leq\; C \cdot \lambda^2 \, \|\Phi\|_\infty^2 + O(\lambda^3)
+      \mathrm{tax}(\lambda)
+        := D_{\mathrm{KL}}(q_\lambda\|r_\lambda)
+        \leq D_{\mathrm{KL}}(q_\lambda\|q_0)
+        \leq \frac{\lambda^2 R^2}{8}.
     name: "O(λ²) coupling tax"
     sections: ["§9.3"]
 
@@ -1368,7 +1338,10 @@ equations:
 
   heterogeneous_marginal:
     latex: |
-      q^k_\lambda(\pi^k) \;\propto\; \exp\!\Big(\!\!\!\!\!\!\!\!\!\!\underbrace{\log E_k(\pi^k) - \gamma G_k(\pi^k)}_{\text{single-stream EFE term}}\!\!\!\!\!\!\!\!\!\!\;+\!\!\!\!\!\!\underbrace{\sum_{j\neq k}\langle \log\Phi_{kj}(\pi^k,\pi^j)\rangle_{q^j}}_{\text{coupling messages from other streams}}\!\!\!\!\!\!\!\!\Big)
+      m^k(\pi^k) \propto E_k(\pi^k)\exp\!\left(
+        -\gamma G_k(\pi^k)
+        + \sum_{j\ne k}\langle\log\Phi_{kj}(\pi^k,\pi^j)\rangle_{m^j}
+      \right).
     name: "Heterogeneous marginal"
     sections: ["§9"]
 
@@ -1687,13 +1660,20 @@ equations:
 
   edge_factor_product:
     latex: |
-      \exp(\lambda J) \;=\; \prod_{e\in\mathcal{E}} \exp(\lambda J_e)
+      \exp(\lambda (J-\gamma K_c)) \;=\; \prod_{e\in\mathcal{E}} \exp(\lambda S_e)
     name: "Edge factor product"
+    sections: ["Appendix D"]
+
+  crossing_rank_bound:
+    latex: |
+      r_{L\mid R}(q_\lambda) \;\le\;
+      \min\!\left\{d(L),\ d(R),\ \prod_{e\in\mathcal E}\min\{d(e\cap L),d(e\cap R)\}\right\}.
+    name: "Crossing-factor rank bound"
     sections: ["Appendix D"]
 
   tensor_inference_complexity:
     latex: |
-      \mathcal{O}\!\big(K \cdot |\Pi_{\max}|^2 \cdot r'^2\big),
+      \mathcal{O}\!\big(K \cdot |\Pi_{\max}| \cdot r'^2\big),
     name: "Tensor inference complexity"
     sections: ["Appendix D"]
 

@@ -38,7 +38,7 @@ Ising-style coupling and the configured multi-K sweep
 $K \in \{[[VAR:multi_k_values_list]]\}$, runs both short and long-horizon
 rollouts ($T=[[VAR:pymdp_rollout_steps]]$ and
 $T=[[VAR:long_horizon_steps]]$, with the long-horizon trace explicitly
-recording habit accumulation), and emits the $m$-projection
+measuring tail-window dispersion), and emits the $m$-projection
 revertibility witness
 ($I(q) = D_{\mathrm{KL}}(q\,\|\,\hat m(q))$ to floating-point
 tolerance).  Head-to-head comparison with branching-time AIF remains

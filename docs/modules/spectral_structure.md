@@ -61,15 +61,14 @@ rank is supplied by the Mathlib extension):
   discharges the bipartite K=2 case of Prop 8.1 fully on the boundary
   fragment.
 
-### Prop 8.2 — Upper-semicontinuity of rank in λ (round-3 witness)
+### Prop 8.2 — Lower-semicontinuity of rank in λ (round-3 witness)
 
-Schmidt rank is an upper-semicontinuous function of λ — small
-perturbations cannot grow the rank, only collapse it. Important for
-*archetype stability*: small policy nudges preserve the dominant
-modes.
+A nonzero minor stays nonzero for small perturbations. Nearby matrices
+therefore have at least the original rank. A product distribution may
+immediately acquire a second singular value under coupling.
 
-* Lean: **witness form, round-3 graduation** — `SpectralWitnesses.schmidtRank_upperSemicontinuous_witness` packaged with the `UpperSemicontinuousRankWitness {rank_at_zero, usc}` structure. See [`spectral_witnesses.md`](spectral_witnesses.md) for the witness pattern; the Mathlib refinement still has to discharge the analytic payload (`Mathlib.Topology.Semicontinuous` + lower-semicontinuity of matrix rank).
-* Python: numerical detector via `lean.spectral.schmidt_rank(q, atol=1e-9)`; the configured multi-K sweep in [`scripts/simulate_multi_k.py`](../../scripts/simulate_multi_k.py) exhibits the upper-semicontinuous behavior across `MULTI_K_VALUES`.
+* Lean: **witness form, round-3 graduation** — `SpectralWitnesses.schmidtRank_lowerSemicontinuous_witness` packaged with the `LowerSemicontinuousRankWitness {rank_at_zero, lsc}` structure. See [`spectral_witnesses.md`](spectral_witnesses.md) for the witness pattern; the Mathlib refinement still has to discharge the analytic payload (`Mathlib.Topology.Semicontinuous` + lower-semicontinuity of matrix rank).
+* Python: numerical detector via `lean.spectral.schmidt_rank(q, atol=1e-9)`; the configured multi-K sweep in [`scripts/simulate_multi_k.py`](../../scripts/simulate_multi_k.py) exhibits the lower-semicontinuous behavior across `MULTI_K_VALUES`.
 
 ## Multi-stream (K > 2)
 
@@ -82,9 +81,9 @@ bond dimensions across each cut $\{1..k\} | \{k+1..K\}$.
 
 ### Theorem 8.3 — Sparsity-rank tradeoff (round-3 witness)
 
-A coupling potential expressible as a tensor train with bond
-dimension $r$ produces a posterior whose tensor-train rank is bounded
-by $r$.
+For each cut, multiply the ranks of the exponentiated interaction factors
+that span the cut. This bounds the posterior rank. A rank-one score
+can already yield a full-rank posterior after exponentiation.
 
 * Lean: **witness form, round-3 graduation** — `SpectralWitnesses.sparsityRank_tradeoff_witness` packaged with the `SparsityRankEnvelope {cut_rank, bond_bound, envelope}` structure (per-cut bond-dimension envelope for K-stream tensor-train coupling). See [`spectral_witnesses.md`](spectral_witnesses.md). The Mathlib refinement payload requires `Mathlib.LinearAlgebra.TensorProduct` + matrix-rank bounds.
 * Python: `tensor_train_ranks(q, atol=1e-9)` exercised by [`test_spectral.py`](../../tests/test_spectral.py) and the round-3 multi-K experiment in [`scripts/simulate_multi_k.py`](../../scripts/simulate_multi_k.py).
@@ -120,7 +119,7 @@ cross-stream mode.
 ## Where to look
 
 * Lean: [`Spectral.lean`](../../lean/ActinfPolicyEntanglement/Spectral.lean) — Prop 7.1 (`isBipartiteMeanField_iff_factors` + forwarders) and the §8.1 Schmidt-rank-1 block (`HasSchmidtRankOne`, `schmidtRankOne_iff_isBipartiteMeanField`, and the two constructive corollaries).
-* Lean (round-3): [`SpectralWitnesses.lean`](../../lean/ActinfPolicyEntanglement/SpectralWitnesses.lean) — Prop 8.2 (upper-semicontinuity) + Thm 8.3 (sparsity-rank tradeoff), witness form; see the companion docs page [`spectral_witnesses.md`](spectral_witnesses.md).
+* Lean (round-3): [`SpectralWitnesses.lean`](../../lean/ActinfPolicyEntanglement/SpectralWitnesses.lean) — Prop 8.2 (lower-semicontinuity) + Thm 8.3 (sparsity-rank tradeoff), witness form; see the companion docs page [`spectral_witnesses.md`](spectral_witnesses.md).
 * Python: [`spectral.py`](../../src/lean/spectral.py).
 * Tests: [`test_spectral.py`](../../tests/test_spectral.py), [`test_multi_k_experiments.py`](../../tests/test_multi_k_experiments.py) (round-3 K>2 numerics), [`test_witness_theorems.py`](../../tests/test_witness_theorems.py).
 

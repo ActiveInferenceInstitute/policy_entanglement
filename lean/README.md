@@ -50,7 +50,7 @@ lean/
 | [`Monotonicity`](ActinfPolicyEntanglement/Monotonicity.lean) | Order / monotonicity lemmas used by free-energy and coupling-tax bounds |
 | [`Convexity`](ActinfPolicyEntanglement/Convexity.lean) | **Round 2.** `FreeEnergyConvexityWitness`, `LocalConcavityAtZero`; witness-form Theorem 5.6 (convexity of F in λ) and Proposition 11.1 (local concavity at λ = 0). |
 | [`MarkovBlanket`](ActinfPolicyEntanglement/MarkovBlanket.lean) | **Round 2.** `MarkovBlanketSeparationWitness`; witness-form Proposition 19.3 (Markov-blanket separation as `1 − I/H`). |
-| [`SpectralWitnesses`](ActinfPolicyEntanglement/SpectralWitnesses.lean) | **Round 3.** `UpperSemicontinuousRankWitness`, `SparsityRankEnvelope`; witness-form Propositions 8.2 (Schmidt-rank upper-semicontinuity) and Theorem 8.3 (sparsity-rank tradeoff). |
+| [`SpectralWitnesses`](ActinfPolicyEntanglement/SpectralWitnesses.lean) | **Round 3.** `LowerSemicontinuousRankWitness`, `SparsityRankEnvelope`; witness-form Propositions 8.2 (Schmidt-rank lower-semicontinuity) and Theorem 8.3 (sparsity-rank tradeoff). |
 | [`ConnectionsWitnesses`](ActinfPolicyEntanglement/ConnectionsWitnesses.lean) | **Round 3.** `HierarchicalConcentrationWitness`, `SophisticatedInferenceEmbedding`; witness-form Theorem 17.1 (hierarchical AIF as λ → ∞) and Proposition 17.2 (sophisticated-inference embedding). |
 | [`FloatRealResidualWitness`](ActinfPolicyEntanglement/FloatRealResidualWitness.lean) | Float↔ℝ residual scaffold (roadmap row): `FloatRealResidualWitness` structure + `floatRealResidual_witness`; records caller-supplied residual bounds without claiming a Flocq-style IEEE-754 proof. |
 

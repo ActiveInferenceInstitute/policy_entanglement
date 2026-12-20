@@ -78,7 +78,7 @@ other witness/boundary rows
 `dualFlat_pythagorean_witness`, `freeEnergy_convex_in_lam_witness`,
 `freeEnergy_localConcavity_at_zero_witness`,
 `markovBlanket_separation_identity_witness`,
-`schmidtRank_upperSemicontinuous_witness`, `sparsityRank_tradeoff_witness`,
+`schmidtRank_lowerSemicontinuous_witness`, `sparsityRank_tradeoff_witness`,
 `hierarchicalAIF_lambda_limit_witness`,
 `sophisticatedInference_embedding_witness`).  See
 [`ActinfPolicyEntanglement/MathlibRefinementRoadmap.md`](ActinfPolicyEntanglement/MathlibRefinementRoadmap.md)

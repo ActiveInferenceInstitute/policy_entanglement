@@ -67,7 +67,7 @@ boundary files.
 | `freeEnergy_convex_in_lam_witness` (round 2) | `Convexity.lean` | **Thm 5.6** | `FreeEnergyConvexityWitness {F_curve, convex, F_at_zero}` | Bregman / log-partition convexity (`Mathlib.Analysis.Convex.Basic` + KL-Bregman lemma when it lands) | [`src/lean/bernoulli_toy.py::ising_free_energy_curve`](../../src/lean/bernoulli_toy.py) (closed-form convex curve at K=2) |
 | `freeEnergy_localConcavity_at_zero_witness` (round 2) | `Convexity.lean` | Prop 11.1 | `LocalConcavityAtZero {a₀, a₁, a₂, C, eps, a2_nonpos, eps_pos, bound}` | Taylor-expansion lemmas around `Real.exp` (`Mathlib.Analysis.Calculus.Taylor`) | numerical Taylor fit consumed by `tests/test_witness_theorems.py` |
 | `markovBlanket_separation_identity_witness` (round 2) | `MarkovBlanket.lean` | Prop 19.3 | `MarkovBlanketSeparationWitness {Hq, sumStreamEntropies, Iq, sep, Hq_pos, Hq_eq, Iq_eq, Iq_nonneg, sep_eq}` | algebraic identity plus KL-non-negativity for `Iq ≥ 0`; the witness ties `Hq`/`Iq` to `shannonEntropy`/`totalCorrelation` | [`src/lean/free_energy.py::total_correlation`](../../src/lean/free_energy.py) + `shannon_entropy` |
-| `schmidtRank_upperSemicontinuous_witness` (NEW, round 3) | `SpectralWitnesses.lean` | Prop 8.2 | `UpperSemicontinuousRankWitness {rank_at_zero, usc}` | `Mathlib.Topology.Semicontinuous` + lower-semicontinuity of matrix rank | [`src/lean/spectral.py::schmidt_rank`](../../src/lean/spectral.py) |
+| `schmidtRank_lowerSemicontinuous_witness` (NEW, round 3) | `SpectralWitnesses.lean` | Prop 8.2 | `LowerSemicontinuousRankWitness {rank_at_zero, lsc}` | `Mathlib.Topology.Semicontinuous` + lower-semicontinuity of matrix rank | [`src/lean/spectral.py::schmidt_rank`](../../src/lean/spectral.py) |
 | `sparsityRank_tradeoff_witness` (NEW, round 3) | `SpectralWitnesses.lean` | **Thm 8.3** | `SparsityRankEnvelope {cut_rank, bond_bound, envelope}` | `Mathlib.LinearAlgebra.TensorProduct` + matrix-rank bounds | [`src/lean/spectral.py::tensor_train_ranks`](../../src/lean/spectral.py) |
 | `hierarchicalAIF_lambda_limit_witness` (NEW, round 3) | `ConnectionsWitnesses.lean` | **Thm 17.1** | `HierarchicalConcentrationWitness {concentrate}` | `Mathlib.MeasureTheory.Measure.Tight` (tightness of families of measures) + KL-projection argument | [`src/lean/decomposition.py::free_energy_against_entangled_prior`](../../src/lean/decomposition.py) |
 | `sophisticatedInference_embedding_witness` (NEW, round 3) | `ConnectionsWitnesses.lean` | Prop 17.2 | `SophisticatedInferenceEmbedding {source, siValue, embed, preserveVFE}` | recursive Bellman-style update + KL-control identity for sophisticated inference | [`src/simulation/inference.py`](../../src/simulation/inference.py) (numerical coupled-policy posterior under λ-deformation) |
@@ -172,7 +172,7 @@ Mathlib-free by phrasing each ring law as a typeclass field.
 The full Schmidt-rank-1 ⇔ mean-field characterization requires
 Mathlib's `Matrix.rank_one_outer_product`; the boundary fragment
 ships only the constructively-true factorization witnesses. The
-upper-semicontinuity claim (Prop 8.2) and the tensor-train
+lower-semicontinuity claim (Prop 8.2) and the tensor-train
 sparsity-rank tradeoff (Thm 8.3) are **shipped in witness form** in
 the new `SpectralWitnesses.lean` (round 3); the *analytic payload*
 of each witness — semicontinuity bookkeeping for matrix rank,
@@ -285,7 +285,7 @@ primitives `shannonEntropy q s` and `totalCorrelation q s`.
 
 ## SpectralWitnesses.lean (NEW, round 3)
 
-Proposition 8.2 (Schmidt rank upper-semicontinuous in `λ`) and Theorem
+Proposition 8.2 (Schmidt rank lower-semicontinuous in `λ`) and Theorem
 8.3 (sparsity-rank tradeoff for tensor-train coupling), both stated
 in *witness-consuming* boundary form.  Each witness packages the
 analytic / tensor-train content as a structural hypothesis and the
@@ -293,9 +293,9 @@ boundary fragment certifies the existence claim by extracting fields.
 
 | Lean name | Status | Notes |
 |---|---|---|
-| `UpperSemicontinuousRankWitness` | structure | `{rank_at_zero, usc}` — mean-field anchor (`rankCurve 0 = 1`) + tolerance-window upper-semicontinuity |
-| `schmidtRank_upperSemicontinuous_witness` (**Prop 8.2**) | witness | one-line extractor: `⟨witness.rank_at_zero, witness.usc⟩` |
-| `SparsityRankEnvelope` | structure | `{cut_rank, bond_bound, envelope}` — per-cut bond-dimension envelope for K-stream tensor-train coupling |
+| `LowerSemicontinuousRankWitness` | structure | `{rank_at_zero, lsc}` — mean-field anchor (`rankCurve 0 = 1`) + tolerance-window lower-semicontinuity |
+| `schmidtRank_lowerSemicontinuous_witness` (**Prop 8.2**) | witness | propagates any lower bound by transitivity on the supplied window |
+| `SparsityRankEnvelope` | structure | `{cut_rank, bond_bound, envelope}` — uniform bounds on the K − 1 interior cuts of the posterior |
 | `sparsityRank_tradeoff_witness` (**Thm 8.3**) | witness | extractor: `witness.envelope` |
 | `sparsityRank_meanField_at_zero` (corollary) | proved | `rw + Nat.le_refl 1`: mean-field anchor of cut ranks at `λ = 0` |
 
@@ -309,7 +309,7 @@ are non-vacuous.
 
 | Lean name | Status | Notes |
 |---|---|---|
-| `HierarchicalConcentrationWitness` | structure | `{concentrate}` — for every `ε > 0` there exists `λ₀ > 0` such that every `λ ≥ λ₀` satisfies `kl (qFamily λ) q_infty support ≤ ε` |
+| `HierarchicalConcentrationWitness` | structure | `{concentrate}` — for every `ε > 0` there exists `λ₀ > 0` such that every `λ ≥ λ₀` satisfies `kl q_infty (qFamily λ) support ≤ ε` |
 | `hierarchicalAIF_lambda_limit_witness` (**Thm 17.1**) | witness | extractor: `witness.concentrate` |
 | `hierarchicalAIF_threshold_exists` (helper) | proved | one-shot tightness-window extractor for a fixed `ε > 0` |
 | `SophisticatedInferenceEmbedding` | structure | `{source, siValue, embed, preserveVFE}` — opaque sophisticated-inference source type + value function + embedding into `JointDist K Pol` + VFE tie-in |

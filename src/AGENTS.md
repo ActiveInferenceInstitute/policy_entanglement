@@ -96,8 +96,8 @@ sanity rail for the eventual Mathlib-backed Lean proofs.
 
 ## Numerical pitfalls
 
-* **`log(0)`**: use `_safe_log` (in `lean/free_energy.py`) when computing
-  `∑ q · log q`; floors at `1e-300` so zero entries don't blow up.
+* **Support**. Sum entropy over positive trial mass. KL and free energy
+  are infinite if the trial assigns mass outside the reference support.
 * **Floating divisions**: `normalize()` raises if the total mass is
   ≤ 0.  Never divide by an unchecked sum.
 * **Schmidt rank**: choose the SVD threshold deliberately

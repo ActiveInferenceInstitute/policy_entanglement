@@ -31,9 +31,9 @@ from manuscript.registry import load_registry
 # The source file path is used to construct the markdown link target.
 PYTHON_COMPANION: dict[str, tuple[str, str]] = {
     "thm_4_1": ("lean.decomposition.entanglement_decomposition_rhs", "lean/decomposition.py"),
-    "thm_4_2": ("lean.decomposition.coupling_pays_for_itself", "lean/decomposition.py"),
-    "cor_4_2": ("lean.decomposition.coupling_pays_for_itself", "lean/decomposition.py"),
-    "cor_4_3": ("lean.coupling.entangled_log_weight_affine_in_lambda", "lean/coupling.py"),
+    "thm_4_2": ("lean.decomposition.free_energy_slopes", "lean/decomposition.py"),
+    "cor_4_2": ("lean.decomposition.coupling_verdict", "lean/decomposition.py"),
+    "cor_4_3": ("lean.decomposition.decomposition_at_zero", "lean/decomposition.py"),
     "cor_4_4": ("lean.free_energy.total_correlation", "lean/free_energy.py"),
     "thm_4_3": ("lean.decomposition.free_energy_against_entangled_prior", "lean/decomposition.py"),
     "prop_6_1": ("lean.geometry.is_e_flat", "lean/geometry.py"),
@@ -43,9 +43,9 @@ PYTHON_COMPANION: dict[str, tuple[str, str]] = {
     "prop_6_5": ("lean.geometry.pythagorean_residual", "lean/geometry.py"),
     "prop_7_1": ("lean.spectral.schmidt_decomposition", "lean/spectral.py"),
     "prop_7_2": ("lean.spectral.schmidt_rank", "lean/spectral.py"),
-    "thm_7_3": ("lean.spectral.tensor_train_ranks", "lean/spectral.py"),
+    "thm_7_3": ("lean.spectral.tensor_train_rank_bounds", "lean/spectral.py"),
     "thm_8_1": ("lean.heterogeneous.coupling_tax_within_quadratic_bound", "lean/heterogeneous.py"),
-    "cor_8_2": ("lean.heterogeneous.coupling_tax_within_quadratic_bound", "lean/heterogeneous.py"),
+    "cor_8_2": ("lean.heterogeneous.coupling_tax_lambda_limit", "lean/heterogeneous.py"),
     "prop_10_1": ("lean.bernoulli_toy.ising_free_energy_curve", "lean/bernoulli_toy.py"),
     # thm_11_1 / prop_11_2 deliberately ABSENT (RedTeam 2026-05-19 R2):
     # their prior mappings (free_energy_against_entangled_prior /
@@ -65,7 +65,7 @@ TEST_GATE: dict[str, str] = {
     "thm_4_1": "test_decomposition",
     "thm_4_2": "test_decomposition",
     "cor_4_2": "test_decomposition",
-    "cor_4_3": "test_coupling",
+    "cor_4_3": "test_decomposition",
     "cor_4_4": "test_free_energy",
     "thm_4_3": "test_witness_theorems",
     "prop_6_1": "test_geometry",
@@ -75,7 +75,7 @@ TEST_GATE: dict[str, str] = {
     "prop_6_5": "test_geometry",
     "prop_7_1": "test_spectral",
     "prop_7_2": "test_spectral",
-    "thm_7_3": "test_witness_theorems",
+    "thm_7_3": "test_spectral",
     "thm_8_1": "test_heterogeneous",
     "cor_8_2": "test_heterogeneous",
     "prop_10_1": "test_bernoulli_toy",
@@ -162,13 +162,13 @@ MATHLIB_READINESS: dict[str, tuple[str, str, str]] = {
     ),
     "thm_8_1": (
         "Medium",
-        "Bregman / quadratic coupling-tax envelope",
-        "Add local Bregman Taylor lemmas on top of Mathlib Taylor/convexity tools.",
+        "Quadratic coupling-tax envelope",
+        "Combine product-reference KL with the tilted variance bound on the supported score range.",
     ),
     "cor_8_2": (
         "Medium",
         "Small-λ tolerance",
-        "Derive after the coupling-tax Taylor bound and continuity at zero are proved.",
+        "Invert the score-range bound, with a separate constant-score case.",
     ),
     "prop_10_1": (
         "High",

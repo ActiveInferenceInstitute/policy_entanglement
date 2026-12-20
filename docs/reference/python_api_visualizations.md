@@ -250,7 +250,7 @@ def plot_multi_k_aligned_mass(
     results_by_k, *, out_path, metadata=None,
 ) -> Path
 
-# T2 — long-horizon habit-accumulation rollout
+# T2 — long-horizon rollout and tail dispersion
 def plot_long_horizon_marginals(result, *, out_path, metadata=None) -> Path
 def plot_long_horizon_steady_state(result, *, out_path, metadata=None) -> Path
 

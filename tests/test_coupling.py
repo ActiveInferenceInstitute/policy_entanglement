@@ -9,6 +9,7 @@ from lean.coupling import (
     coupling_log_weight,
     entangled_log_weight_affine_in_lambda,
     entangled_posterior,
+    entangled_posterior_limit,
     entangled_prior,
     entangled_prior_unnormalised,
     expected_value,
@@ -190,3 +191,79 @@ def test_tiny_product_prior_retains_support_after_log_weighting() -> None:
         assert joint[0, 0] > 0.0
         np.testing.assert_allclose(np.log(joint[0, 0]), expected_log, atol=1e-12)
         np.testing.assert_allclose(joint.sum(), 1.0, atol=1e-12)
+
+
+@pytest.mark.parametrize("lam", [-2.0, 0.0, 2.0])
+def test_large_common_offsets_preserve_supported_probabilities(lam):
+    mf = [np.array([0.3, 0.7]), np.array([1.0, 0.0])]
+    J = np.array([[1e20, 1e30], [1e20, -1e30]])
+    Kc = np.array([[0.2, 1.0], [-0.4, 1.0]])
+    costs = [np.full(2, 1e20), np.array([-1e20, 1e30])]
+    expected = entangled_posterior(mf, [np.zeros(2)] * 2, np.zeros_like(J), Kc, 1.0, lam)
+    np.testing.assert_allclose(entangled_prior(mf, J, lam), np.outer(*mf), atol=1e-14)
+    np.testing.assert_allclose(entangled_posterior(mf, costs, J, Kc, 1.0, lam), expected, atol=1e-14)
+
+
+@pytest.mark.parametrize("prior", [[0, 0], [1, -1], [0, np.nan], [np.inf, 0], [], [[1, 0]]])
+def test_invalid_prior_rejected_before_logarithm(prior):
+    with np.errstate(all="raise"), pytest.raises(ValueError, match="stream 0"):
+        entangled_prior([np.asarray(prior)], np.zeros(2), 1.0)
+
+
+@pytest.mark.parametrize("arg", ["lam", "gamma", "coupling_j", "coupling_kc", "per_stream_G"])
+def test_nonfinite_posterior_parameters_rejected(arg):
+    args = dict(
+        mf_prior=[np.ones(2)],
+        per_stream_G=[np.zeros(2)],
+        coupling_j=np.zeros(2),
+        coupling_kc=np.zeros(2),
+        gamma=1.0,
+        lam=0.0,
+    )
+    args[arg] = np.asarray(args[arg]) * np.nan
+    with pytest.raises(ValueError, match="finite"):
+        entangled_posterior(**args)
+
+
+def test_limit_preserves_relative_weights_of_supported_maximizers():
+    # The largest raw score is forbidden. Both supported diagonal cells
+    # maximize J − γ Kc, with relative weights 1:3 before the stream costs.
+    prior = [np.array([0.25, 0.75, 0.0]), np.full(2, 0.5)]
+    G = [np.array([0.0, np.log(3.0), 0.0]), np.zeros(2)]
+    J = np.array([[2.0, 0.0], [0.0, 3.0], [100.0, 100.0]])
+    Kc = np.array([[0.0, 0.0], [0.0, 1.0], [0.0, 0.0]])
+    limit = entangled_posterior_limit(prior, G, J, Kc, 1.0)
+    np.testing.assert_allclose(limit, [[0.5, 0], [0, 0.5], [0, 0]])
+    np.testing.assert_allclose(entangled_posterior(prior, G, J, Kc, 1.0, 30.0), limit, atol=1e-12)
+
+
+def test_limit_can_select_underflowed_maximizer():
+    mf = [np.array([1e-200, 1.0])] * 2
+    J = np.array([[1.0, 0.0], [0.0, 0.0]])
+    limit = entangled_posterior_limit(mf, [np.zeros(2)] * 2, J, np.zeros_like(J), 1.0)
+    np.testing.assert_array_equal(limit, J)
+
+
+def test_limit_rejects_missing_cost_vector():
+    with pytest.raises(ValueError, match="per_stream_G"):
+        entangled_posterior_limit(_symmetric_priors_2x2(), [], _ising_J(), _ising_J(), 1.0)
+
+
+@pytest.mark.parametrize("lam", [-1.0, 1.0])
+def test_shared_peak_preserves_small_score_contrasts(lam):
+    mf = _symmetric_priors_2x2()
+    costs = [np.zeros(2)] * 2
+    J = np.array([[1e20, 0.0], [0.0, 0.0]])
+    Kc = np.array([[1e20, 1.0], [2.0, 0.0]])
+    weights = np.exp(lam * np.array([[0.0, -1.0], [-2.0, 0.0]]))
+    np.testing.assert_allclose(entangled_posterior(mf, costs, J, Kc, 1.0, lam), weights / weights.sum())
+    np.testing.assert_array_equal(entangled_posterior_limit(mf, costs, J, Kc, 1.0), np.eye(2) / 2)
+
+
+def test_overflowing_constant_penalty_cancels():
+    mf = _symmetric_priors_2x2()
+    J = _ising_J()
+    costs = [np.zeros(2)] * 2
+    with np.errstate(over="raise", invalid="raise"):
+        actual = entangled_posterior(mf, costs, J, np.full_like(J, 1e308), 2.0, 1.0)
+    np.testing.assert_allclose(actual, entangled_prior(mf, J, 1.0))

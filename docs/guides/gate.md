@@ -58,6 +58,24 @@ through `PYTEST_ADDOPTS` (unless the caller already set it); the pipeline's
 first stage already runs `scripts/build_lean.py`, so the Lean build is enforced
 without running the toolchain probe a second time.
 
+## Recheck saved regression results
+
+After a successful pipeline run, use
+`REGRESSION_GATE_USE_EXISTING_TEST_REPORT=1 make regression` to compare the
+saved pytest and coverage results against the current gate. This still
+runs the Lean budget check and reads the dashboard invariant report.
+
+The gate checks test counts against the detailed outcomes, verifies the
+SHA-256 of `output/reports/coverage.json`, and matches the recorded Git
+revision when available. It fingerprints the paths and contents of Python
+files under `src/`, `scripts/` and `tests/`, plus `conftest.py`, `pyproject.toml`
+and `uv.lock`. Uncommitted changes are allowed when those inputs match the
+recorded run. This check excludes generated outputs, the environment,
+manuscript sources, and other non-Python inputs.
+
+Run `make pipeline` again after changes to any experimental inputs or
+dependencies, or when an older report lacks the required digests.
+
 ## CI mapping
 
 | Workflow job key | Display name | Arms |
