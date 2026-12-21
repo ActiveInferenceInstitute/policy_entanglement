@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from functools import cache
-from math import fsum, isfinite, log
+from math import fsum, isfinite, log, ulp
 from numbers import Integral
 from typing import Literal
 
@@ -36,6 +36,26 @@ from .joint_dist import _as_float64
 def _check_alpha(alpha: float) -> None:
     if not 0 < _scalar(alpha, "alpha") < 1:
         raise ValueError("alpha must be strictly between zero and one")
+
+
+def resolve_endpoints(margins: Sequence[float], *, absolute_error: float) -> tuple[bool | None, bool | None]:
+    """Classify log-likelihood minus cutoff given a bound on the whole difference.
+
+    True includes equality. None means that the supplied error interval
+    contains both acceptable and rejected values. The caller must justify
+    the bound independently for the model and arithmetic in use.
+    """
+    error = _scalar(absolute_error, "absolute_error")
+    if error < 0 or len(margins) != 2:
+        raise ValueError("supply two endpoint margins and a nonnegative absolute_error")
+
+    def decision(value: float) -> bool | None:
+        margin = _scalar(value, "log margin")
+        if margin >= error:
+            return True
+        return False if margin < -error else None
+
+    return decision(margins[0]), decision(margins[1])
 
 
 def mixture_log_threshold(log_likelihoods: Sequence[float], alpha: float) -> tuple[float, float]:
@@ -173,6 +193,12 @@ class ObservedFit(LikelihoodPoint):
     result: FactorInference
 
     @property
+    def endpoint_log_margins(self) -> tuple[float, float]:
+        """Signed distances from the cutoff, evaluated on the relative scale."""
+        profile, cutoff = self.relative_profile, self.relative_log_threshold
+        return profile[0] - cutoff, profile[-1] - cutoff
+
+    @property
     def endpoint_accepted(self) -> tuple[bool, bool]:
         """Evaluate each original bracket endpoint against the mixture cutoff."""
         profile, cutoff = self.relative_profile, self.relative_log_threshold
@@ -248,12 +274,21 @@ def _maximize(
             raise ValueError("likelihood gradient collapsed at float64 precision")
         return point
 
+    def unresolved(spacing: float) -> RuntimeError:
+        return RuntimeError(
+            "no representable midpoint resolves the maximum likelihood estimate "
+            f"(lambda_tolerance={tolerance:g}, local spacing={spacing:g}). "
+            "Rescale the scores and bracket or use an independently checked higher precision fit."
+        )
+
     for step in range(1, max_iterations + 1):
         mid = _midpoint(low, high)
         if mid in (low, high):
-            raise RuntimeError("no representable midpoint resolves the maximum likelihood estimate")
+            raise unresolved(high - low)
         point = interior(mid)
         if point.gradient == 0:
+            if tolerance < ulp(mid):
+                raise unresolved(ulp(mid))
             return point, "interior", step
         # For a steep tilt a short bracket alone may leave a large error
         # in log likelihood. Concavity bounds the gap by |gradient| × width.
@@ -262,8 +297,8 @@ def _maximize(
             # One safeguarded Newton correction reduces the remaining
             # gradient for large samples without leaving the final bracket.
             if point.fisher_information > 0:
-                refined = mid + point.gradient / point.fisher_information
-                if low < refined < high:
+                refined = min(high, max(low, mid + point.gradient / point.fisher_information))
+                if left.lam < refined < right.lam:
                     candidate = interior(refined)
                     if abs(candidate.gradient) < abs(point.gradient):
                         return candidate, "interior", step

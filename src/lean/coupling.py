@@ -120,6 +120,21 @@ def _product_parts(values: ArrayF, scale: float | ArrayF) -> tuple[ArrayF, Array
         return product, np.ldexp(error, ae + be)
 
 
+def _near_tie_correction(contrasts: ArrayF, probabilities: ArrayF, peak: ArrayF) -> ArrayF | None:
+    """Recover small mass differences before multiplying them by a large score.
+
+    Near a tie the rounded probabilities can be identical even when their
+    difference determines a derivative's sign. Subtraction is exact within
+    a factor of two (Sterbenz's lemma). Compute the missing part relative
+    to the same reference probability with expm1.
+    """
+    near = (contrasts < 0.0) & (contrasts >= -0.5)
+    if not np.any(near):
+        return None
+    ratios = np.expm1(contrasts, where=near, out=np.zeros_like(contrasts))
+    return np.where(near, ratios * peak - (probabilities - peak), 0.0)
+
+
 def _centered_score(
     J: ArrayF, Kc: ArrayF, support: NDArray[np.bool_], gamma: float, lam: float, *, reference: int | None = None
 ) -> ArrayF:

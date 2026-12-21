@@ -29,6 +29,7 @@ from .rollout import (
 from .specs import CoupledEnsembleSpec
 
 ArrayF = NDArray[np.float64]
+_AGENT_VERSION = "1.0.5"
 _PACKAGES = ("numpy", "jax", "inferactively-pymdp")
 
 
@@ -202,6 +203,8 @@ def _validate_trace(trace: dict[str, Any], *, verify_agent: bool) -> Rollout:
     _check_record(trace, _report(replay, window, transition_noise, emission_noise, versions))
     if verify_agent:
         _require_pymdp()
+        if version("inferactively-pymdp") != _AGENT_VERSION:
+            raise ValueError(f"strict replay requires inferactively-pymdp=={_AGENT_VERSION}")
         _check_record(versions, {name: version(name) for name in _PACKAGES}, "versions")
         regenerated = simulate_coupled_rollout(spec, horizon=len(rows), lam=lam, seed=seed, dynamics="sampled")
         _check_record(trace, _report(regenerated, window, transition_noise, emission_noise, versions))

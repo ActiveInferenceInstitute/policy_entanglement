@@ -190,3 +190,51 @@ and [FiniteConfidence](../../lean/MathlibProofs/MathlibProofs/FiniteConfidence.l
 give real-valued results for the likelihood and mixture bounds.
 Their conclusions concern exact laws. The numerical solver and sampler
 use floating-point arithmetic.
+
+## Interpret finite precision
+
+Keep the original weights and positive support, and remove common score
+or cost shifts before conversion to binary64. Use scales where distinctions
+in the inputs survive conversion, the products and centered moments are
+finite, and the grid points remain distinct. A useful working range has
+order-one contrasts, a log-weight spread well below 700 and a requested
+coupling tolerance comfortably larger than local float spacing. Even in
+that range a near tie can be ill-conditioned. Beyond it, log likelihoods
+can still be useful while a reported probability rounds to zero. Never
+treat a rounded zero as proof of absence from the mathematical support.
+
+Near equal probabilities, the estimator uses `expm1` on a log-weight
+difference to recover the part of the probability contrast lost during
+normalization. An unresolved interior maximum raises `RuntimeError` with
+the requested tolerance and local spacing when no midpoint remains or
+a rounded zero would claim sub-spacing accuracy. For example, the
+[five-policy test](../../tests/test_observed_inference_oracle.py) uses
+scores `[d, -d, 1, 0, 0]` plus a common shift, `d = 2**40`, one observation
+of the fourth policy and the bracket `[-1/d, 0]`. The optimum lies near
+`-2**-81`. Spacing there is about `9.18e-41`, well above `1e-45`.
+Bisection cannot certify that request even if a nearby float happens
+to be accurate. Use a justified coarser tolerance, rescale the units,
+or recompute with more precision.
+
+For both complete samples and conditional paths, `endpoint_accepted`
+records the computed comparison, with equality included.
+`endpoint_log_margins` contains the two signed differences on the
+relative likelihood or gain scale. Given an independently justified
+absolute error bound for each **whole difference**, call
+`resolve_endpoints(margins, absolute_error=bound)` from
+[observed_inference](../../src/lean/observed_inference.py).
+An interval entirely at or above zero accepts. An interval strictly
+below zero rejects. Overlap gives `None`. Withhold a crossing claim
+if the bound is unknown, the result is unresolved, or the outer
+interval cannot separate a rejected endpoint. Recompute from the
+original inputs at higher precision before deciding. A flagged endpoint,
+a distance tolerance for the optimizer and an error bound on a log
+likelihood answer different questions.
+
+The [independent Decimal calculations](../../tests/test_finite_policy_decimal.py)
+enumerate the supported cells, compute each mass and moment directly,
+and invert a uniform mixture by bisection at two precisions. They cover
+signed heterogeneous cliques, multiple elimination orders, predictable
+histories, subnormal mass and adjacent error levels. The bounds checked
+there are specific to those fixtures. No general binary64 error guarantee
+or dependence claim follows from a fitted strength.
