@@ -734,3 +734,28 @@ def test_common_offset_does_not_change_a_canceling_endpoint_gradient(shift):
     fit = model.fit([[3]], bracket=(-1 / d, 0.0), profile_points=3, lambda_tolerance=1e-45, max_iterations=130)
     assert_allclose(fit.profile[-1].gradient, -0.2, rtol=0, atol=1e-12)
     assert fit.status == "interior"
+
+
+def test_residual_planes_are_accounted_for_and_budgeted_independently():
+    from lean.factor_inference import expansion_budget
+
+    args = ([np.ones(2)], [np.zeros(2)], [CouplingFactor((0,), np.array([x, -x])) for x in [2.0**80, 1.0, -(2.0**80)]])
+    with expansion_budget(max_depth=1), pytest.raises(MemoryError, match="expansion depth"), expansion_budget():
+        infer_factored(*args, 1.0, 1.0, max_table_entries=2)
+    with expansion_budget(max_entries=3), pytest.raises(MemoryError, match="expanded table"):
+        infer_factored(*args, 1.0, 1.0, max_table_entries=2)
+    with expansion_budget() as usage:
+        result = infer_factored(*args, 1.0, 1.0, max_table_entries=2)
+    assert usage.peak_depth >= 2 and usage.peak_entries >= 4
+    assert result.peak_table_entries == 2
+    assert_allclose(result.marginals[0], [expit(2), expit(-2)], atol=1e-12, rtol=0)
+    # No prior context may leak into the next computation.
+    infer_factored(*args, 1.0, 1.0)
+
+
+@pytest.mark.parametrize("options", [{"max_depth": 0}, {"max_depth": 65}, {"max_entries": False}, {"max_entries": -1}])
+def test_expansion_budget_rejects_invalid_limits(options):
+    from lean.factor_inference import expansion_budget
+
+    with pytest.raises(ValueError), expansion_budget(**options):
+        pass

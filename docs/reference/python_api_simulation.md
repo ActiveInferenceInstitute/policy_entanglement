@@ -280,9 +280,12 @@ Long-horizon coupled rollout orchestration consumed by
 def figure_metadata_snapshot(project_root: Path, source_function: str, **extra) -> dict[str, str]
 def run_long_horizon_pipeline(project_root: Path) -> int
 def run_long_horizon_cli(project_root: Path, argv: list[str]) -> int
+def trajectory_main(argv: list[str] | None = None) -> int
 ```
 
-Passing an empty argument list runs the configured figure pipeline.
+Passing an empty argument list to `run_long_horizon_cli` runs the configured
+figure pipeline. The installed `policy-trajectory` entry point calls
+`trajectory_main` and defaults to displaying help in the working directory.
 The [`sampled` subcommand](../simulation/pomdp_simulation.md#sampled-experiment-cli)
 writes a separate `sampled-rollout/v1` JSON experiment with the model
 tensors, package versions, step records and joint diagnostics.
@@ -331,7 +334,9 @@ per stream. All reported log quantities use nats. The grid has 2 to
 Both functions return a bounded continuous maximum (`fitted_lambda`,
 `status`), its derivative and negative curvature (`score`, `information`),
 the grid `profile`, individual `steps`, log likelihoods and gains
-over zero. `log_mixture` is the log of the uniform mixture likelihood.
+over zero. `endpoint_log_margins` and `endpoint_accepted` use the same
+gain scale as the interval inversion. See the [comparison policy](../guides/observed_inference.md#interpret-finite-precision).
+`log_mixture` is the log of the uniform mixture likelihood.
 `confidence_interval` inverts the log likelihood at
 `log_threshold = log_mixture + log(alpha)`. See the
 [conditional model and coverage assumptions](../simulation/pomdp_simulation.md#fitting-coupling-from-sampled-actions).

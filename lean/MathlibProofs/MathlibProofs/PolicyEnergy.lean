@@ -177,4 +177,58 @@ theorem zero_cost_residual (x : ℝ) (L R : ℚ)
   push_cast at hL hR hdiff
   exact ⟨hL, hR, hdiff⟩
 
+/-- A permutation of the policy tuples preserves the prior weights. If
+the cost-adjusted exponent differs from its permuted prior counterpart
+by the constant c, the two partition sums differ by a factor exp(-c).
+The total cost itself need not be constant. -/
+theorem permuted_energy (x c : ℝ) (e : (Fin K → A) ≃ (Fin K → A))
+    (hw : ∀ p, W p = W (e p))
+    (hs : ∀ p, -gamma * (∑ k, Gk k (p k)) + x * S p = x * J (e p) - c) :
+    fullFreeEnergyReal (q x) Ek Gk J Kc gamma x = c := by
+  have hpost : partition P B S x = exp (-c) * partition P W J x := by
+    unfold partition
+    rw [Finset.mul_sum, ← Equiv.sum_comp e (fun p => exp (-c) * (W p * exp (x * J p)))]
+    apply Finset.sum_congr rfl
+    intro p _
+    rw [posteriorWeight, hw p, mul_assoc, ← exp_add, hs p, sub_eq_add_neg, exp_add]
+    ring
+  have := policySpace_nonempty Ek hn
+  have hp := partition_pos P Finset.univ_nonempty W J (fun p _ => priorWeight_pos Ek hE p) x
+  have h := congrFun (freeEnergy_eq_logPartition_difference Ek Gk J Kc gamma hE hn) x
+  change fullFreeEnergyReal (q x) Ek Gk J Kc gamma x = Lₚ x at h
+  rw [h, FiniteCriterion.energy, logPartition, logPartition, hpost,
+    log_mul (exp_ne_zero _) hp.ne', log_exp]
+  ring
+
+/-- A two-stream law with nonuniform weights and asymmetric off-diagonal scores. -/
+def costPrior (_ a : Fin 2) : ℝ := if a = 0 then 1 / 4 else 3 / 4
+def streamCost (_ a : Fin 2) : ℝ := if a = 0 then 1 / 8 else 1 / 4
+def costHabit (p : Fin 2 → Fin 2) : ℝ :=
+  if p 0 = p 1 then 1 / 2 else if p 0 = 0 then 1 / 8 else -1 / 8
+def preferenceCost (p : Fin 2 → Fin 2) : ℝ :=
+  if p 0 = 0 then (if p 1 = 0 then 3 / 32 else 7 / 64)
+  else if p 1 = 0 then 3 / 64 else 1 / 16
+
+def exchange : (Fin 2 → Fin 2) ≃ (Fin 2 → Fin 2) where
+  toFun p k := p (Equiv.swap 0 1 k)
+  invFun p k := p (Equiv.swap 0 1 k)
+  left_inv p := by funext k; simp
+  right_inv p := by funext k; simp
+
+omit hE hn in
+/-- Positive stream and preference costs give three distinct total costs.
+At the selected coupling and precision the exact energy is eight. -/
+theorem nonzero_cost_energy :
+    fullFreeEnergyReal (posterior costPrior streamCost costHabit preferenceCost 8 8)
+      costPrior streamCost costHabit preferenceCost 8 8 = 8 := by
+  apply permuted_energy costPrior streamCost costHabit preferenceCost 8
+    (by intro k a; unfold costPrior; split <;> norm_num)
+    (by intro k; norm_num [Fin.sum_univ_two, costPrior]) 8 8 exchange
+  · intro p
+    simp [priorWeight, Fin.prod_univ_two, costPrior, exchange, mul_comm]
+  · intro p
+    have cases2 (i : Fin 2) : i = 0 ∨ i = 1 := by omega
+    rcases cases2 (p 0) with h | h <;> rcases cases2 (p 1) with h' | h' <;>
+      norm_num [Fin.sum_univ_two, streamCost, score, costHabit, preferenceCost, exchange, h, h']
+
 end MathlibProofs.PolicyEnergy

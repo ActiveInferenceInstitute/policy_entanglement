@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from heapq import heappop, heappush
 from itertools import combinations
@@ -21,12 +22,58 @@ import numpy as np
 from numpy.typing import NDArray
 from scipy.special import entr
 
-from .coupling import _finite_array, _product_parts, _scalar, _stream_costs
+from .coupling import _finite_array, _near_tie_correction, _product_parts, _scalar, _stream_costs
 from .free_energy import shannon_entropy
 from .joint_dist import _nonnegative_mass
 
 ArrayF = NDArray[np.float64]
 _Scope = tuple[int, ...]
+_MAX_DEPTH = 64
+
+
+@dataclass(slots=True)
+class ExpansionUsage:
+    """High-water marks for one compensated sum, including its leading plane."""
+
+    peak_depth: int = 0
+    peak_entries: int = 0
+
+
+_budgets: ContextVar[tuple[tuple[int, int | None, ExpansionUsage], ...]] = ContextVar(
+    "factor_expansion_budgets", default=()
+)
+
+
+@contextmanager
+def expansion_budget(*, max_depth: int = _MAX_DEPTH, max_entries: int | None = None) -> Iterator[ExpansionUsage]:
+    """Observe or limit individual expansions. Nested limits all apply.
+
+    The logical clique and output budgets remain in effect. This additional
+    limit counts float64 entries across all planes of a single expansion,
+    including observation accumulators. It is not a limit on process memory.
+    """
+    if type(max_depth) is not int or not 1 <= max_depth <= _MAX_DEPTH:
+        raise ValueError(f"max_depth must be an integer between 1 and {_MAX_DEPTH}")
+    if max_entries is not None and (type(max_entries) is not int or max_entries <= 0):
+        raise ValueError("max_entries must be a positive integer")
+    usage = ExpansionUsage()
+    token = _budgets.set((*_budgets.get(), (max_depth, max_entries, usage)))
+    try:
+        yield usage
+    finally:
+        _budgets.reset(token)
+
+
+def _check_expansion(depth: int, size: int) -> None:
+    if depth > _MAX_DEPTH:
+        raise MemoryError(f"expansion depth exceeds {_MAX_DEPTH} planes")
+    for depth_limit, entries, usage in _budgets.get():
+        if depth > depth_limit:
+            raise MemoryError(f"expansion depth {depth} exceeds max_depth={depth_limit}")
+        if entries is not None and depth * size > entries:
+            raise MemoryError(f"expanded table needs {depth * size} entries, exceeding max_entries={entries}")
+        usage.peak_depth = max(usage.peak_depth, depth)
+        usage.peak_entries = max(usage.peak_entries, size * depth)
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -223,10 +270,13 @@ class _Sum:
 
     A cost multiplied by both gamma and lambda can need three components
     *before* adding a reward, a log prior or a child normalizer. Keep
-    TwoSum residuals through the next cancellation, however deep it is.
+    TwoSum residuals through cancellation or fail on budget exhaustion.
     """
 
     parts: list[ArrayF]
+
+    def __post_init__(self) -> None:
+        _check_expansion(len(self.parts), self.parts[0].size)
 
     def add(self, term: ArrayF) -> None:
         for i, value in enumerate(self.parts):
@@ -236,9 +286,10 @@ class _Sum:
             self.parts[i] = total
             if not np.any(term):
                 return
+        _check_expansion(len(self.parts) + 1, self.parts[0].size)
         self.parts.append(term)
 
-    def add_product(self, values: ArrayF, scale: float) -> None:
+    def add_product(self, values: ArrayF, scale: float | ArrayF) -> None:
         product, error = _product_parts(values, scale)
         self.add(product)
         if np.any(error):
@@ -327,23 +378,27 @@ def _bucket_score(model: _Model, bucket: _Bucket, gamma: float) -> _Sum:
     return score
 
 
-def _conditional(logits: _Sum) -> tuple[ArrayF, NDArray[np.intp], _Sum, _Sum]:
+def _conditional(logits: _Sum) -> tuple[ArrayF, NDArray[np.intp], _Sum, _Sum, ArrayF | None]:
     """Normalize relative to a modal cell, leaving the mass unrounded."""
     modal, mass, log_prob = logits.extreme(maximum=True)
-    prob = np.exp(log_prob.rounded())
+    contrasts = log_prob.rounded()
+    prob = np.exp(contrasts)
     # Exclude one unit term so even a near-certain observation has the
     # correct small negative log probability when 1 + tail rounds to 1.
     np.put_along_axis(prob, modal, 0.0, axis=0)
     tail = prob.sum(axis=0)
     np.put_along_axis(prob, modal, 1.0, axis=0)
     prob /= 1.0 + tail
+    correction = _near_tie_correction(contrasts, prob, np.take_along_axis(prob, modal, axis=0))
     log_norm = np.asarray(np.log1p(tail))
     mass.add(log_norm)
     log_prob.add(-log_norm)
-    return prob, modal, mass, log_prob
+    return prob, modal, mass, log_prob, correction
 
 
-def _weighted_mean(prob: ArrayF, delta: _Sum, tails: NDArray[np.bool_], log_tail: ArrayF) -> _Sum:
+def _weighted_mean(
+    prob: ArrayF, delta: _Sum, tails: NDArray[np.bool_], log_tail: ArrayF, correction: ArrayF | None
+) -> _Sum:
     """Keep the rounding residuals of signed terms through the reduction."""
     weighted = _Sum([np.zeros_like(prob)])
     for part in delta.parts:
@@ -357,6 +412,8 @@ def _weighted_mean(prob: ArrayF, delta: _Sum, tails: NDArray[np.bool_], log_tail
         weighted.add(product)
         if np.any(error):
             weighted.add(error)
+        if correction is not None:
+            weighted.add_product(part, correction)
     # Pairwise reduction with TwoSum retains both the high terms and
     # small ones between them, including for a non-power-of-two alphabet.
     while (n := weighted.parts[0].shape[0]) > 1:
@@ -404,7 +461,7 @@ def _eliminate(
             score.merge(msg.mean, separator, bucket.scope)
             variance += _align(msg.variance, separator, bucket.scope)
 
-        conditional, modal, log_mass, log_prob = _conditional(logits)
+        conditional, modal, log_mass, log_prob, correction = _conditional(logits)
         if keep_conditionals:
             conditionals.append(conditional)
         # Start at the mode to preserve tiny tail gradients.
@@ -418,7 +475,7 @@ def _eliminate(
         # recompute the residual until that error is at unit-scale
         # roundoff. Each step contracts by the error in the total mass.
         for _ in range(40):
-            adjustment = _weighted_mean(conditional, score, tails, log_tail)
+            adjustment = _weighted_mean(conditional, score, tails, log_tail, correction)
             shift = adjustment.rounded()
             large = np.abs(shift) >= 1.0
             if not np.any(large):
@@ -557,7 +614,7 @@ def _baseline(model: _Model, gamma: float, marginals: tuple[ArrayF, ...], tc: fl
         logits = _Sum([model.logs[v]])
         if gamma:
             logits.add_product(model.costs[v], -gamma)
-        _, _, mass, log_probability = _conditional(logits)
+        _, _, mass, log_probability, _ = _conditional(logits)
         terms.extend(map(float, mass.parts))
         q = marginal[model.active[v]]
         mask = q > 0

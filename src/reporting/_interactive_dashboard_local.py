@@ -315,6 +315,11 @@ class InteractiveDashboard:
                 invariant_count=len(self.invariants),
                 bundle_json=bundle_json,
                 plotly_js=vendored_plotly_js(),
+                **(
+                    {}
+                    if USE_INFRA_HTML
+                    else {"_snapshot": (bundle["generated_utc"], bundle["git_rev"], bundle["git_dirty"])}
+                ),
             ),
             encoding="utf-8",
         )

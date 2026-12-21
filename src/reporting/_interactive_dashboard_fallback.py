@@ -388,6 +388,7 @@ def render_interactive_dashboard_html(
     invariant_count: int,
     bundle_json: str,
     plotly_js: bytes | None = None,
+    _snapshot: tuple[str, str, bool] | None = None,
 ) -> str:
     """Render the self-contained interactive dashboard HTML page (standalone).
 
@@ -398,9 +399,9 @@ def render_interactive_dashboard_html(
     title_esc = _html.escape(title)
     subtitle_esc = _html.escape(subtitle)
     project = _html.escape(project_name) or "(unknown)"
-    gen = _utc_now()
-    rev = _html.escape(_git_rev(repo_root))
-    dirty = " (dirty)" if _git_dirty(repo_root) else ""
+    gen, revision, changed = _snapshot or (_utc_now(), _git_rev(repo_root), _git_dirty(repo_root))
+    rev = _html.escape(revision)
+    dirty = " (dirty)" if changed else ""
     js = _DASHBOARD_JS_TEMPLATE.replace("__BUNDLE__", bundle_json)
     plotly_tag = _plotly_script_tag(plotly_js)
     return f"""<!DOCTYPE html>

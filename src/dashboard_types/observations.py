@@ -118,6 +118,7 @@ def independent_case(spec: _Record, grid: StudioGrid, *, observations: Path | No
                 "mixture_log_gain": fit.relative_log_mixture - fit.relative_profile[0],
                 "confidence_interval": fit.confidence_interval,
                 "endpoint_accepted": fit.endpoint_accepted,
+                "endpoint_log_margins": fit.endpoint_log_margins,
                 "information": fit.fisher_information,
                 "score": fit.gradient,
                 "profile": [
@@ -187,7 +188,6 @@ def trajectory_case(trace: _Record, grid: StudioGrid, *, verify_agent: bool = Fa
     for checkpoint in checkpoints:
         profile = checkpoint["profile"]
         cutoff = checkpoint["mixture_log_gain"] + math.log(checkpoint["alpha"])
-        checkpoint["endpoint_accepted"] = tuple(profile[i]["log_gain"] >= cutoff for i in (0, -1))
         truth = full["true_lambda"]
         truth_gain = next(
             (point["log_gain"] for point in profile if point["lam"] == truth),
@@ -207,6 +207,7 @@ def trajectory_case(trace: _Record, grid: StudioGrid, *, verify_agent: bool = Fa
         "seed_text": str(full["seed"]),
         "true_lambda": full["true_lambda"],
         "agent_verified": full["agent_verified"],
+        "replay": full["replay"],
         "truth_accepted": decisions,
         "checkpoints": checkpoints,
         "evidence": evidence,

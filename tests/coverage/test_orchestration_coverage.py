@@ -64,7 +64,11 @@ if [ "$1" = "env" ] && [ "$2" = "lean" ]; then
             for name in (*mpg.KEYSTONE_THEOREMS, *mpg.ATTAINMENT_THEOREMS, *mpg.ANALYTIC_THEOREMS)
         )
         + "\n"
-        + "\n".join(f"  echo \"'{name}' does not depend on any axioms\"" for name in mpg._sweep_certificate()[1])
+        + "\n".join(
+            f"  echo \"'{name}' does not depend on any axioms\""
+            for group in mpg._certificate_bundle()[1].values()
+            for name in group
+        )
         + """
   exit 0
 fi
