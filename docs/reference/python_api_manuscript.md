@@ -142,6 +142,13 @@ def render_all(*, manuscript_dir: Path, output_dir: Path,
                lean_dir: Path | None = None) -> dict[str, RenderResult]
 ```
 
+### `links.py`
+
+`relative_links` yields local Markdown links and images with their original
+destinations and offsets. `rebase_links` adjusts those destinations for
+`output/manuscript` and `output/pdf`. `validate_staged_links(root)` compares
+each injected chapter with its source and checks that the targets exist.
+
 ### `bibliography.py`
 
 ```python

@@ -15,7 +15,9 @@ from _bootstrap import ensure_project_paths  # noqa: E402
 
 ensure_project_paths(project_root=PROJECT_ROOT)
 
-from manuscript.pdf_validation import validate_pdf_artifacts  # noqa: E402
+from manuscript.links import validate_staged_links  # noqa: E402
+from manuscript.pdf_validation import PdfValidationIssue, validate_pdf_artifacts  # noqa: E402
+from orchestration.build_pdf import validate_combined_links  # noqa: E402
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -26,6 +28,7 @@ def main(argv: list[str] | None = None) -> int:
         default=PROJECT_ROOT / "output" / "pdf" / "actinf_policy_entanglement_lean_combined.pdf",
     )
     args = parser.parse_args(argv)
+    args.pdf = args.pdf.absolute()
 
     print("[pdf validation]")
     issues = validate_pdf_artifacts(
@@ -33,6 +36,11 @@ def main(argv: list[str] | None = None) -> int:
         pdf_path=args.pdf,
         template_root=TEMPLATE_ROOT,
     )
+    try:
+        validate_staged_links(PROJECT_ROOT)
+        validate_combined_links(PROJECT_ROOT, paper=args.pdf)
+    except (OSError, ValueError) as exc:
+        issues.append(PdfValidationIssue(str(args.pdf), 0, "manuscript link check", str(exc)))
     if issues:
         for issue in issues:
             print(f"  ✗ {issue.format()}", file=sys.stderr)

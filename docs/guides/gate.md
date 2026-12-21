@@ -38,7 +38,7 @@ arm stops the run and returns its exit code.
 | `build-lean` | `scripts/build_lean.py` | `lake build` + sorry/axiom/unsafe budget |
 | `mathlib` | `scripts/build_mathlib_proofs.py` | release build + axiom audit |
 | `regression` | `scripts/regression_gate.py` | compares against `scripts/regression_baseline.json` |
-| `docs` | `pytest --no-cov tests/test_project_wide_hyperlinks.py tests/test_docs_no_stale_registry_numbers.py tests/test_generate_index.py` | this repository has no mkdocs build; the hyperlink audit is its documentation check |
+| `docs` | `pytest --no-cov tests/test_project_wide_hyperlinks.py tests/test_manuscript_links.py tests/test_docs_no_stale_registry_numbers.py tests/test_generate_index.py` | checks tracked navigation, staged links and generated documentation |
 | `gnn` | pinned upstream parser conformance | see below |
 | `explore` | `scripts/explore.py` | writes the offline policy lab to `output/web/policy_lab.html` and the factor sweep to `output/data/policy_lab.json` |
 | `studio` | `scripts/inference_studio.py` | writes the offline studio to `output/web/inference_studio.html` and its fitted examples to `output/data/inference_studio.json` |
@@ -48,7 +48,7 @@ arm stops the run and returns its exit code.
 | `pipeline-release` | `scripts/run_all.py --with-pdf --with-mathlib --hash-all`, then `verify-release` | runs both workflows in order and propagates either failure |
 | `verify-release` | `scripts/run_all.py --verify-release` | checks the complete release against the current checkout without running any stage |
 | `pdf` | `scripts/build_pdf.py` | Pandoc → `pandoc-crossref` → XeLaTeX/BibTeX; the preamble loads `DejaVuSans`/`DejaVuSansMono`, so a host without those fonts fails the render at the `fontspec` step |
-| `pdf-validate` | `scripts/validate_pdf.py` | text, TeX, LaTeX log, margins |
+| `pdf-validate` | `scripts/validate_pdf.py` | text, local links and figures, TeX, LaTeX log, margins |
 | `ci` | `lock` + `lint` + `format` + `types` + `pipeline` | the `ci` workflow job |
 | `readiness` | `pipeline-release` + `pdf-validate` + `lint` + `format` + `types` | `make readiness` |
 
@@ -64,6 +64,29 @@ The `pipeline` arm passes `-m "not slow"` to the regression gate's pytest run
 through `PYTEST_ADDOPTS` (unless the caller already set it); the pipeline's
 first stage already runs `scripts/build_lean.py`, so the Lean build is enforced
 without running the toolchain probe a second time.
+
+## Check documentation links
+
+Run `make docs` on a fresh checkout. The public check reads both staged and
+working copies of tracked Markdown and resolves their relative links against
+the Git index. Directories must contain tracked files. Images must be files.
+To document `output/data/manuscript_variables.json`, link the
+[generator](../../scripts/manuscript_variables.py) and show the local path
+in code. A file left by a previous build cannot satisfy a public link.
+
+Manuscript chapters can point to generated data. The docs tests protect
+the evidence links in each chapter, including repeated references.
+`make pipeline` checks the injected chapters against the authored links
+and the figure registry. `make pipeline-pdf` also checks the combined
+Markdown, TeX and PDF. PDF validation uses `qpdf` with JSON v2 support
+to read the actions on each page in order. It checks for missing or
+reordered destinations and unexpected file actions, accounting for links
+that wrap onto another line.
+Directory links use a final `/.` in the PDF input so that hyperref keeps
+the directory target instead of appending a file extension.
+`make docs` checks these stages when present or recorded in the run
+manifest. It runs small, isolated regression examples on every invocation
+and leaves missing build targets missing so that failures remain visible.
 
 ## Run the standalone regression gate
 
@@ -251,7 +274,8 @@ same ruff build CI used.
 plus TeX Live's `dejavu` font package (the preamble sets
 `\setmonofont{DejaVuSansMono}`). A TinyTeX install without it fails the render
 at the `fontspec` step with `The font "DejaVuSansMono" cannot be found`;
-`tlmgr install dejavu` supplies it.
+`tlmgr install dejavu` supplies it. For `make validate-pdf`, install Poppler
+and `qpdf` with JSON v2 support. A source-only `make docs` needs no PDF tools.
 
 ## Verification order on a fresh commit
 
@@ -451,7 +475,7 @@ Start from a reviewed checkout and obtain the complete Git SHA from
 the integration record. Set `commit` to this independently checked value.
 Use an empty output directory in a new checkout when previous evidence
 must be retained. The strict path needs the locked Python and coverage
-environment, Pandoc, pandoc-crossref and Poppler for verification.
+environment, Pandoc, pandoc-crossref, Poppler and qpdf for the PDF checks.
 
 ```bash
 PYTEST_ADDOPTS="-m 'not slow'" uv run --no-sync python scripts/run_all.py \

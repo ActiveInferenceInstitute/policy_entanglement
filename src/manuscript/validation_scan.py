@@ -26,14 +26,6 @@ from .validation_report import (
 )
 
 
-def _is_external(href: str) -> bool:
-    return href.startswith(("http://", "https://", "mailto:"))
-
-
-def _strip_anchor(href: str) -> str:
-    return href.split("#", 1)[0]
-
-
 def section_paths(manuscript_dir: Path) -> list[Path]:
     return sorted(
         p for p in manuscript_dir.glob("*.md") if SECTION_FILES_RE.match(p.name) or p.name == "99_bibliography.md"
