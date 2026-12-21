@@ -65,6 +65,31 @@ through `PYTEST_ADDOPTS` (unless the caller already set it); the pipeline's
 first stage already runs `scripts/build_lean.py`, so the Lean build is enforced
 without running the toolchain probe a second time.
 
+## Run the standalone regression gate
+
+Use a checkout with the pinned Lean toolchain, the locked simulation
+environment and current analysis artifacts. For a new checkout or after
+changing revisions, run `make pipeline` first. It generates the figures,
+simulations, dashboard and manuscript in order, then runs regression.
+For a standalone rerun with the other inputs already prepared, use
+
+```bash
+uv sync --locked --group sim
+uv run --no-sync python scripts/build_dashboard.py
+PYTEST_ADDOPTS="-m 'not slow'" make regression
+```
+
+The dashboard command replaces the dashboard outputs. Keep an existing
+release separately before running any producer. Regression itself never
+rebuilds the dashboard. Before pytest starts it reads
+`output/reports/dashboard_invariants.txt`, checks its summary against the
+baseline and requires a distinct passing row for each invariant and the
+current Git revision in a checkout. Missing,
+unreadable, stale or failing evidence stops collection. The same checks
+run again after pytest, and the bytes and revision must be unchanged.
+Regenerate the dashboard and retry if another writer interrupted the run.
+Keep the saved-report switch below unset for a fresh run or release.
+
 ## Recheck saved regression results
 
 After a successful pipeline run, use
@@ -96,6 +121,31 @@ The Python 3.12 pipeline includes the `sim` group. The other jobs use
 the default groups. Each fast job restores the same run's validated
 test inputs to `output/` before pytest starts. This preserves strict
 CI bootstrap without repeating the simulation pipeline per interpreter.
+
+### Record hosted acceptance
+
+An administrator should record the reason for any disablement, runner
+entitlement, organization restrictions and a decision on re-enabling the
+workflow before changing settings. An enabled repository, a successful
+local build and an empty checks list each leave runner execution unverified.
+The workflow triggers on pull requests and pushes to `main`. It has no
+manual dispatch, PDF release or separate Mathlib job.
+
+For the first authorized run on `main`, keep the full push SHA, run URL,
+attempt and job URLs together. Record runner image and tool versions,
+skips, exit status and the first failed step for every job. Separate jobs
+that never started a step from checkout, provisioning and test failures.
+Match the uploaded `test-inputs-<sha>` artifact ID and SHA-256 to both
+downloads before expiry, and compare the extracted inventories and pytest
+selections. Preserve the pinned GNN result alongside these checks. Record
+separate proof and release results with their own environment and SHA.
+Do not infer a hosted proof or release result from the pipeline job.
+
+After a complete run, maintainers can consider requiring the four job
+contexts above and independent review for changes to proofs, release
+verification or workflows. Confirm exact context names on the run first.
+Retain deletion and non-fast-forward protection. These are review
+recommendations. Only the live branch rules describe enforcement.
 
 ## GNN conformance arm
 
@@ -243,8 +293,11 @@ Unknown names stop the command before any child launches. Skips take
 precedence. Selecting an optional stage directly enables that stage.
 Consumers still need valid artifacts from any omitted prerequisites.
 The default schedule runs `explore.py` and then `inference_studio.py`
-after `build_dashboard.py`. Each viewer needs both its page and its JSON
-sidecar. Skipping either stage does not require that viewer's files.
+after `build_dashboard.py`. A fresh viewer stage must produce a page, a
+JSON sidecar and a matching pair record. The runner verifies the pair
+even for a single selected stage. Skipping either stage does not require
+that viewer's files. Inventory checks alone can still read older two-file
+exports. Use `policy-viewer` to verify a current pair.
 Artifact validation precedes regression. Use `--serial` for live child output.
 Parallel children spool their logs to disk and print a bounded diagnostic
 tail in completion order. The manifest keeps the planned order.
@@ -357,25 +410,121 @@ exit indicates missing or inconsistent evidence. Checks cover the following.
   also regenerates the three reviewer-facing Markdown reports using the
   captured build time and worktree counts.
 
-### What this evidence covers
+### Choose the evidence class before verification
 
-The Git fingerprint uses repository-relative tracked paths, working file
-contents and tracked link targets. It excludes the generated manuscript
-index and theorem map, which have separate freshness tests. Stable tracked
-edits are allowed, so retain those edits if another checkout must reproduce
-the check. Untracked notes, environment installations and local caches are
-outside that fingerprint. The regression report separately covers Python
-inputs, including untracked Python files in its source directories.
+| Command or option | What the result establishes |
+|---|---|
+| `--verify-manifest --hash-all` | Inventory only. Counts and hashes can cover historical or incomplete workflows. |
+| `--verify-release` | `working-snapshot` for the current full plan and local source fingerprint. Stable tracked edits are allowed. This is the default for `make pipeline-release`. |
+| `--verify-release --release-commit "$commit"` | `committed-tree/v1` for the selected full commit, clean inputs, matching index, tree and complete release records. Producer identity remains unknown. |
+| Add `--producer`, `--signer-policy` and `--signature` together | `authenticated-producer/v1` adds a verified detached statement for the selected producer and this exact manifest. |
 
-During generation, a newly present file or a change in file identity,
-size or modification time is evidence of a write. This cannot establish
-which process wrote the file. The verifier repeats the small
-Ising sweep, so the recorded dyadic values must be reproducible on the
-verifying machine. Differences in numerical libraries may affect the
-last bits. Verification skips simulation, Lean execution and PDF
-compilation. It cannot authenticate the person who generated the records. Checksums
-can detect accidental changes. Anyone able to replace all evidence can
-also recompute them.
+Decide which evidence the review requires **outside** the supplied
+archive. Inspect `evidence_class` and `producer_authenticated` in the JSON.
+A failed stronger check remains a failure. Do not retry it with fewer
+options. Both committed modes require the explicit committed-tree header
+and the independently selected commit. The default verifier rejects that
+header unless the pin is supplied. Historical release records without the
+header can at most establish working consistency under their original
+rules. Use the inventory reader for earlier layouts and an isolated copy
+of the corresponding reviewed verifier to reproduce historical results.
+An old archive missing newly required files cannot pass the current
+release checks. Rewriting its manifest would discard the original evidence.
+
+A working fingerprint covers tracked paths, working bytes and link
+targets, excluding the generated manuscript index and theorem map. Their
+generators have freshness tests. The regression fingerprint separately
+includes Python files under the execution directories, even when untracked.
+The committed check compares **all** tracked bytes, executable flags and
+links with the Git tree, including both generated documents. They must
+already be current and regeneration must leave them identical. It checks
+the index independently and rejects other files, including ignored input
+files. The [explicit exclusions](../../src/orchestration/release_provenance.py)
+cover Git administration, runtime environments, build and analysis caches,
+bytecode, packaging metadata and the separately inventoried `output/`.
+Review these environments and pinned dependencies independently. These
+checks do not provide a hermetic execution environment.
+
+### Build and check a committed release
+
+Start from a reviewed checkout and obtain the complete Git SHA from
+the integration record. Set `commit` to this independently checked value.
+Use an empty output directory in a new checkout when previous evidence
+must be retained. The strict path needs the locked Python and coverage
+environment, Pandoc, pandoc-crossref and Poppler for verification.
+
+```bash
+PYTEST_ADDOPTS="-m 'not slow'" uv run --no-sync python scripts/run_all.py \
+  --serial --with-pdf --with-mathlib --hash-all --release-commit "$commit"
+uv run --no-sync python scripts/run_all.py --verify-release --release-commit "$commit"
+```
+
+Repeat the second command in a second clean checkout after copying the
+complete output directory. The build checks the tree before generation
+and at sealing. The verifier checks it before and after reading the
+inventory. A merge commit and its PR head can share the same tree. Their
+commit IDs, embedded revision metadata and signed statements still differ.
+Run the build again to qualify the merge commit. Keep the PR record intact.
+
+During generation, a changed file identity, size or modification time
+provides evidence of a write. The runner captures dashboard and proof
+bytes after the corresponding stages, then checks them against the
+pre-regression snapshot. The [coverage verifier](../../src/gates/regression_pytest.py)
+parses each source module with the locked coverage implementation and
+checks the statements, exclusions and possible branch destinations.
+This can reject impossible jumps. It cannot establish which feasible
+branch executed. Compare the complete ordered proof transcript with the
+ledger and reproduce the pinned build to establish actual dependencies.
+
+The verifier reconstructs the dashboard HTML from its saved payload and
+build metadata. Any supplied vendored Plotly block remains an input.
+Committed verification checks the figure revisions and clean status,
+regenerates the TeX from the reconstructed Markdown using Pandoc and
+compares every byte. It checks the extracted PDF title and prose samples
+from each section containing sustained prose. This detects unrelated
+documents without running a received TeX file. It cannot check every
+glyph, image or page placement. Independent regeneration means running
+the reviewed pipeline again in a separately provisioned checkout,
+including simulation, Lean and XeLaTeX. Compare numerical results, proof
+dependencies, selections and rendered content. Preserve separate timings,
+timestamps and machine-specific measurements.
+
+### Authenticate an external producer
+
+A reviewer or maintainer must supply a trusted principal and public key
+from an independent release policy. Confirm their assignment to this
+repository and verify the key fingerprint through that channel. Use one
+external OpenSSH allowed-signers file containing exactly the chosen
+principal followed by the trusted `ssh-ed25519` public key. Never use a
+policy delivered inside the archive. The verifier accepts a single
+principal and key. It does not consult personal SSH identities.
+
+On an approved producer, prepare the canonical statement in a new
+external path after checking the committed build.
+
+```bash
+uv run --no-sync python scripts/run_all.py --verify-release --release-commit "$commit" \
+  --producer "$principal" --prepare-statement "$statement"
+```
+
+This command only writes unsigned bytes. The approved producer must
+independently verify the build and sign those exact bytes using its own
+controlled signing process with the OpenSSH namespace
+`policy-entanglement-release-v1`. The statement binds the repository,
+principal, evidence class, commit, tree, tracked digest and full manifest
+SHA-256. Keep the detached signature outside the checkout. The reviewer
+reconstructs the statement locally from the verified inputs.
+
+```bash
+uv run --no-sync python scripts/run_all.py --verify-release --release-commit "$commit" \
+  --producer "$principal" --signer-policy "$policy" --signature "$signature"
+```
+
+The command fails on incomplete options, an unavailable verifier, a
+mismatched key, principal or manifest, or a substituted source revision.
+A test key demonstrates interoperability only. Trust in an organizational
+issuer, approval to publish and successful hosted jobs require separate
+evidence. Checksums alone do not identify the party that generated them.
 
 ## Check a partial artifact snapshot
 
@@ -402,3 +551,42 @@ A pipeline run with `--no-manifest` leaves the old file untouched and
 uses only the current stage results for readiness. Running a producer
 separately, including `make explore` or `make studio`, can invalidate an
 existing release.
+
+## Qualify the installed tools
+
+Use a clean commit, an approved POSIX builder with the locked development
+environment, and a new private directory outside the checkout. Provision
+Node, Playwright and Chromium first. Set `NODE_PATH` to the directory
+containing the Playwright package when using an external installation
+and `BROWSER_BIN` to a compatible Chromium executable if needed.
+
+```bash
+uv run --no-sync python tests/installed_viewers.py --out "$HOME/qualification-$(git rev-parse HEAD)"
+```
+
+The [installation check](../../tests/installed_viewers.py) archives the
+commit, builds an sdist and then a wheel from that sdist, and compares
+each viewer asset and the license with the source. It uses two temporary
+environments, locked hashes and binary dependencies. Building and installing
+can need registry access. The browser runs offline and fails on unexpected
+requests. Isolated Python must resolve the modules to files owned by the
+installed distributions. The core environment excludes JAX and pymdp.
+The simulation extra must provide `inferactively-pymdp==1.0.5`.
+
+Both environments run `policy-lab`, `inference-studio`, `policy-viewer`
+and `policy-trajectory fit` from outside the source tree. The saved path
+uses ordinary replay in core and strict regeneration in the simulation
+environment. A request for strict replay in core must fail. Chromium
+compares the single JSON script with the recorded sidecar, including
+two core examples whose text contains a closing script tag and HTML. Keep
+`qualification.json`, the two archives and the log together. The report
+identifies the commit, interpreter, import origins relative to the
+environment, trace, browser pair records, asset digests and SHA-256 of each distribution.
+
+This procedure does not publish anything. Before distribution, maintainers
+must approve the version, release commit, target registry and exact file
+hashes. Review license coverage, third-party notices, redistribution rights
+for every bundled asset and dependency, and the absence of private data,
+local output and secrets. Check release credentials and the trusted build
+record separately. Recheck the downloaded bytes after any authorized
+publication. A candidate built before a merge has its own commit identity.

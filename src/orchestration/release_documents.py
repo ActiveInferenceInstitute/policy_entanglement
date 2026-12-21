@@ -131,3 +131,63 @@ def verify_reviewer_reports(
     for path, text in expected.items():
         if path.read_bytes() != text.encode():
             raise ValueError(f"readiness Markdown disagrees with release evidence: {path.name}")
+
+
+def _verify_committed_paper(root: Path, pdf: Path) -> None:
+    """Regenerate TeX without invoking a TeX engine on a received document.
+
+    PDF text checks detect unrelated documents. They do not reproduce
+    typography, figures or every page of a trusted independent build.
+    """
+    import shutil
+    import subprocess
+    import tempfile
+    import unicodedata
+
+    from manuscript.meta_files import manuscript_bodies
+    from manuscript.pdf_validation import extract_pdf_text
+
+    from .build_pdf import _load_config, _pandoc_to_tex
+
+    source = root / "docs/manuscript"
+    tex = pdf.parent / "_combined_manuscript.tex"
+    with tempfile.TemporaryDirectory() as directory:
+        work = Path(directory)
+        for name in ("_combined_manuscript.md", "_preamble.tex", "references.bib"):
+            shutil.copyfile(pdf.parent / name, work / name)
+        try:
+            _pandoc_to_tex(
+                combined_md=work / "_combined_manuscript.md",
+                combined_tex=work / tex.name,
+                pdf_dir=work,
+                preamble_tex=work / "_preamble.tex",
+                source_manuscript=source,
+                project_root=root,
+            )
+        except (RuntimeError, subprocess.SubprocessError) as exc:
+            raise ValueError("could not independently regenerate combined TeX") from exc
+        if (work / tex.name).read_bytes() != tex.read_bytes():
+            raise ValueError("combined TeX differs from independent Pandoc rendering")
+
+    def letters(text: str) -> str:
+        return re.sub("[^a-z]", "", unicodedata.normalize("NFKC", text).casefold())
+
+    try:
+        text = letters(extract_pdf_text(pdf))
+    except (RuntimeError, subprocess.SubprocessError) as exc:
+        raise ValueError("release PDF has no readable manuscript text") from exc
+    title = letters(str(_load_config(source)["paper"]["title"]))
+    if not title or title not in text:
+        raise ValueError("release PDF title disagrees with manuscript")
+    # Require a prose sample from every section that has one. Ignore math,
+    # markup, page numbers and line hyphenation when matching the samples.
+    checked = 0
+    for section in manuscript_bodies(source):
+        rendered = (root / "output/manuscript" / section).read_text(encoding="utf-8")
+        prose = re.findall(r"\b(?:[A-Za-z]+[ \n]+){7}[A-Za-z]+\b", rendered)
+        if prose:
+            checked += 1
+            if not any(letters(sample) in text for sample in prose):
+                raise ValueError(f"release PDF lacks manuscript prose from {section}")
+    if not checked:
+        raise ValueError("release PDF comparison requires prose in the rendered manuscript")

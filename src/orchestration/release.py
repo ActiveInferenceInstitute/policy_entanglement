@@ -8,7 +8,6 @@ import os
 import re
 import shlex
 import stat
-import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -30,7 +29,8 @@ from manuscript.meta_files import manuscript_bodies, require_current_bodies
 
 from .build_pdf import _combined_markdown, _discover_manuscript_files
 from .manifest import _STUDIO_OUTPUTS, _check_release_seal, _VerifiedManifest, _verify_inventory
-from .release_documents import verify_pdf, verify_rendered_sections, verify_reviewer_reports
+from .release_documents import _verify_committed_paper, verify_pdf, verify_rendered_sections, verify_reviewer_reports
+from .release_provenance import _committed_tree, _git, _outside, _statement, _verify_signature
 
 # These tracked documents are products of this very run. Their own freshness
 # tests compare them with the generators during regression.
@@ -81,6 +81,8 @@ _FIXED_OUTPUTS = (
     "output/web/dashboard.html",
     "output/data/dashboard_payload.json",
     "output/reports/dashboard_invariants.txt",
+    "output/data/policy_lab.pair.json",
+    "output/data/inference_studio.pair.json",
     "output/reports/IsingSweep.lean",
     "output/reports/mathlib_axioms.json",
     "output/reports/mathlib_axioms.txt",
@@ -118,17 +120,11 @@ def _required_outputs(root: Path) -> set[str]:
 def _source_identity(root: Path) -> tuple[str, str]:
     """Bind tracked paths and working bytes, independent of checkout location or mtimes."""
 
-    def git(*args: str) -> bytes:
-        try:
-            return subprocess.run(["git", *args], cwd=root, check=True, capture_output=True, timeout=15).stdout
-        except (OSError, subprocess.SubprocessError) as exc:
-            raise ValueError("release verification requires a Git checkout with a current commit") from exc
-
     root = root.resolve()
-    toplevel, commit = git("rev-parse", "--show-toplevel", "HEAD").decode().splitlines()
+    toplevel, commit = _git(root, "rev-parse", "--show-toplevel", "HEAD").decode().splitlines()
     if Path(toplevel).resolve() != root:
         raise ValueError("release root must be the top level of its Git checkout")
-    tracked = {os.fsdecode(name) for name in git("ls-files", "--cached", "-z").split(b"\0") if name} - _GENERATED
+    tracked = {os.fsdecode(name) for name in _git(root, "ls-files", "--cached", "-z").split(b"\0") if name} - _GENERATED
     bodies = {f"docs/manuscript/{name}" for name in manuscript_bodies(root / "docs/manuscript")}
     if missing := bodies - tracked:
         raise ValueError(f"untracked manuscript bodies: {sorted(missing)}")
@@ -187,18 +183,26 @@ class _ReleaseRun:
     source: tuple[str, str]
     python_inputs: str
     before: dict[str, tuple[int, int, int] | None]
+    tree: str | None = None
 
     @classmethod
-    def start(cls, root: Path) -> _ReleaseRun:
+    def start(cls, root: Path, *, expected_commit: str | None = None) -> _ReleaseRun:
         if os.environ.get("REGRESSION_GATE_USE_EXISTING_TEST_REPORT") == "1":
             raise ValueError("release requires fresh pytest and coverage reports")
         _check_selection(os.environ.get("PYTEST_ADDOPTS", ""))
+        tree = _committed_tree(root, expected_commit) if expected_commit is not None else None
         source = _source_identity(root)
+        if expected_commit is not None and source[0] != expected_commit:
+            raise ValueError("release commit changed during preflight")
         return cls(
-            root, source, _source_digest(root), {name: _stat_output(root, name) for name in _required_outputs(root)}
+            root,
+            source,
+            _source_digest(root),
+            {name: _stat_output(root, name) for name in _required_outputs(root)},
+            tree,
         )
 
-    def finish(self) -> tuple[str, str]:
+    def finish(self) -> tuple[str, str] | tuple[str, str, str]:
         if self.source != _source_identity(self.root) or self.python_inputs != _source_digest(self.root):
             raise ValueError("Git commit or release inputs changed while the pipeline was running")
         stale = [
@@ -207,6 +211,11 @@ class _ReleaseRun:
         if stale:
             raise ValueError(f"missing, empty or unchanged release outputs: {sorted(stale)}")
         _verify_manuscript(self.root)
+        if self.tree is not None:
+            if _committed_tree(self.root, self.source[0]) != self.tree:
+                raise ValueError("release tree changed during generation")
+            _check_committed_outputs(self.root, self.source[0])
+            return *self.source, self.tree
         return self.source
 
 
@@ -292,22 +301,66 @@ def _verify_regression(root: Path, commit: str) -> tuple[dict[str, int], float]:
         call = f"render{name}();".encode()
         if page.count(container) != 1 or call not in script[len(bundle) :]:
             raise ValueError(f"dashboard HTML lacks the {name} container or initializer")
+    _check_dashboard_page(dashboard, bundle, html)
     return counts, percent
+
+
+def _check_dashboard_page(dashboard: dict[str, Any], bundle: bytes, html: bytes) -> None:
+    """Rebuild the complete standalone page, including its visible revision."""
+    from datetime import datetime
+
+    from reporting._interactive_dashboard_fallback import render_interactive_dashboard_html
+
+    when = dashboard["generated_utc"]
+    datetime.strptime(when, "%Y-%m-%dT%H:%M:%SZ")
+    if type(dashboard["git_dirty"]) is not bool:
+        raise ValueError("invalid dashboard Git status")
+    # A vendored Plotly block is a supplied dependency. Do not fetch or
+    # execute it. The signed manifest covers it along with all other bytes.
+    vendor = re.search(rb"</style>\n<script>(.*?)</script>\n</head><body>", html, flags=re.DOTALL)
+    expected = render_interactive_dashboard_html(
+        title=dashboard["title"],
+        subtitle=dashboard["subtitle"],
+        project_name=dashboard["project"],
+        repo_root=None,
+        panel_count=len(dashboard["panels"]),
+        control_count=len(dashboard["controls"]),
+        invariant_count=len(dashboard["invariants"]),
+        bundle_json=bundle.decode("utf-8"),
+        plotly_js=vendor[1] if vendor else None,
+        _snapshot=(when, dashboard["git_rev"], dashboard["git_dirty"]),
+    )
+    if html != expected.encode("utf-8"):
+        raise ValueError("dashboard HTML differs from the complete rendered dashboard")
 
 
 def _verify_mathlib(root: Path) -> None:
     """Check the saved axiom ledger against the current source declarations."""
-    from lean.mathlib_proofs_gate import ALLOWED_AXIOMS, _dependencies, _sweep_certificate, audit_targets
+    from lean.mathlib_proofs_gate import ALLOWED_AXIOMS, _certificate_bundle, _dependencies, audit_targets
     from manuscript.variables import build_float_real_residual
 
     reports = root / "output/reports"
     ledger = _object(reports / "mathlib_axioms.json")
-    sweep, samples = _sweep_certificate()
+    sweep, observations = _certificate_bundle()
     expected = ("import MathlibProofs\n" + sweep).encode()
     if (reports / "IsingSweep.lean").read_bytes() != expected or ledger.get("allowed") != sorted(ALLOWED_AXIOMS):
         raise ValueError("invalid Mathlib axiom policy or incomplete Ising sweep")
-    required = {"theorems": audit_targets(root / "lean/MathlibProofs"), "sweep": samples}
+    required = {"theorems": audit_targets(root / "lean/MathlibProofs"), **observations}
     transcript = (reports / "mathlib_axioms.txt").read_text(encoding="utf-8")
+    expected_names = [name for group in required.values() for name in group]
+    # Lean can wrap a long list across lines. Require the complete sequence
+    # of responses, including its order, with no other compiler output.
+    responses = re.split(r"\n(?=')", transcript.removesuffix("\n"))
+    syntax = r"(?:does not depend on any axioms|depends on axioms: \[[\w.]+(?:,\s+[\w.]+)*\])"
+    if (
+        set(ledger) != {"allowed", *required}
+        or len(responses) != len(expected_names)
+        or any(
+            not re.fullmatch(rf"'{re.escape(name)}' {syntax}", text)
+            for name, text in zip(expected_names, responses, strict=True)
+        )
+    ):
+        raise ValueError("Mathlib axiom transcript or ledger contains missing, reordered or unexpected entries")
     for group, names in required.items():
         dependencies = ledger.get(group)
         if not isinstance(dependencies, dict) or sorted(dependencies) != sorted(names):
@@ -328,7 +381,8 @@ def _verify_mathlib(root: Path) -> None:
 
 def _verify_viewers(root: Path) -> None:
     from dashboard_types.experiment import lab_presets
-    from dashboard_types.portable import _render_viewer
+    from dashboard_types.portable import _check_viewer_data, _render_viewer
+    from dashboard_types.viewer_pair import verify_viewer_pair
 
     from .release_viewers import _verify_viewer_inputs
 
@@ -346,12 +400,14 @@ def _verify_viewers(root: Path) -> None:
         _verify_viewer_inputs(name, bundle, specs)
         directory, modules = _VIEWERS[name]
         expected = _render_viewer(bundle, root / "src/dashboard_types" / directory, modules)
-        marker = '<script type="application/json" id="data">'
-        data = json.dumps(bundle, separators=(",", ":"), allow_nan=False).replace("<", "\\u003c")
-        if expected.count(marker) != 1 or f"{marker}{data}</script>" not in expected:
-            raise ValueError(f"{name} viewer source does not embed a unique data bundle")
-        if (root / f"output/web/{name}.html").read_bytes() != expected.encode():
+        _check_viewer_data(expected, bundle)
+        page = root / f"output/web/{name}.html"
+        if page.read_bytes() != expected.encode():
             raise ValueError(f"{name} HTML does not embed the recorded data in the current viewer")
+        if any((root / f"output/{folder}/.{name}.publish").exists() for folder in ("web", "data")):
+            raise ValueError(f"unfinished viewer publication for {name}")
+        if verify_viewer_pair(root / "output", name) != (bundle, expected):
+            raise ValueError(f"{name} viewer changed during release verification")
 
 
 def _verify_readiness(root: Path, snapshot: _VerifiedManifest, counts: dict[str, int], percent: float) -> None:
@@ -461,12 +517,59 @@ def _verify_manuscript(root: Path) -> None:
     verify_rendered_sections(root)
 
 
-def _verify_release(root: Path, scripts: tuple[str, ...]) -> dict[str, object]:
+def _check_committed_outputs(root: Path, commit: str) -> None:
+    """Check revision claims outside the manifest and reproduce the TeX inputs."""
+    from PIL import Image
+
+    dashboard = _object(root / "output/data/dashboard_payload.json")
+    readiness = _object(root / "output/reports/release_readiness.json")
+    if dashboard.get("git_dirty") is not False or any(readiness["worktree_counts"].values()):
+        raise ValueError("committed release reports a dirty checkout")
+    for name in sorted(_required_outputs(root)):
+        if name.endswith(".png"):
+            with Image.open(root / name) as figure:
+                rev = figure.info.get("project.git_revision")
+                if not isinstance(rev, str) or len(rev) < 7 or not commit.startswith(rev):
+                    raise ValueError(f"figure revision disagrees with the selected commit: {name}")
+    _verify_committed_paper(root, root / _PDF)
+
+
+def _verify_release(
+    root: Path,
+    scripts: tuple[str, ...],
+    *,
+    expected_commit: str | None = None,
+    producer: str | None = None,
+    signer_policy: Path | None = None,
+    signature: Path | None = None,
+    prepare_statement: Path | None = None,
+) -> dict[str, object]:
+    auth = any(a is not None for a in (producer, signer_policy, signature, prepare_statement))
+    if auth and (
+        expected_commit is None
+        or producer is None
+        or not (
+            (prepare_statement is not None and signer_policy is None and signature is None)
+            or (prepare_statement is None and signer_policy is not None and signature is not None)
+        )
+    ):
+        raise ValueError(
+            "producer verification requires --release-commit, --producer and either "
+            "--prepare-statement or both --signer-policy and --signature"
+        )
+    tree = _committed_tree(root, expected_commit) if expected_commit is not None else None
     snapshot = _verify_inventory(root, hash_all=True)
     if tuple(stage["script"] for stage in snapshot.stages) != scripts:
         raise ValueError("recorded stages do not match the complete ordered release plan")
     commit, digest = _source_identity(root)
-    _check_release_seal(snapshot.text, commit, digest)
+    if expected_commit is not None and commit != expected_commit:
+        raise ValueError("release commit changed during verification")
+    _check_release_seal(snapshot.text, commit, digest, tree)
+    manifest = root / "output/MANIFEST.md"
+    manifest_digest = hashlib.sha256(snapshot.text.encode()).hexdigest()
+    statement = _statement(producer, commit, tree, digest, manifest_digest) if producer is not None and tree else b""
+    if producer is not None and signer_policy is not None and signature is not None:
+        _verify_signature(root, producer, signer_policy, signature, statement)
     missing = sorted(
         name for name in _required_outputs(root) if name not in snapshot.inventory or not snapshot.inventory[name].size
     )
@@ -477,11 +580,26 @@ def _verify_release(root: Path, scripts: tuple[str, ...]) -> dict[str, object]:
     _verify_manuscript(root)
     _verify_viewers(root)
     _verify_readiness(root, snapshot, counts, percent)
-    return {
+    result: dict[str, object] = {
         **snapshot.counts(),
         "release_verified": True,
+        "evidence_class": "working-snapshot",
+        "producer_authenticated": False,
         "git_commit": commit,
         "inputs_sha256": digest,
         "tests": counts["total"],
         "coverage_percent": percent,
     }
+    if tree is not None:
+        _check_committed_outputs(root, commit)
+        if _committed_tree(root, commit) != tree or _file_digest(manifest) != manifest_digest:
+            raise ValueError("commit or manifest changed during verification")
+        if _verify_inventory(root, hash_all=True) != snapshot:
+            raise ValueError("release inventory changed during verification")
+        result.update(evidence_class="committed-tree/v1", git_tree=tree, manifest_sha256=manifest_digest)
+        if prepare_statement is not None:
+            with _outside(root, prepare_statement).open("xb") as stream:
+                stream.write(statement)
+        if signature is not None:
+            result.update(evidence_class="authenticated-producer/v1", producer=producer, producer_authenticated=True)
+    return result

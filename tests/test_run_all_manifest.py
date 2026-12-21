@@ -368,7 +368,8 @@ def test_regression_evidence_is_checked_again_before_release(tmp_path: Path) -> 
     assert out.read_bytes() == saved
 
 
-def test_complete_lab_exports_are_required_from_a_successful_producer(tmp_path: Path) -> None:
+@pytest.mark.parametrize("damage", ["page", "record", "sidecar"])
+def test_complete_lab_exports_are_required_from_a_successful_producer(tmp_path: Path, damage: str) -> None:
     scripts = tmp_path / "scripts"
     scripts.mkdir()
     script = scripts / "explore.py"
@@ -383,9 +384,14 @@ def test_complete_lab_exports_are_required_from_a_successful_producer(tmp_path: 
     assert run_all.verify_manifest(tmp_path) == {"stages": 1, "sha256": 3, "size_only": 0}
     assert run_all.verify_manifest(tmp_path, hash_all=True)["sha256"] == 3
 
-    # Simulate loss of the HTML between generation and inventory.
+    # An exit code of zero cannot certify a lost or mixed publication.
+    edit = {
+        "page": "Path('output/web/policy_lab.html').unlink()",
+        "record": "Path('output/data/policy_lab.pair.json').unlink()",
+        "sidecar": "Path('output/data/policy_lab.json').write_text('{}')",
+    }[damage]
     with script.open("a") as stream:
-        stream.write("from pathlib import Path\nPath('output/web/policy_lab.html').unlink()\n")
+        stream.write(f"from pathlib import Path\n{edit}\n")
     assert run_all.main(options, project_root=tmp_path, scripts_dir=scripts) == 1
     assert manifest_stage_timings(project_root=tmp_path)["failed_stages"] == ["explore.py"]
 
