@@ -3,12 +3,10 @@
 from __future__ import annotations
 
 import json
-import os
-import stat
+from html.parser import HTMLParser
 from importlib.resources import files
 from importlib.resources.abc import Traversable
 from pathlib import Path
-from tempfile import TemporaryDirectory
 from typing import Any
 
 from lean._numeric_json import _finite_json_float
@@ -80,57 +78,58 @@ def _render_viewer(bundle: dict[str, Any], root: Traversable, modules: tuple[str
     return page.replace("<!--BUNDLE-->", data)
 
 
-def _write_stage(path: Path, destination: Path, text: str) -> None:
-    """Keep imported data private from creation through replacement."""
-    mode = 0o600
-    if destination.exists():
-        mode &= stat.S_IMODE(destination.stat().st_mode)
-    # Opening the private stage for writing also works with a final 0400
-    # mode. The process umask can further restrict access, never widen it.
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode)
-    with os.fdopen(fd, "w", encoding="utf-8") as stream:
-        stream.write(text)
+class _ViewerData(HTMLParser):
+    """Collect the one inert data script, accounting for every element with its ID."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.count = 0
+        self.reading = False
+        self.parts: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if ("id", "data") not in attrs:
+            return
+        self.count += 1
+        fields = dict(attrs)
+        self.reading = (
+            tag == "script"
+            and len(attrs) == len(fields)
+            and fields.get("type") == "application/json"
+            and "src" not in fields
+        )
+
+    def handle_data(self, data: str) -> None:
+        if self.reading:
+            self.parts.append(data)
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "script":
+            self.reading = False
 
 
-def _replace_pair(data: Path, web: Path, staged_data: Path, staged_web: Path) -> None:
-    """Publish completed files, rolling back the sidecar if the page cannot be replaced."""
-    saved = staged_data.with_name("previous")
-    if data.exists():
-        saved.hardlink_to(data)
-    staged_data.replace(data)
-    try:
-        staged_web.replace(web)
-    except OSError:
-        if saved.exists():
-            saved.replace(data)
-        else:
-            data.unlink()
-        raise
+def _check_viewer_data(html: str, bundle: dict[str, Any]) -> None:
+    """Check the actual element addressed by getElementById, independent of attribute order."""
+    parser = _ViewerData()
+    parser.feed(html)
+    parser.close()
+    expected = json.dumps(bundle, separators=(",", ":"), allow_nan=False).replace("<", "\\u003c")
+    if parser.count != 1 or parser.reading or "".join(parser.parts) != expected:
+        raise ValueError("viewer source does not embed a unique data bundle")
 
 
 def export_viewer(
     output_dir: Path, name: str, bundle: dict[str, Any], html: str, *, inputs: tuple[Path | None, ...]
 ) -> None:
     """Write a JSON sidecar and page, keeping the original input files intact."""
-    data = output_dir / "data" / f"{name}.json"
-    web = output_dir / "web" / f"{name}.html"
-    for source in inputs:
-        if source and any(source.resolve() == p.resolve() or (p.exists() and source.samefile(p)) for p in (data, web)):
-            raise ValueError("model input cannot also be an output path")
-    for path in (data, web):
-        if path.parent.is_symlink() or path.is_symlink() or (path.exists() and not path.is_file()):
-            raise ValueError(f"expected a regular viewer destination: {path}")
-    if data.exists() and web.exists() and data.samefile(web):
-        raise ValueError("viewer destinations must be distinct files")
+    from .viewer_pair import _Pair
 
-    # Stage beside each destination to keep both renames on their own filesystem.
-    data.parent.mkdir(parents=True, exist_ok=True)
-    web.parent.mkdir(parents=True, exist_ok=True)
-    with TemporaryDirectory(dir=data.parent) as d, TemporaryDirectory(dir=web.parent) as w:
-        staged_data = Path(d) / data.name
-        staged_web = Path(w) / web.name
-        _write_stage(staged_data, data, json.dumps(bundle, separators=(",", ":"), allow_nan=False) + "\n")
-        _write_stage(staged_web, web, html)
-        _replace_pair(data, web, staged_data, staged_web)
-    print(data)
-    print(web)
+    pair = _Pair(output_dir, name)
+    if name in {"policy_lab", "inference_studio"}:
+        _check_viewer_data(html, bundle)
+    payload = (json.dumps(bundle, separators=(",", ":"), allow_nan=False) + "\n").encode()
+    output_dir.mkdir(parents=True, exist_ok=True)
+    with pair.locked(write=True, inputs=inputs):
+        pair.publish(payload, html.encode("utf-8"))
+    for path in (*pair.files, pair.record):
+        print(path)

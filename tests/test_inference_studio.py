@@ -257,26 +257,6 @@ def test_viewer_stages_text_before_replacing_sidecar(tmp_path: Path) -> None:
     assert json.loads((tmp_path / "data/demo.json").read_text()) == {"version": 3}
 
 
-@pytest.mark.parametrize("existing", [False, True])
-def test_failed_second_replace_restores_sidecar(tmp_path: Path, existing: bool) -> None:
-    from dashboard_types.portable import _replace_pair
-
-    data = tmp_path / "demo.json"
-    web = tmp_path / "demo.html"
-    if existing:
-        data.write_text("old")
-    web.write_text("previous page")
-    staged = tmp_path / "new"
-    staged.write_text("new")
-    with pytest.raises(FileNotFoundError):
-        _replace_pair(data, web, staged, tmp_path / "absent")
-    assert web.read_text() == "previous page"
-    if existing:
-        assert data.read_text() == "old"
-    else:
-        assert not data.exists()
-
-
 def test_viewer_model_numbers_keep_exact_large_integers_and_structural_zero(tmp_path: Path) -> None:
     from dashboard_types.portable import _model_argument
 

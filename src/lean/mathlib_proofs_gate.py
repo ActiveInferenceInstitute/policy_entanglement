@@ -48,6 +48,9 @@ ATTAINMENT_THEOREMS = (
 # Required independently of discovery. Dropping an entire module cannot
 # remove the corresponding claims from the compiler's obligation list.
 ANALYTIC_THEOREMS = (
+    "PolicyEnergy.permuted_energy",
+    "PolicyEnergy.nonzero_cost_energy",
+    "FiniteConfidence.observed_step_cutoff",
     "PolicyEnergy.zero_cost_energy",
     "PolicyEnergy.zero_cost_residual",
     "Geodesic.meanField_eFlat",
@@ -201,6 +204,41 @@ theorem check (x : ℝ) (L R : ℚ) (h : max |L| |R| ≤ 1 / 10 ^ 9)
     return "\n".join(lines), names
 
 
+def _certificate_bundle() -> tuple[str, dict[str, list[str]]]:
+    """Keep the finite zero-cost grid separate from the asymmetric cost example."""
+    from lean.invariants import _cost_example
+
+    sweep, samples = _sweep_certificate()
+    example = _cost_example()
+    point = example.point
+    claims = []
+    for i in range(2):
+        for j in range(2):
+            cell = f"(fun k => if k = 0 then {i} else {j})"
+            for symbol, value in (
+                (f"costPrior {i} {j}", example.priors[i][j]),
+                (f"streamCost {i} {j}", example.costs[i][j]),
+                (f"costHabit {cell}", example.habit[i, j]),
+                (f"preferenceCost {cell}", example.preference[i, j]),
+            ):
+                claims.append(f"({symbol} = {_dyadic(float(value))})")
+    inputs = " ∧\n    ".join(claims)
+    cost = f"""
+namespace CostObservation
+theorem measured :
+    {inputs} ∧
+    ({_dyadic(example.gamma)} : ℝ) = 8 ∧ ({_dyadic(point.lam)} : ℝ) = 8 ∧
+    (let E := fullFreeEnergyReal (posterior costPrior streamCost costHabit preferenceCost 8 8)
+        costPrior streamCost costHabit preferenceCost 8 8
+     let L : ℝ := {_dyadic(point.lhs)}
+     let R : ℝ := {_dyadic(point.rhs_total)}
+     |L - E| ≤ 1 / 10 ^ 9 ∧ |R - E| ≤ 1 / 10 ^ 9 ∧ |L - R| ≤ 1 / 10 ^ 9) := by
+  norm_num [nonzero_cost_energy, costPrior, streamCost, costHabit, preferenceCost, abs_le]
+end CostObservation
+"""
+    return sweep + cost, {"sweep": samples, "cost": ["CostObservation.measured"]}
+
+
 def axiom_audit(
     mathlib_dir: Path,
     mathlib_src: Path,
@@ -219,7 +257,8 @@ def axiom_audit(
         ]
     try:
         names = audit_targets(mathlib_dir)
-        sweep, samples = _sweep_certificate()
+        sweep, observations = _certificate_bundle()
+        samples = [n for group in observations.values() for n in group]
     except (OSError, ValueError, OverflowError) as exc:
         return [f"could not enumerate MathlibProofs statements: {exc}"]
     body = "import MathlibProofs\n" + sweep + "".join(f"#print axioms {n}\n" for n in names + samples)
@@ -258,7 +297,7 @@ def axiom_audit(
         data = {
             "allowed": sorted(ALLOWED_AXIOMS),
             "theorems": {n: dependencies[n] for n in names},
-            "sweep": {n: dependencies[n] for n in samples},
+            **{key: {n: dependencies[n] for n in group} for key, group in observations.items()},
         }
         # Retain the prover's own dependency statements for offline comparison.
         report.with_suffix(".txt").write_text(out, encoding="utf-8")

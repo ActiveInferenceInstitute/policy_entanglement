@@ -34,7 +34,7 @@ from .bernoulli_toy import (
     optimal_lambda,
     symmetric_mean_field_prior,
 )
-from .coupling import coupling_log_weight, entangled_log_weight_affine_in_lambda
+from .coupling import coupling_log_weight, entangled_log_weight_affine_in_lambda, entangled_posterior
 from .decomposition import (
     coupling_pays_for_itself,
     entanglement_decomposition_rhs,
@@ -301,6 +301,30 @@ class DecompositionSweepPoint:
     residual: float
     lhs: float
     rhs_total: float
+
+
+@dataclass(frozen=True)
+class _CostExample:
+    priors: list[NDArray[np.float64]]
+    costs: list[NDArray[np.float64]]
+    habit: NDArray[np.float64]
+    preference: NDArray[np.float64]
+    gamma: float
+    point: DecompositionSweepPoint
+
+
+def _cost_example() -> _CostExample:
+    """Measure both sides at the nonzero-cost law in PolicyEnergy.lean."""
+    priors = [np.array([1 / 4, 3 / 4]) for _ in range(2)]
+    costs = [np.array([1 / 8, 1 / 4]) for _ in range(2)]
+    habit = np.array([[1 / 2, 1 / 8], [-1 / 8, 1 / 2]])
+    preference = np.array([[3 / 32, 7 / 64], [3 / 64, 1 / 16]])
+    gamma, lam = 8.0, 8.0
+    args = (priors, costs, habit, preference, gamma, lam)
+    q = entangled_posterior(*args, strict_positive_marginals=True)
+    lhs = float(free_energy_against_entangled_prior(q, *args))
+    rhs = float(entanglement_decomposition_rhs(q, *args).total)
+    return _CostExample(priors, costs, habit, preference, gamma, DecompositionSweepPoint(lam, abs(lhs - rhs), lhs, rhs))
 
 
 def decomposition_sweep_points(grid: SweepGrid) -> list[DecompositionSweepPoint]:

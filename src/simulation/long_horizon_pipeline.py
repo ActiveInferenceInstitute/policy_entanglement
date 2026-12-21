@@ -6,6 +6,7 @@ import argparse
 import csv
 import json
 import os
+import sys
 import time
 from pathlib import Path
 
@@ -133,9 +134,15 @@ def run_long_horizon_pipeline(project_root: Path) -> int:
     return 0
 
 
+def trajectory_main(argv: list[str] | None = None) -> int:
+    """Expose the sampled and fit commands without assuming a source checkout."""
+    args = sys.argv[1:] if argv is None else argv
+    return run_long_horizon_cli(Path.cwd(), args or ["--help"])
+
+
 def run_long_horizon_cli(project_root: Path, argv: list[str]) -> int:
     """Run the production workflow or create and analyze a separate sampled trace."""
-    parser = argparse.ArgumentParser(description="Run without arguments for the configured long-horizon figures.")
+    parser = argparse.ArgumentParser(description="Create a sampled trajectory or fit a saved trajectory.")
     commands = parser.add_subparsers(dest="command")
     sampled = commands.add_parser(
         "sampled",

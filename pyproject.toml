@@ -19,7 +19,8 @@ build-backend = "setuptools.build_meta"
 name = "actinf_policy_entanglement_lean"
 version = "0.3.0"
 description = "Tunable mean-field deformation framework for multi-stream policy ensembles in active inference (Lean 4 + Python companion + pymdp POMDP harness)."
-license = { text = "MIT" }
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [
     {name = "Daniel Ari Friedman", email = "daniel@activeinference.institute"},
 ]
@@ -30,6 +31,12 @@ dependencies = [
     "matplotlib>=3.7.0",
     "pyyaml>=6.0",  # used by src/manuscript/registry.py
 ]
+
+[project.scripts]
+policy-lab = "dashboard_types.lab:lab_main"
+inference-studio = "dashboard_types.studio:studio_main"
+policy-viewer = "dashboard_types.viewer_pair:main"
+policy-trajectory = "simulation.long_horizon_pipeline:trajectory_main"
 
 [project.optional-dependencies]
 # Kept for `pip install -e .[dev]` consumers; mirrors the dev group.

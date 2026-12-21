@@ -378,6 +378,10 @@ def _validate_coverage_details(detail: dict[str, Any], label: str, source_lines:
 
 def _validate_coverage_scope(project_root: Path, path: Path) -> None:
     """Require branch measurements for every source module subject to the gate."""
+    from coverage import Coverage
+    from coverage.exceptions import CoverageException
+    from coverage.python import PythonFileReporter
+
     data = json.loads(path.read_text(encoding="utf-8"))
     meta = data.get("meta")
     if not isinstance(meta, dict) or meta.get("branch_coverage") is not True:
@@ -423,10 +427,31 @@ def _validate_coverage_scope(project_root: Path, path: Path) -> None:
             raise ValueError(f"inconsistent branch coverage for {label}")
         return values
 
+    config = project_root / "pyproject.toml"
+    # Parse source with the same branch and exclusion rules as the locked
+    # coverage reporter. No measured data file is loaded or written.
+    inspector = Coverage(config_file=str(config) if config.exists() else False, data_file=None, branch=True)
     totals = [0] * len(fields)
     for name, detail in files.items():
         measured = counts(detail.get("summary") if isinstance(detail, dict) else None, name)
         _validate_coverage_details(detail, name, len((project_root / name).read_bytes().splitlines()))
+        try:
+            source = PythonFileReporter(str(project_root / name), inspector)
+            exits = source.exit_counts()
+            possible = {(i, j) for i, j in source.arcs() if exits.get(i, 0) > 1}
+            excluded = source.excluded_lines()
+            optional = source.no_branch_lines()
+            required = {(i, j) for i, j in possible if i not in optional and j not in excluded}
+            reported = {(i, j) for field in ("executed_branches", "missing_branches") for i, j in detail[field]}
+            statements = (set(detail["executed_lines"]) - excluded) | set(detail["missing_lines"])
+            if (
+                statements != source.lines()
+                or set(detail["excluded_lines"]) != excluded
+                or not required <= reported <= possible
+            ):
+                raise ValueError(f"coverage statements or branch arcs disagree with source for {name}")
+        except CoverageException as exc:
+            raise ValueError(f"could not derive coverage arcs for {name}") from exc
         totals = [a + b for a, b in zip(totals, measured, strict=True)]
     if totals != counts(data.get("totals"), "totals"):
         raise ValueError("coverage.json totals disagree with measured modules")
@@ -525,7 +550,10 @@ def write_fresh_test_results(
 def count_invariants(invariants_path: Path) -> tuple[int, int] | None:
     if not invariants_path.exists():
         return None
-    txt = invariants_path.read_text(encoding="utf-8")
+    return _invariant_counts(invariants_path.read_text(encoding="utf-8"))
+
+
+def _invariant_counts(txt: str) -> tuple[int, int] | None:
     summaries = re.findall(r"(?m)^summary:[ \t]+(\d+) */ *(\d+) +passed(?:, +(\d+) +failed)?[ \t]*$", txt)
     if len(summaries) != 1:
         return None
@@ -548,9 +576,12 @@ def embedded_git_rev(invariants_path: Path) -> str | None:
     """
     if not invariants_path.exists():
         return None
-    txt = invariants_path.read_text(encoding="utf-8")
-    m = re.search(r"(?m)^git rev:\s*(\S+)\s*$", txt)
-    return m.group(1) if m else None
+    return _invariant_revision(invariants_path.read_text(encoding="utf-8"))
+
+
+def _invariant_revision(txt: str) -> str | None:
+    rows = [line.removeprefix("git rev:").strip() for line in txt.splitlines() if line.startswith("git rev:")]
+    return rows[0] if len(rows) == 1 and len(rows[0].split()) == 1 else None
 
 
 def current_short_head(project_root: Path) -> str | None:

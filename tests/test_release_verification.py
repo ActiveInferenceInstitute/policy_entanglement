@@ -1,8 +1,7 @@
 """Exercise saved-release checks with a temporary Git repository and real files.
 
 The fixture is a small example of the persisted report formats. It uses the
-production readiness and manifest writers. The probe never launches Lean,
-Pandoc or the repository's full regression suite.
+production readiness and manifest writers. The committed-paper tests use real Pandoc and Poppler when provisioned.
 """
 
 from __future__ import annotations
@@ -18,7 +17,7 @@ import pytest
 from PIL import Image
 
 from gates.regression_pytest import CRITICAL_COVERAGE_MODULES, _file_digest, _pytest_arguments, _source_digest
-from lean.mathlib_proofs_gate import ALLOWED_AXIOMS, _sweep_certificate, audit_targets
+from lean.mathlib_proofs_gate import ALLOWED_AXIOMS, _certificate_bundle, audit_targets
 from manuscript.readiness import write_release_readiness
 from manuscript.readiness_audit import current_run_budget
 from orchestration import run_all
@@ -51,7 +50,9 @@ def _stages() -> list[StageSummary]:
     return [StageSummary(script=name, duration_s=0.5, returncode=0) for name in run_all._release_scripts()]
 
 
-def _publish(root: Path, source: tuple[str, str] | None, stages: list[StageSummary] | None = None) -> Path:
+def _publish(
+    root: Path, source: tuple[str, str] | tuple[str, str, str] | None, stages: list[StageSummary] | None = None
+) -> Path:
     return write_manifest(
         project_root=root,
         hash_all=True,
@@ -96,6 +97,14 @@ def _coverage(percent: float = 97.5) -> dict:
     }
 
 
+def _record_pair(root: Path, name: str) -> None:
+    from dashboard_types.viewer_pair import _record
+
+    data = (root / f"output/data/{name}.json").read_bytes()
+    page = (root / f"output/web/{name}.html").read_bytes()
+    (root / f"output/data/{name}.pair.json").write_bytes(_record(name, data, page))
+
+
 def _reports(root: Path) -> None:
     reports = root / "output/reports"
     revision = _git(root, "rev-parse", "--short", "HEAD")
@@ -106,6 +115,13 @@ def _reports(root: Path) -> None:
     _write(
         root / "output/data/dashboard_payload.json",
         {
+            "title": "Dashboard",
+            "subtitle": "",
+            "project": "Test",
+            "controls": [],
+            "panels": [],
+            "generated_utc": "2026-01-01T00:00:00Z",
+            "git_dirty": False,
             "git_rev": revision,
             "invariants": [{"name": "normalized", "passed": True}, {"name": "finite", "passed": True}],
         },
@@ -124,6 +140,7 @@ def _reports(root: Path) -> None:
             control_count=0,
             invariant_count=2,
             bundle_json=bundle,
+            _snapshot=("2026-01-01T00:00:00Z", revision, False),
         ),
     )
     from dataclasses import asdict
@@ -145,13 +162,15 @@ def _reports(root: Path) -> None:
     ):
         _write(root / f"output/data/{name}.json", payload)
         _write(root / f"output/web/{name}.html", render(payload))
-    sweep, samples = _sweep_certificate()
+        _record_pair(root, name)
+    sweep, observations = _certificate_bundle()
+    samples = [n for group in observations.values() for n in group]
     _write(
         reports / "mathlib_axioms.json",
         {
             "allowed": sorted(ALLOWED_AXIOMS),
             "theorems": {name: [] for name in audit_targets(root / "lean/MathlibProofs")},
-            "sweep": {name: ["propext"] for name in samples},
+            **{key: {name: ["propext"] for name in group} for key, group in observations.items()},
         },
     )
     _write(reports / "IsingSweep.lean", "import MathlibProofs\n" + sweep)
@@ -250,18 +269,23 @@ def _manuscript(root: Path) -> None:
 def recorded(tmp_path_factory: pytest.TempPathFactory) -> Path:
     root = tmp_path_factory.mktemp("recorded")
     for name in (
+        ".gitignore",
         "pyproject.toml",
         "scripts/_bootstrap.py",
         "scripts/gate.py",
         "scripts/run_all.py",
         "docs/manuscript/preamble.md",
         "docs/manuscript/config.yaml",
+        "docs/manuscript/figures/cover.png",
         "lean/MathlibProofs/MathlibProofs.lean",
         "lean/MathlibProofs/lakefile.lean",
     ):
         (root / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(PROJECT / name, root / name)
-    _write(root / "docs/manuscript/0A_abstract.md", "# Abstract {#sec:abstract}\n")
+    _write(
+        root / "docs/manuscript/0A_abstract.md",
+        "# Abstract {#sec:abstract}\n\nThis short example discusses the effect of coupling on complete policies.\n",
+    )
     (root / "docs/manuscript/00_abstract.md").symlink_to("0A_abstract.md")
     _write(root / "docs/manuscript/refs/labels.yaml", {"figures": {"example": {"path": "output/figures/one.png"}}})
     _write(root / "docs/manuscript/refs/citations.yaml", {})
@@ -384,6 +408,7 @@ def test_rehashing_an_incomplete_inventory_does_not_qualify(release: Path, path:
         ("release_readiness", "pdf", {"pages": 0}, "PDF evidence"),
         ("release_readiness", "artifacts", {"pipeline_manifest_present": False}, "final manifest"),
         ("mathlib_axioms", "theorems", {}, "incomplete Mathlib"),
+        ("mathlib_axioms", "cost", {}, "incomplete Mathlib cost"),
         ("mathlib_axioms", "sweep", {"Sweep.point0": ["unknown"]}, "unexpected Mathlib axiom"),
         ("mathlib_axioms", "allowed", ["unknown"], "axiom policy"),
     ],
@@ -1097,3 +1122,350 @@ def test_verifier_uses_checkout_assets_and_requires_one_bundle(release: Path, ch
     _publish(release, _source_identity(release))
     with pytest.raises(ValueError, match="unique data bundle|current viewer"):
         run_all.verify_release(release)
+
+
+@pytest.mark.parametrize("name", ["policy_lab", "inference_studio"])
+@pytest.mark.parametrize(
+    "extra",
+    [
+        '<script id="data" type="application/json">{}</script>',
+        "<SCRIPT type='application/json' ID='data'>{}</SCRIPT>",
+        "<div id=data></div>",
+        '<script type="application/json" id="d&#97;ta">{}</script>',
+    ],
+)
+def test_resealed_viewer_rejects_any_second_data_element(release: Path, name: str, extra: str) -> None:
+    from dashboard_types.portable import _render_viewer
+    from orchestration.release import _VIEWERS
+
+    directory, modules = _VIEWERS[name]
+    root = release / "src/dashboard_types" / directory
+    asset = root / "index.html"
+    marker = '<script type="application/json" id="data">'
+    _write(asset, asset.read_text().replace(marker, extra + marker))
+    bundle = json.loads((release / f"output/data/{name}.json").read_bytes())
+    _write(release / f"output/web/{name}.html", _render_viewer(bundle, root, modules))
+    _record_pair(release, name)
+    _publish(release, _source_identity(release))
+    with pytest.raises(ValueError, match="unique data bundle"):
+        run_all.verify_release(release)
+
+
+@pytest.mark.parametrize("name", ["policy_lab", "inference_studio"])
+def test_one_json_element_accepts_markup_text_and_reordered_attributes(release: Path, name: str) -> None:
+    from dashboard_types.portable import _render_viewer
+    from orchestration.release import _VIEWERS
+
+    directory, modules = _VIEWERS[name]
+    root = release / "src/dashboard_types" / directory
+    asset = root / "index.html"
+    _write(asset, asset.read_text().replace('type="application/json" id="data"', "id='data' type='application/json'"))
+    data = release / f"output/data/{name}.json"
+    bundle = json.loads(data.read_bytes())
+    bundle["note"] = '</script><span id="data">Example only</span>'
+    _write(data, bundle)
+    _write(release / f"output/web/{name}.html", _render_viewer(bundle, root, modules))
+    _record_pair(release, name)
+    _publish(release, _source_identity(release))
+    assert run_all.verify_release(release)["release_verified"]
+
+
+@pytest.mark.parametrize("failure", ["jump", "missed", "removed", "extra"])
+def test_resealed_evidence_requires_possible_source_arcs_and_exact_proof_transcript(
+    release: Path, failure: str
+) -> None:
+    reports = release / "output/reports"
+    if failure in ("jump", "missed"):
+        path = reports / "coverage.json"
+        evidence = json.loads(path.read_bytes())
+        detail = next(iter(evidence["files"].values()))
+        if failure == "jump":
+            detail["executed_branches"][0] = [2, 30]
+        else:
+            detail["missing_branches"][0] = [26, 5]
+        _write(path, evidence)
+        tests = reports / "test_results.json"
+        _write(tests, {**json.loads(tests.read_bytes()), "coverage_sha256": _file_digest(path)})
+    else:
+        path = reports / "mathlib_axioms.txt"
+        if failure == "extra":
+            path.write_text(path.read_text() + "'Unrelated' does not depend on any axioms\n")
+        else:
+            path.write_text(path.read_text().replace("'CostObservation.measured' depends on axioms: [propext]", ""))
+    _publish(release, _source_identity(release))
+    with pytest.raises(ValueError, match="coverage|axiom transcript"):
+        run_all.verify_release(release)
+
+
+def _head(root: Path) -> str:
+    return _git(root, "rev-parse", "HEAD")
+
+
+@pytest.mark.parametrize("damage", ["blob", "assumed", "index", "mode", "link", "ignored", "extra", "generated"])
+def test_clean_release_directly_checks_commit_bytes_even_when_snapshot_is_coherent(release: Path, damage: str) -> None:
+    from orchestration.release_provenance import _committed_tree
+
+    commit = _head(release)
+    assert _committed_tree(release, commit) == _git(release, "rev-parse", "HEAD^{tree}")
+    path = "src/viewer/app.js"
+    if damage == "link":
+        alias = release / "docs/manuscript/00_abstract.md"
+        alias.unlink()
+        alias.symlink_to("config.yaml")
+    elif damage == "mode":
+        (release / path).chmod(0o755)
+    elif damage == "generated":
+        _write(release / "docs/manuscript/INDEX.md", "Recomputed index")
+    elif damage in ("extra", "ignored"):
+        _write(release / ("docs/query.c" if damage == "ignored" else "src/measure.txt"), "New input")
+    else:
+        if damage == "assumed":
+            _git(release, "update-index", "--assume-unchanged", path)
+        _write(release / path, "changed")
+        if damage == "index":
+            _git(release, "add", path)
+    # Recomputed working fingerprints cannot promote a working snapshot.
+    _publish(release, _source_identity(release))
+    assert run_all.verify_release(release)["evidence_class"] == "working-snapshot"
+    with pytest.raises(ValueError, match="committed blob|index differs|untracked"):
+        _ReleaseRun.start(release, expected_commit=commit)
+    with pytest.raises(ValueError, match="committed blob|index differs|untracked"):
+        run_all.verify_release(release, expected_commit=commit)
+
+
+def test_legacy_clean_manifest_does_not_imply_committed_or_signed_capture(release: Path) -> None:
+    commit = _head(release)
+    result = run_all.verify_release(release)
+    assert result["producer_authenticated"] is False
+    with pytest.raises(ValueError, match="class mismatch"):
+        run_all.verify_release(release, expected_commit=commit)
+    for invalid in ("", commit[:12], "main"):
+        with pytest.raises(ValueError, match="full lowercase"):
+            run_all.verify_release(release, expected_commit=invalid)
+    with pytest.raises(ValueError, match="selected commit"):
+        run_all.verify_release(release, expected_commit="0" * 40)
+    for flags in [
+        {"producer": "builder"},
+        {"signature": Path("partial")},
+        {"signer_policy": Path("policy")},
+        {"prepare_statement": Path("draft"), "signer_policy": Path("policy"), "producer": "builder"},
+    ]:
+        with pytest.raises(ValueError, match="producer verification requires"):
+            run_all.verify_release(release, expected_commit=commit, **flags)
+
+
+@pytest.mark.parametrize(
+    "step, name",
+    [
+        ("build_dashboard.py", "web/dashboard.html"),
+        ("build_dashboard.py", "data/dashboard_payload.json"),
+        ("build_mathlib_proofs.py", "reports/mathlib_axioms.txt"),
+        ("build_mathlib_proofs.py", "reports/IsingSweep.lean"),
+    ],
+)
+def test_pre_regression_inventory_holds_early_stage_bytes(release: Path, step: str, name: str) -> None:
+    capture = ReleaseInventory()
+    capture.capture_stage(release, step)
+    path = release / "output" / name
+    path.write_bytes(path.read_bytes() + b" ")
+    with pytest.raises(ValueError, match="changed after stage capture"):
+        write_manifest(
+            project_root=release,
+            hash_all=True,
+            provisional=True,
+            release_inventory=capture,
+            run_summary={"stages": _stages(), "total_wall_s": 20.0},
+        )
+    path.unlink()
+    with pytest.raises(ValueError, match="invalid release stage evidence"):
+        capture.capture_stage(release, step)
+
+
+@pytest.mark.parametrize("damage", ["source", "revision"])
+def test_partial_dashboard_rejected_even_before_capture(release: Path, damage: str) -> None:
+    path = release / "output/web/dashboard.html"
+    text = path.read_text()
+    if damage == "source":
+        altered = text.replace("<h2>Panels</h2>", "")
+    else:
+        altered = text.replace("git: <code>", "git: <code>bad")
+    assert altered != text
+    path.write_text(altered)
+    capture = ReleaseInventory()
+    capture.capture_stage(release, "build_dashboard.py")
+    _publish(release, _source_identity(release))
+    with pytest.raises(ValueError, match="complete rendered dashboard"):
+        run_all.verify_release(release)
+
+
+def _text_pdf(release: Path, title: str, body: str) -> None:
+    from matplotlib.figure import Figure
+
+    figure = Figure(figsize=(10.0, 3.0))
+    figure.text(0.04, 0.7, title)
+    figure.text(0.04, 0.35, body)
+    figure.savefig(release / _PDF, format="pdf")
+    shutil.copyfile(release / _PDF, release / "output/pdf/_combined_manuscript.pdf")
+
+
+@pytest.fixture
+def committed(release: Path) -> Path:
+    """Tiny committed paper with real Pandoc conversion and a searchable one-page PDF."""
+    from PIL.PngImagePlugin import PngInfo
+
+    from orchestration.build_pdf import _pandoc_to_tex
+
+    if any(not shutil.which(tool) for tool in ("pandoc", "pandoc-crossref", "pdftotext")):
+        pytest.skip("committed paper verification requires the PDF release toolchain")
+    run = _ReleaseRun.start(release, expected_commit=_head(release))
+    pdf = release / "output/pdf"
+    _text_pdf(
+        release,
+        "Policy Entanglement in Active Inference",
+        "This short example discusses the effect of coupling on complete policies.",
+    )
+    _pandoc_to_tex(
+        combined_md=pdf / "_combined_manuscript.md",
+        combined_tex=pdf / "_combined_manuscript.tex",
+        pdf_dir=pdf,
+        preamble_tex=pdf / "_preamble.tex",
+        source_manuscript=release / "docs/manuscript",
+        project_root=release,
+    )
+    info = PngInfo()
+    info.add_text("project.git_revision", _head(release)[:8])
+    with Image.new("RGB", (16, 16), "white") as image:
+        image.save(release / "output/figures/one.png", pnginfo=info)
+    write_release_readiness(release, runtime_budget=current_run_budget(_stages(), 20.0, manifest_present=True))
+    # Exercise the post-generation check with byte-identical fresh copies in this fixture.
+    for name in run.before:
+        file = release / name
+        file.write_bytes(file.read_bytes())
+    _publish(release, run.finish())
+    return release
+
+
+@pytest.mark.parametrize("damage", ["body", "pdf", "title", "revision", "dirty"])
+def test_commit_bound_verifier_rejects_coherently_resealed_publication(committed: Path, damage: str) -> None:
+    commit = _head(committed)
+    source = (*_source_identity(committed), _git(committed, "rev-parse", "HEAD^{tree}"))
+    failure = "PDF"
+    if damage == "body":
+        tex = committed / "output/pdf/_combined_manuscript.tex"
+        text = tex.read_text()
+        assert "This short example" in text
+        tex.write_text(text.replace("This short example", "Unrelated excerpt"))
+        failure = "TeX differs"
+    elif damage in ("pdf", "title"):
+        _text_pdf(
+            committed,
+            "Unrelated document" if damage == "title" else "Policy Entanglement in Active Inference",
+            "Contents from a completely different study.",
+        )
+        write_release_readiness(committed, runtime_budget=current_run_budget(_stages(), 20.0, manifest_present=True))
+    elif damage == "revision":
+        with Image.new("RGB", (16, 16), "white") as image:
+            image.save(committed / "output/figures/one.png")
+        write_release_readiness(committed, runtime_budget=current_run_budget(_stages(), 20.0, manifest_present=True))
+        failure = "figure revision"
+    else:
+        _write(committed / "temporary.txt", "present at capture")
+        write_release_readiness(committed, runtime_budget=current_run_budget(_stages(), 20.0, manifest_present=True))
+        (committed / "temporary.txt").unlink()
+        failure = "dirty checkout"
+    capture = ReleaseInventory()
+    capture.capture_rendering(committed)
+    _publish(committed, source)
+    with pytest.raises(ValueError, match=failure):
+        run_all.verify_release(committed, expected_commit=commit)
+
+
+def test_external_identity_and_signature_bind_exact_manifest_in_an_independent_clone(
+    committed: Path, tmp_path_factory: pytest.TempPathFactory
+) -> None:
+    import tempfile
+
+    if not shutil.which("ssh-keygen"):
+        pytest.skip("producer verification requires OpenSSH")
+    clone = tmp_path_factory.mktemp("verifier")
+    _git(clone, "clone", "--quiet", "--no-local", str(committed), ".")
+    shutil.copytree(committed / "output", clone / "output", copy_function=shutil.copyfile)
+    commit = _head(committed)
+    producer = "test-builder@example.invalid"
+    args = {"expected_commit": commit, "producer": producer}
+    with pytest.raises(ValueError, match="class mismatch"):
+        run_all.verify_release(clone)
+    with tempfile.TemporaryDirectory(dir=tmp_path_factory.getbasetemp()) as private:
+        work = Path(private)
+        statement = work / "statement.json"
+        summary = run_all.verify_release(committed, **args, prepare_statement=statement)
+        assert summary["evidence_class"] == "committed-tree/v1"
+        assert not summary["producer_authenticated"]
+        contents = json.loads(statement.read_bytes())
+        assert contents["commit"] == commit and contents["tree"] == _git(clone, "rev-parse", "HEAD^{tree}")
+        assert contents["manifest_sha256"] == _file_digest(clone / "output/MANIFEST.md")
+        assert contents["repository"] == "ActiveInferenceInstitute/policy_entanglement"
+        assert contents["producer"] == producer
+        key = work / "throwaway"
+        policy = work / "allowed_signers"
+        subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "test-only", "-f", key], check=True)
+        subprocess.run(
+            ["ssh-keygen", "-Y", "sign", "-f", key, "-n", "policy-entanglement-release-v1", statement],
+            capture_output=True,
+            check=True,
+        )
+        key.unlink()
+        public = key.with_suffix(".pub").read_text()
+        policy.write_text(f"{producer} {public}")
+        signature = statement.with_suffix(".json.sig")
+        options = dict(signer_policy=policy, signature=signature)
+        result = run_all.verify_release(clone, **args, **options)
+        assert result["producer_authenticated"] is True and result["producer"] == producer
+        assert result["evidence_class"] == "authenticated-producer/v1"
+        assert (
+            run_all.main(
+                [
+                    "--verify-release",
+                    "--release-commit",
+                    commit,
+                    "--producer",
+                    producer,
+                    "--signature",
+                    str(signature),
+                    "--signer-policy",
+                    str(policy),
+                ],
+                project_root=clone,
+                scripts_dir=clone / "scripts",
+            )
+            == 0
+        )
+        with pytest.raises(ValueError, match="outside|external"):
+            run_all.verify_release(clone, **args, signer_policy=clone / "output/MANIFEST.md", signature=signature)
+        with pytest.raises(ValueError, match="trusted"):
+            run_all.verify_release(clone, expected_commit=commit, producer="different", **options)
+        policy.write_text(f"* {public}")
+        with pytest.raises(ValueError, match="trusted"):
+            run_all.verify_release(clone, **args, **options)
+        policy.write_text(f"{producer} {public}")
+        # A legitimate second inventory for the same source is a different statement.
+        _write(clone / "output/data/later.json", {"later": True})
+        _publish(clone, (*_source_identity(clone), contents["tree"]))
+        with pytest.raises(ValueError, match="signature verification failed"):
+            run_all.verify_release(clone, **args, **options)
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["--verify-manifest", "--release-commit", "abc"],
+        ["--only", "build_lean", "--release-commit", "abc"],
+        ["--producer", "builder"],
+        ["--dry-run", "--signer-policy", "file"],
+    ],
+)
+def test_provenance_options_never_fall_back_to_inventory_or_partial_plan(tmp_path: Path, args: list[str]) -> None:
+    with pytest.raises(SystemExit) as rejected:
+        run_all.main(args, project_root=tmp_path, scripts_dir=tmp_path / "scripts")
+    assert rejected.value.code == 2
+    assert not (tmp_path / "output").exists()

@@ -294,3 +294,14 @@ def run_captured_bounded(cmd: list[str], *, cwd: Path, env: dict[str, str] | Non
   `from manuscript.registry import …`. `pythonpath` is set to `src/`
   (see `pyproject.toml`); intra-subpackage imports use the relative
   form (`from .joint_dist import …` inside `src/lean/coupling.py`).
+
+### Paired viewer files
+
+Use [verify_viewer_pair](../../src/dashboard_types/viewer_pair.py)
+with an output directory and viewer name to read a matching JSON object
+and HTML string under a shared lock. `recover_viewer_pair` takes the same
+arguments and obtains an exclusive lock before recovering an interrupted
+publication. It returns `True` when the recovered pair verifies and
+`False` if no generation has been committed. It raises on damaged
+evidence. For installed commands and sharing precautions, see the
+[Studio guide](../guides/inference_studio.md).

@@ -221,7 +221,7 @@ def _run_parallel_batch(
 
 def build_parser() -> argparse.ArgumentParser:
     """Build the orchestrator argparse parser (extracted for testing)."""
-    parser = argparse.ArgumentParser(description="Run every project script end-to-end.")
+    parser = argparse.ArgumentParser(description="Run every project script end-to-end.", allow_abbrev=False)
     parser.add_argument(
         "--skip",
         action="append",
@@ -292,6 +292,11 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Record or require SHA-256 digests even for artifacts larger than 8 MiB.",
     )
+    parser.add_argument("--release-commit", metavar="SHA", help="Require a clean full release at this exact commit.")
+    parser.add_argument("--producer", help="Independently selected OpenSSH principal for a committed release.")
+    parser.add_argument("--signer-policy", type=Path, help="External allowed_signers file with one trusted key.")
+    parser.add_argument("--signature", type=Path, help="Detached OpenSSH signature on the release statement.")
+    parser.add_argument("--prepare-statement", type=Path, help="Write a new, unsigned statement outside Git.")
     return parser
 
 
@@ -319,19 +324,35 @@ def _release_scripts() -> tuple[str, ...]:
     return _plan(args).scripts
 
 
-def verify_release(project_root: Path) -> dict[str, object]:
+def verify_release(
+    project_root: Path,
+    *,
+    expected_commit: str | None = None,
+    producer: str | None = None,
+    signer_policy: Path | None = None,
+    signature: Path | None = None,
+    prepare_statement: Path | None = None,
+) -> dict[str, object]:
     """Require the exact current release schedule and its corroborating evidence."""
     try:
-        return _verify_release(project_root, _release_scripts())
+        return _verify_release(
+            project_root,
+            _release_scripts(),
+            expected_commit=expected_commit,
+            producer=producer,
+            signer_policy=signer_policy,
+            signature=signature,
+            prepare_statement=prepare_statement,
+        )
     except (IndexError, KeyError, TypeError, AttributeError, OverflowError) as exc:
         raise ValueError(f"malformed release evidence: {exc}") from exc
 
 
-def _execute(plan: PipelinePlan, *, project_root: Path, scripts_dir: Path) -> int:
+def _execute(plan: PipelinePlan, *, project_root: Path, scripts_dir: Path, expected_commit: str | None = None) -> int:
     release = None
     if plan.hash_all and plan.scripts == _release_scripts():
         try:
-            release = _ReleaseRun.start(project_root)
+            release = _ReleaseRun.start(project_root, expected_commit=expected_commit)
         except (OSError, ValueError) as exc:
             print(f"Release preflight failed: {exc}", file=sys.stderr)
             return 1
@@ -388,9 +409,11 @@ def _execute(plan: PipelinePlan, *, project_root: Path, scripts_dir: Path) -> in
                 print(f"!!! {result.script} exited with code {rc}", file=sys.stderr)
             else:
                 try:
-                    check_stage_outputs(project_root, [result.script])
-                    if inventory is not None and result.script == "build_pdf.py":
-                        inventory.capture_rendering(project_root)
+                    check_stage_outputs(project_root, [result.script], fresh=True)
+                    if inventory is not None:
+                        inventory.capture_stage(project_root, result.script)
+                        if result.script == "build_pdf.py":
+                            inventory.capture_rendering(project_root)
                 except (OSError, ValueError) as exc:
                     print(f"!!! {exc}", file=sys.stderr)
                     rc = 1
@@ -435,6 +458,12 @@ def main(
     """Validate options before running a stage or touching output/."""
     parser = build_parser()
     args = parser.parse_args(argv)
+    if not args.verify_release and any(
+        item is not None for item in (args.producer, args.signer_policy, args.signature, args.prepare_statement)
+    ):
+        parser.error("producer options require --verify-release")
+    if args.release_commit is not None and args.verify_manifest:
+        parser.error("--release-commit requires full release verification")
     if args.verify_manifest or args.verify_release:
         option = "--verify-release" if args.verify_release else "--verify-manifest"
         if (
@@ -449,7 +478,14 @@ def main(
             parser.error(f"{option} cannot be combined with pipeline selection or execution options")
         try:
             report = (
-                verify_release(project_root)
+                verify_release(
+                    project_root,
+                    expected_commit=args.release_commit,
+                    producer=args.producer,
+                    signer_policy=args.signer_policy,
+                    signature=args.signature,
+                    prepare_statement=args.prepare_statement,
+                )
                 if args.verify_release
                 else verify_manifest(project_root, hash_all=args.hash_all)
             )
@@ -463,6 +499,10 @@ def main(
         plan = _plan(args)
     except ValueError as exc:
         parser.error(str(exc))
+    if args.release_commit is not None and not (
+        plan.write_manifest and plan.hash_all and plan.scripts == _release_scripts()
+    ):
+        parser.error("--release-commit requires the complete --with-pdf --with-mathlib --hash-all workflow")
     if args.dry_run:
         preview = plan.as_dict()
         preview["release_candidate"] = plan.hash_all and plan.scripts == _release_scripts()
@@ -475,7 +515,7 @@ def main(
     if missing:
         print(f"Missing stage scripts: {', '.join(missing)}", file=sys.stderr)
         return 1
-    return _execute(plan, project_root=project_root, scripts_dir=scripts_dir)
+    return _execute(plan, project_root=project_root, scripts_dir=scripts_dir, expected_commit=args.release_commit)
 
 
 __all__ = [

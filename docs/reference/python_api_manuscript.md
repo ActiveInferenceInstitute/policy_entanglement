@@ -600,7 +600,7 @@ explicitly named late reports and captures. `parse_stage_timings` rejects
 ambiguous timing evidence. `check_stage_outputs` requires the page and
 JSON sidecar for each selected interactive viewer. A successful full
 release includes a `release_source` pair containing the full commit and
-the tracked input digest. `verify_manifest` reads the inventory without
+the tracked input digest. A committed release adds the validated tree ID as the third field. `verify_manifest` reads the inventory without
 writing files and returns counts of stages, digest checks and size checks.
 It raises `ValueError` for inconsistent evidence or `OSError` for unreadable
 or unsupported entries.
@@ -633,6 +633,10 @@ each audited theorem's dependencies from `output/reports/mathlib_axioms.txt`
 and recomputes the numerical Float residual report. This compares the
 ledger with the saved Lean transcript without running Lean again.
 
+Choose the [evidence class](../guides/gate.md#choose-the-evidence-class-before-verification)
+before interpreting `evidence_class` and `producer_authenticated`.
+An external signer policy and signature are required to verify the
+producer. Preparing an unsigned statement does not authenticate it.
 Success returns `release_verified=True` plus the commit, input
 digest, test and inventory counts and coverage. Invalid records raise
 `ValueError`. File access failures may raise `OSError`. See the
@@ -640,7 +644,10 @@ digest, test and inventory counts and coverage. Invalid records raise
 
 ```python
 from orchestration.run_all import verify_release
-def verify_release(project_root: Path) -> dict[str, object]
+def verify_release(project_root: Path, *, expected_commit: str | None = None,
+                   producer: str | None = None, signer_policy: Path | None = None,
+                   signature: Path | None = None,
+                   prepare_statement: Path | None = None) -> dict[str, object]
 ```
 
 ### `orchestration/release_documents.py`
