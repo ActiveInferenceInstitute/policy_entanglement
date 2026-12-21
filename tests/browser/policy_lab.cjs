@@ -13,10 +13,14 @@ async function checkLab(browser) {
     page.on("pageerror", error => errors.push(error.message));
     page.on("console", msg => { if (msg.type() === "error") errors.push(msg.text()); });
     page.on("request", req => requests.push(req.url()));
-    const file = pathToFileURL(path.resolve(__dirname, "../../output/web/policy_lab.html")).href;
+    const output = path.resolve(process.argv[2] || path.resolve(__dirname, "../../output"));
+    const file = pathToFileURL(path.join(output, "web", "policy_lab.html")).href;
     await page.goto(file);
     const text = selector => page.locator(selector).textContent();
+    assert.equal(await page.locator('[id="data"]').count(), 1);
+    assert.equal(await page.locator('script#data[type="application/json"]').count(), 1);
     const bundle = JSON.parse(await text("#data"));
+    assert.deepEqual(bundle, JSON.parse(await fs.readFile(path.join(output, "data", "policy_lab.json"), "utf8")));
     assert.equal(await page.evaluate(() => commandNumber(1e34)), "9999999999999999455752309870428160");
     assert.equal(await page.evaluate(() => commandNumber(-1e34)), "-9999999999999999455752309870428160");
     const replay = await page.evaluate(() => replayCommand("custom", {steps:3,stop:4}, {target:-1e-7}));

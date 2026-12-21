@@ -82,7 +82,14 @@ For a saved `sampled-rollout/v1` file, ordinary replay checks its
 generating model, random draws and environment dynamics, taking the
 recorded agent policy marginals as given. It works without the simulation
 extra. `--verify-agent` additionally checks the agent inference with the
-recorded package versions. The recorded generating strength is used for
+recorded package versions and the pinned `inferactively-pymdp==1.0.5`.
+The header and each trajectory's `replay` object distinguish
+`recorded_marginals` (ordinary) from `regenerated_agent` (strict).
+Only strict replay fills `verified_agent`. It also sets `agent_verified`
+after the regenerated trace matches. A coherent replacement of the base
+probabilities and all their downstream results can pass ordinary replay.
+Neither mode identifies the person who supplied the data.
+The recorded generating strength is used for
 replay and comparison. The estimator uses the observed choices and
 history-specific base policies. The JSON input limit is 16 MiB and the
 viewer accepts at most 4,096 decisions.
@@ -128,21 +135,56 @@ rescaling of λ leaves the law unchanged.
 
 ## Export and verify
 
-The Studio and Lab commands require distinct, regular destinations
-for the page and sidecar. Neither may alias an input. They stage both
-files before replacing either one and roll back the sidecar on a page
-replacement error. On POSIX systems the commands create owner-only
-files and respect tighter owner permissions on existing files. Explicitly
-review permissions when sharing the results. Use a dedicated directory
-with a single writer.
-Each rename is atomic, but a crash or a concurrent reader can still
-expose a mixed pair. Verify the saved bundle before distributing it.
+Use a dedicated, private local POSIX directory. Both viewers keep the
+existing `web/<name>.html` and `data/<name>.json` paths. Publication
+occurs when the writer atomically replaces `data/<name>.pair.json` with
+both SHA-256 digests. A directory lock serializes cooperating writers and
+readers. Each file starts owner-only and honors a stricter existing mode.
+Destinations must be distinct regular files and cannot alias inputs.
+The first update of an intact legacy pair checks the embedded JSON and
+records its digests. A lone legacy file needs review in a separate directory.
+
+### Recover an interrupted export
+
+Read both files together with `verify_viewer_pair` from
+[`dashboard_types.viewer_pair`](../../src/dashboard_types/viewer_pair.py)
+or check the saved generation with the first command below. A file browser
+opening two paths independently can observe an in-progress replacement.
+Use the second command after a process crash. Substitute `policy_lab` for
+the Lab.
+
+```bash
+uv run --no-sync python -m dashboard_types.viewer_pair inference_studio --output-dir work/path
+uv run --no-sync python -m dashboard_types.viewer_pair inference_studio --output-dir work/path --recover
+```
+
+Preserve both hidden `.<name>.publish` directories until recovery finishes.
+These private directories are reserved for the writer. It marks each
+transaction with an empty `viewer-pair-v1` file and refuses to clean up
+unrecognized contents.
+Before the commit point, recovery restores the previous pair from checked
+backups. An interrupted first write has no prior pair. After cleaning
+up, the command exits with code 2 and asks you to rerun the export.
+After the commit point recovery keeps the new
+generation. A new export attempts recovery under the same lock. If a
+digest disagrees without an intact transaction, preserve the files for
+inspection and regenerate from the original inputs in a fresh directory.
+The record detects mixed generations. It offers no producer authentication
+or long-term backup. Use local filesystems with directory locks, hard
+links and atomic replacement.
+
+### Review before sharing
 
 **Export** saves a profile CSV, a checkpoint CSV, the compact input JSON,
 the normalized observations CSV when applicable, or the entire study.
-All inputs are embedded, including individual observations and any
-recorded latent states. Treat the HTML and JSON as sensitive whenever
-the original data are sensitive.
+Both HTML and JSON contain the complete input. For trajectories,
+`input_json` includes `rollout.steps` with `sampled_actions`,
+`observations`, `latent_states`, filtered beliefs and base marginals.
+`evidence` also identifies individual choices. For independent data
+`csv` contains each observed tuple. Keep exports, downloads and temporary
+backups under the input's access restrictions. Review permissions and
+consent before sharing. Generate a separate approved summary if the
+recipient should see only aggregate results.
 
 The `inference-studio/v1` sidecar contains the shared `grid` and a map
 of `cases`. Each case stores `input_json`, its SHA-256 digest, checkpoint

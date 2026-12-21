@@ -16,11 +16,34 @@ async function check(browser) {
     if (m.type() === "error") errors.push(m.text());
   });
   page.on("request", (req) => requests.push(req.url()));
-  const file = pathToFileURL(path.resolve(__dirname, "../../output/web/inference_studio.html")).href;
+  const output = path.resolve(process.argv[2] || path.resolve(__dirname, "../../output"));
+  const file = pathToFileURL(path.join(output, "web", "inference_studio.html")).href;
   await page.goto(file);
   const text = (id) => page.locator("#" + id).textContent();
+  assert.equal(await page.locator('[id="data"]').count(), 1);
+  assert.equal(await page.locator('script#data[type="application/json"]').count(), 1);
   const data = JSON.parse(await text("data"));
+  assert.deepEqual(data, JSON.parse(await fs.readFile(path.join(output, "data", "inference_studio.json"), "utf8")));
   assert.equal(data.schema, "inference-studio/v1");
+  if (process.argv[3]) {
+    const mode = process.argv[3];
+    assert.deepEqual(Object.keys(data.cases), ["path"]);
+    assert.equal(data.cases.path.replay.mode, mode);
+    if (mode === "regenerated_agent") {
+      assert.equal(data.cases.path.agent_verified, true);
+      assert.match(await text("kind"), /Strict replay · inferactively-pymdp==1\.0\.5/);
+    } else {
+      assert.equal(mode, "recorded_marginals");
+      assert.equal(data.cases.path.agent_verified, false);
+      assert.match(await text("kind"), /Ordinary replay · supplied base probabilities/);
+    }
+    await page.locator("#step").press("Home");
+    assert.ok((await text("decision")).includes("Action " + data.cases.path.evidence[0].actions.join(" / ")));
+    assert.deepEqual(errors, []);
+    assert.ok(requests.every((url) => url.split("#")[0] === file));
+    console.log("Offline trajectory replay passed for " + mode);
+    return;
+  }
   assert.equal(data.cases.pair.truth_accepted.length, data.cases.pair.checkpoints.length);
   assert.match(await text("source"), /^Seed 17 /);
   assert.match(await text("insight"), data.cases.pair.truth_accepted.at(-1) ? /lies inside/ : /is outside/);
