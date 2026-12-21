@@ -592,6 +592,24 @@ def trace():
     return decode_sampled_trace((Path(__file__).parent / "fixtures" / "sampled_rollout_v1.json").read_bytes())
 
 
+def test_installed_command_defaults_to_help_and_fits_from_cwd(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from simulation.long_horizon_pipeline import trajectory_main
+
+    trace = Path(__file__).parent / "fixtures" / "sampled_rollout_v1.json"
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(SystemExit) as help_requested:
+        trajectory_main([])
+    assert help_requested.value.code == 0
+    assert "sampled,fit" in capsys.readouterr().out
+    assert not list(tmp_path.iterdir())
+    assert trajectory_main(["fit", str(trace), "--profile-points", "3"]) == 0
+    fit = tmp_path / "output/experiments/trajectory_fit_17.json"
+    assert capsys.readouterr().out.strip() == str(fit)
+    assert json.loads(fit.read_bytes())["replay"]["mode"] == "recorded_marginals"
+
+
 def test_recorded_joint_rounding_cannot_shift_the_generating_benchmark(trace) -> None:
     reference = fit_sampled_trace(trace)
     rounded = deepcopy(trace)
@@ -840,3 +858,41 @@ def test_sampled_cli_rejects_nonzero_weights_that_underflow_before_generation(tm
     assert exc.value.code == 2
     assert option in capsys.readouterr().err
     assert not (tmp_path / "output").exists()
+
+
+@pytest.mark.requires_pymdp
+def test_coherent_substituted_base_only_passes_ordinary_replay(live_trace) -> None:
+    """Recompute all descendants of a changed base law, including diagnostics."""
+    from simulation.rollout import Rollout, _advance, _draw_step, _sample_environment, _sampled_generators
+    from simulation.sampled_trace import _model, _report
+
+    path = live_trace["rollout"]
+    transition, emission = live_trace["transition_noise"], live_trace["emission_noise"]
+    spec = _model(transition, emission)
+    rng, draws = _sampled_generators(path["seed"], spec.num_streams())
+    priors = tuple(s.D for s in spec.streams)
+    env = _sample_environment(spec, priors, priors, draws)
+    steps = []
+    for i, row in enumerate(path["steps"]):
+        base = [np.asarray(m) for m in row["mean_field_marginals"]]
+        if i == 0:
+            base[0] = np.array([0.25, 0.75])
+        step = _draw_step(i, spec, env, base, path["lam"], rng)
+        steps.append(step)
+        env = _advance(spec, env, step.sampled_actions, rng, draws)
+    replacement = _report(
+        Rollout(tuple(steps), spec, path["lam"], path["seed"], "sampled"),
+        live_trace["diagnostics"]["tail_window"],
+        transition,
+        emission,
+        live_trace["versions"],
+    )
+    assert replacement != live_trace
+    grid = StudioGrid(profile_points=3)
+    ordinary = trajectory_case(replacement, grid)
+    assert ordinary["replay"]["mode"] == "recorded_marginals"
+    assert ordinary["replay"]["verified_agent"] is None
+    with pytest.raises(ValueError, match="differs from replay"):
+        trajectory_case(replacement, grid, verify_agent=True)
+    strict = trajectory_case(live_trace, grid, verify_agent=True)
+    assert strict["replay"] == {"mode": "regenerated_agent", "verified_agent": "inferactively-pymdp==1.0.5"}

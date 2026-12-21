@@ -19,12 +19,12 @@ from scipy.optimize import brentq
 from scipy.special import logsumexp, softmax
 
 from lean._numeric_json import _canonical_input
-from lean.coupling import _product_parts
+from lean.coupling import _near_tie_correction, _product_parts
 from lean.joint_dist import _as_float64, _check_unmasked, _log_product, mean_field_to_joint
 from lean.observed_inference import likelihood_interval
 
 from . import hyperparameters as H  # noqa: N812
-from .sampled_trace import _number, _validate_trace
+from .sampled_trace import _AGENT_VERSION, _number, _validate_trace
 from .specs import CoupledEnsembleSpec
 
 ArrayF = NDArray[np.float64]
@@ -85,14 +85,20 @@ class _History:
         anchors = np.where(provisional.max(axis=1) == 0, self.indices, provisional.argmax(axis=1))
         support = np.isfinite(self.log_base)
         delta, residual = _contrasts(self.score_terms, support, anchors)
-        logits = self.log_base + lam * delta
+        # Remove the base offset before adding small tilts. Otherwise even
+        # a uniform predictive law can hide a tilt below one ulp of log p.
+        selected = (np.arange(len(anchors)), anchors)
+        logits = (self.log_base - self.log_base[selected][:, None]) + lam * delta
         # The original probabilities preserve exact ties at zero.
         probabilities = self.base_probabilities if lam == 0 else softmax(logits, axis=1)
+        correction = None if lam == 0 else _near_tie_correction(logits, probabilities, probabilities[selected][:, None])
         tails = (probabilities < _MIN_NORMAL) & support
         log_p = None
         if np.any(tails):
             log_p = (logits - logsumexp(logits, axis=1, keepdims=True))[tails]
         weights = np.column_stack((np.where(tails, 1.0, probabilities), probabilities))
+        if correction is not None:
+            weights = np.column_stack((weights, correction, correction))
 
         def values(high: ArrayF, low: ArrayF) -> ArrayF:
             # A probability can underflow before multiplication by a large
@@ -101,7 +107,7 @@ class _History:
                 high = high.copy()
                 with np.errstate(divide="ignore"):
                     high[tails] = np.copysign(np.exp(log_p + np.log(np.abs(high[tails]))), high[tails])
-            return np.column_stack((high, low))
+            return np.column_stack((high, low) if correction is None else (high, low, high, low))
 
         mean = _row_products(weights, values(delta, residual))
         centered = (delta - mean[:, None]) + residual
@@ -328,6 +334,8 @@ def _fit(history: _History, upper: float, points: int, alpha: float) -> dict[str
         "log_mixture": null_likelihood + float(mixture[-1]),
         "mixture_log_gain": float(mixture[-1]),
         "log_threshold": null_likelihood + cutoff,
+        "endpoint_log_margins": [profile[i]["log_gain"] - cutoff for i in (0, -1)],
+        "endpoint_accepted": [profile[i]["log_gain"] >= cutoff for i in (0, -1)],
         "confidence_interval": list(interval),
         "profile": profile,
         "steps": steps,
@@ -419,6 +427,10 @@ def _fit_sampled_trace(
         "schema": "trajectory-fit/v1",
         "trace_sha256": digest.hexdigest(),
         "agent_verified": verify_agent,
+        "replay": {
+            "mode": "regenerated_agent" if verify_agent else "recorded_marginals",
+            "verified_agent": f"inferactively-pymdp=={_AGENT_VERSION}" if verify_agent else None,
+        },
         "seed": rollout["seed"],
         "true_lambda": rollout["lam"],
         "true_in_range": rollout["lam"] <= max_lambda,

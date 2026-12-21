@@ -140,3 +140,45 @@ round to zero, and unrepresentable log weights or moments can raise
 `ValueError`. See the [API](../reference/python_api_lean.md#factor_inferencepy),
 [implementation](../../src/lean/factor_inference.py) and
 [dense parity and chain tests](../../tests/test_factor_inference.py).
+
+## Bound compensated storage
+
+`max_table_entries` and `max_total_entries` count logical cells. The
+planner checks induced cliques and requested outputs separately before
+elimination. A compensated sum can store several binary64 arrays of the
+same shape. Its leading array plus every nonzero rounding level count
+toward a separate hard ceiling of 64 planes. One such clique accumulator
+uses at most `8 * 64 * max_table_entries` bytes of numeric payload.
+For one accumulator per planned clique the corresponding upper bound
+is `8 * 64 * max_total_entries`. Observation accumulators use the row
+limit and the same depth ceiling. These bounds exclude other live sums,
+arrays of probabilities and moments, temporary products, histograms,
+input data, output tables, interpreter overhead and allocator behavior.
+
+Use [expansion_budget](../../src/lean/factor_inference.py) to constrain
+each accumulator further, including during fitting.
+
+```python
+from lean.factor_inference import expansion_budget
+
+with expansion_budget(max_depth=32, max_entries=1_000_000) as usage:
+    result = model.infer(0.75)
+print(usage.peak_depth, usage.peak_entries)
+```
+
+Both metrics include the leading plane. Nested limits all apply.
+Exceeding the plan raises `ValueError`. A depth or expanded-entry
+overrun raises `MemoryError` before retaining the extra plane. A real
+allocation can also fail earlier. Discard the incomplete result, reduce
+the induced width or batch, or allocate sufficient resources on a
+reviewed host. The solver never rounds away a plane to fit a budget.
+
+Run the [resource probe](../../tests/benchmark_factor_resources.py)
+with `PYTHONPATH=src uv run --no-sync python tests/benchmark_factor_resources.py`.
+It fixes the input seed, eliminates chains from one end and stars from
+the center, and checks marginal normalization. It reports elapsed time
+with tracing enabled, peak allocations visible to Python's
+`tracemalloc` during inference, table sizes and the largest residual
+depth after the leading plane. Process resident memory can be higher.
+Retain the JSON with the tested revision and platform. Timing is
+diagnostic and has no pass threshold.

@@ -135,3 +135,42 @@ def test_shifted_policy_law_and_mixture_match_decimal_oracle(case):
     measured = [*fit.relative_profile, *(v.gradient for v in fit.profile), *(v.fisher_information for v in fit.profile)]
     assert_allclose(measured, curve, atol=1e-9, rtol=0)
     assert fit.endpoint_accepted == (curve[0] >= cutoff, curve[points - 1] >= cutoff)
+
+
+def _five_policy_root(exponent, precision):
+    # Differentiating the five raw weights gives 2*d*sinh(d*x) + exp(x).
+    with localcontext() as context:
+        context.prec = precision
+        d = Decimal(2) ** exponent
+        lo, hi = -1 / d, Decimal(0)
+        for _ in range(220):
+            x = (lo + hi) / 2
+            if d * ((d * x).exp() - (-d * x).exp()) + x.exp() > 0:
+                hi = x
+            else:
+                lo = x
+        return (lo + hi) / 2
+
+
+@pytest.mark.parametrize("shift", [-1, 0, 1])
+@pytest.mark.parametrize("exponent", [40, 52])
+def test_five_policy_spacing_and_resolved_root(shift, exponent):
+    import math
+
+    root = _five_policy_root(exponent, 130)
+    assert abs(root - _five_policy_root(exponent, 170)) < Decimal("1e-70")
+    d = 2.0**exponent
+    scores = np.array([d, -d, 1.0, 0.0, 0.0]) + shift * d
+    model = PreparedFactorModel([np.ones(5)], [np.zeros(5)], [CouplingFactor((0,), scores)], 1.0)
+    options = dict(bracket=(-1 / d, 0.0), profile_points=3, max_iterations=130)
+    spacing = math.ulp(float(root))
+    if exponent == 40:
+        assert spacing > 1e-45
+        with pytest.raises(RuntimeError, match=r"lambda_tolerance=1e-45.*spacing="):
+            model.fit([[3]], lambda_tolerance=1e-45, **options)
+    tolerance = max(1e-45, 4 * spacing)
+    fit = model.fit([[3]], lambda_tolerance=tolerance, **options)
+    assert fit.status == "interior"
+    assert abs(Decimal.from_float(fit.lam) - root) <= Decimal.from_float(tolerance)
+    assert abs(fit.gradient) < 1e-12
+    assert fit.profile[-1].gradient == pytest.approx(-0.2, abs=1e-14)

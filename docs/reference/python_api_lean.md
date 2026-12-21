@@ -90,7 +90,10 @@ Both signs of `lam` are allowed. Structural zeros stay excluded.
 The default order minimizes current table size with deterministic ties.
 The limits bound individual and aggregate entries for both induced and
 output tables, checked separately. Invalid or over-budget inputs raise
-`ValueError`.
+`ValueError`. The `expansion_budget(max_depth=64, max_entries=None)`
+context manager yields `ExpansionUsage` with `peak_depth` and `peak_entries`
+for a single expanded sum. Exceeding these additional limits raises
+`MemoryError`. See [storage accounting](../guides/factor_inference.md#bound-compensated-storage).
 
 `ScoreCalibration` contains `lam`, the final `result` (`FactorInference`),
 bisection `iterations`, signed `residual` (mean minus target) and final
@@ -145,6 +148,10 @@ matrix, masked entry (including nested rows) or invalid index raises `ValueError
 | `ObservedFit` | All point fields at the constrained maximum, plus `status`, `bracket`, `iterations` for the maximum search, `n_samples`, `observed_mean_score` and `result` (full `FactorInference`). |
 | `ObservedFit` uncertainty | `alpha`, `profile` (tuple of equally spaced `LikelihoodPoint` values including both endpoints), `log_mixture`, `log_threshold` continuous `confidence_interval` and `endpoint_accepted` (a boolean pair for the lower and upper search limits). |
 
+Supply `ObservedFit.endpoint_log_margins` to `resolve_endpoints` with a
+justified error bound on the differences. It returns `None` for any
+limit that could fall on either side of the cutoff.
+
 `ObservedFit.relative_profile` lists the grid log likelihoods minus the
 fitted log likelihood in profile order. `relative_log_mixture` and
 `relative_log_threshold` use the same origin. These compensated values
@@ -160,6 +167,7 @@ A numerically unresolved grid or gradient raises `ValueError`.
 Bisection exhaustion raises `RuntimeError`.
 
 ```python
+def resolve_endpoints(margins: Sequence[float], *, absolute_error: float) -> tuple[bool | None, bool | None]
 def mixture_log_threshold(log_likelihoods: Sequence[float], alpha: float) -> tuple[float, float]
 def likelihood_interval(log_likelihood: Callable[[float], float], *,
                         bracket: tuple[float, float], mle: float, log_threshold: float,

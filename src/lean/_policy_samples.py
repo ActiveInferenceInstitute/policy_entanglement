@@ -11,7 +11,7 @@ from numbers import Integral
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
-from .factor_inference import _bucket_score, _eliminate, _Model, _Sum
+from .factor_inference import _bucket_score, _check_expansion, _eliminate, _Model, _Sum
 from .joint_dist import _check_unmasked
 
 _Indices = NDArray[np.int64]
@@ -104,7 +104,9 @@ def _parts(*terms: Iterable[float]) -> tuple[float, ...]:
     than its tilt. Keep extracting lower-order parts until none remain.
     """
     parts = [fsum(chain(*terms))]
+    _check_expansion(1, 1)
     while residual := fsum(chain(*terms, (-x for x in parts))):
+        _check_expansion(len(parts) + 1, 1)
         parts.append(residual)
     return tuple(parts)
 
