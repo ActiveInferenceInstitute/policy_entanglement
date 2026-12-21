@@ -58,6 +58,7 @@ from .lean_extract import (
     LeanSnippet,
     load_lean_snippets,
 )
+from .links import rebase_links
 from .registry import Registry, Section
 from .tokens import (
     CITATION_RE,
@@ -416,7 +417,7 @@ def render_sources(
             section_number=file_to_sec.get(src.name),
             file_name=src.name,
         )
-        rendered_texts[src.name] = result.text
+        rendered_texts[src.name] = rebase_links(result.text)
         out[src.name] = result
 
     # Ensure every theorem in the registry has at least one

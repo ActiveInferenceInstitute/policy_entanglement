@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from gates.regression_pytest import run_captured_bounded
+from manuscript.links import validate_staged_links
 
 from .manifest import (
     _MANIFEST_EXCLUDED_FILENAMES,
@@ -410,6 +411,11 @@ def _execute(plan: PipelinePlan, *, project_root: Path, scripts_dir: Path, expec
             else:
                 try:
                     check_stage_outputs(project_root, [result.script], fresh=True)
+                    if result.script == "validate_manuscript.py" and (
+                        "inject_manuscript_variables.py" in plan.scripts
+                        or os.path.lexists(project_root / "output/manuscript")
+                    ):
+                        validate_staged_links(project_root)
                     if inventory is not None:
                         inventory.capture_stage(project_root, result.script)
                         if result.script == "build_pdf.py":
