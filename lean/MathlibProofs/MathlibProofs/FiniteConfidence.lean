@@ -111,4 +111,24 @@ theorem anytime_finite (p : Kernel X) (q : G → Kernel X) (w : G → ℝ)
   have h := crossing_bound p q n [] 1 (fun g => a * w g) (fun g => mul_nonneg ha (hw g))
   rwa [one_mul, ← Finset.mul_sum, hu, mul_one] at h
 
+/-- An observation arrives before the action is drawn. The conditional
+action law may use that observation and the complete earlier history. -/
+def observationActionKernel {O A : Type*} [Fintype O] [Fintype A]
+    (obs : List (O × A) → O → ℝ) (act : List (O × A) → O → A → ℝ)
+    (ho : ∀ h o, 0 ≤ obs h o) (hu : ∀ h, ∑ o, obs h o = 1)
+    (ha : ∀ h o i, 0 ≤ act h o i) (hv : ∀ h o, ∑ i, act h o i = 1) : Kernel (O × A) where
+  prob h z := obs h z.1 * act h z.1 z.2
+  nonneg h z := mul_nonneg (ho h z.1) (ha h z.1 z.2)
+  unit h := by
+    rw [Fintype.sum_prod_type]
+    simp_rw [← Finset.mul_sum, hv, mul_one]
+    exact hu h
+
+/-- For a common positive observation probability, full-step and conditional
+action likelihood comparisons agree, including ties. -/
+theorem observed_step_cutoff (c t p : ℝ) (r q : G → ℝ) (hc : 0 < c) :
+    (∑ g, r g * (c * q g)) ≤ t * (c * p) ↔ (∑ g, r g * q g) ≤ t * p := by
+  simp_rw [mul_left_comm _ c, ← Finset.mul_sum]
+  exact mul_le_mul_iff_right₀ hc
+
 end MathlibProofs.FiniteConfidence
