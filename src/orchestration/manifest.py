@@ -78,6 +78,29 @@ class ReleaseInventory:
     def __init__(self) -> None:
         self._baseline: dict[str, _Artifact] | None = None
         self._rendering: dict[str, _Artifact] | None = None
+        self._early: dict[str, _Artifact] = {}
+
+    def capture_stage(self, project_root: Path, script: str) -> None:
+        """Retain dashboard and proof bytes before the later pipeline stages."""
+        outputs = {
+            "build_dashboard.py": (
+                "web/dashboard.html",
+                "data/dashboard_payload.json",
+                "reports/dashboard_invariants.txt",
+            ),
+            "build_mathlib_proofs.py": (
+                "reports/IsingSweep.lean",
+                "reports/mathlib_axioms.json",
+                "reports/mathlib_axioms.txt",
+            ),
+        }
+        for relative in outputs.get(script, ()):
+            name = f"output/{relative}"
+            path = project_root / name
+            if path.is_symlink() or not path.is_file():
+                raise ValueError(f"invalid release stage evidence: {name}")
+            with path.open("rb") as stream:
+                self._early[name] = _Artifact(path.stat().st_size, hashlib.file_digest(stream, "sha256").hexdigest())
 
     def capture_rendering(self, project_root: Path) -> None:
         """Record the PDF stage's rendered bodies and intermediates before any validator runs."""
@@ -86,6 +109,8 @@ class ReleaseInventory:
     def checkpoint(self, inventory: dict[str, _Artifact], *, provisional: bool) -> None:
         frozen = {name: item for name, item in inventory.items() if name not in _LATE_OUTPUTS}
         if provisional and self._baseline is None:
+            if changed := [name for name, value in self._early.items() if frozen.get(name) != value]:
+                raise ValueError(f"release artifacts changed after stage capture: {changed}")
             if self._rendering is not None:
                 rendered = {name: item for name, item in frozen.items() if name.startswith(_RENDERED_PREFIXES)}
                 if rendered != self._rendering:
@@ -145,13 +170,17 @@ def _inventory(project_root: Path, *, hash_all: bool, rendered_only: bool = Fals
     return inventory
 
 
-def check_stage_outputs(project_root: Path, scripts: Iterable[str]) -> None:
-    """Check each interactive producer's page and sidecar only when selected."""
+def check_stage_outputs(project_root: Path, scripts: Iterable[str], *, fresh: bool = False) -> None:
+    """Require a verified pair from a fresh producer. Older inventories may lack a record."""
     for script in scripts:
         for name in _STUDIO_OUTPUTS.get(script, ()):
             path = project_root / name
             if path.parent.is_symlink() or path.is_symlink() or not path.is_file() or not path.stat().st_size:
                 raise ValueError(f"missing or invalid required {script} output: {name}")
+        if fresh and script in _STUDIO_OUTPUTS:
+            from dashboard_types.viewer_pair import verify_viewer_pair
+
+            verify_viewer_pair(project_root / "output", Path(_STUDIO_OUTPUTS[script][0]).stem)
 
 
 class _VerifiedManifest(NamedTuple):
@@ -165,11 +194,14 @@ class _VerifiedManifest(NamedTuple):
         return {"stages": len(self.stages), "sha256": len(self.inventory) - size_only, "size_only": size_only}
 
 
-def _release_header(commit: str, inputs_sha256: str) -> str:
-    return f"**Release commit**: `{commit}`\n**Tracked inputs SHA-256**: `{inputs_sha256}`"
+def _release_header(commit: str, inputs_sha256: str, tree: str | None = None) -> str:
+    header = f"**Release commit**: `{commit}`\n**Tracked inputs SHA-256**: `{inputs_sha256}`"
+    if tree is not None:
+        header += f"\n**Evidence class**: `committed-tree/v1`\n**Git tree**: `{tree}`"
+    return header
 
 
-def _check_release_seal(text: str, commit: str, inputs_sha256: str) -> None:
+def _check_release_seal(text: str, commit: str, inputs_sha256: str, tree: str | None = None) -> None:
     """Catch accidental changes to the entire document. This is not a signature."""
     if text.count(_RELEASE_SEAL) != 1 or _HASH_ALL not in text.splitlines():
         raise ValueError("missing complete release evidence or full hash policy")
@@ -178,7 +210,9 @@ def _check_release_seal(text: str, commit: str, inputs_sha256: str) -> None:
     actual = hashlib.sha256((before + after).encode("utf-8")).hexdigest()
     if claimed != actual:
         raise ValueError("release manifest checksum mismatch")
-    if not after.startswith(_release_header(commit, inputs_sha256) + "\n\n## Stage timings\n"):
+    if after.count("**Evidence class**:") != int(tree is not None):
+        raise ValueError("release evidence class mismatch. Supply the original --release-commit for a committed build")
+    if not after.startswith(_release_header(commit, inputs_sha256, tree) + "\n\n## Stage timings\n"):
         raise ValueError("release Git commit or tracked inputs have changed")
 
 
@@ -243,7 +277,7 @@ def write_manifest(
     run_summary: dict[str, object],
     hash_all: bool = False,
     provisional: bool = False,
-    release_source: tuple[str, str] | None = None,
+    release_source: tuple[str, str] | tuple[str, str, str] | None = None,
     release_inventory: ReleaseInventory | None = None,
 ) -> Path:
     """Inventory artifacts after the selected stages, retaining the original table layout."""
