@@ -9,16 +9,20 @@ with Pandoc, and runs the local XeLaTeX/BibTeX pass that
 
 from __future__ import annotations
 
+import json
 import re
 import shutil
 import subprocess
 import sys
 from collections.abc import Mapping, Sequence
+from itertools import zip_longest
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 import yaml
 
+from manuscript.links import rebase_links, relative_links
 from manuscript.meta_files import manuscript_bodies, require_current_bodies
 
 COMBINED_STEM = "_combined_manuscript"
@@ -95,13 +99,104 @@ def _discover_manuscript_files(injected_manuscript: Path) -> list[Path]:
 
 def _normalise_render_paths(text: str) -> str:
     """Make rendered links/image paths resolve from ``output/pdf``."""
-    return re.sub(r"\]\((?:\.\./){1,2}output/figures/", "](../figures/", text)
+    return rebase_links(text, for_pdf=True)
 
 
 def _combined_markdown(source_files: Sequence[Path]) -> bytes:
     """Reproduce the exact Pandoc input from the rendered manuscript bodies."""
     blocks = [_normalise_render_paths(path.read_text(encoding="utf-8")).rstrip() for path in source_files]
     return ("\n\n---\n\n".join(blocks) + "\n").encode("utf-8")
+
+
+def _local_url(href: str) -> bool:
+    url = urlsplit(href)
+    return bool(url.path) and not (url.scheme or url.netloc)
+
+
+def _pdf_links(paper: Path) -> list[str]:
+    """Read reachable actions in page order, including file actions omitted by pdfinfo -url."""
+    try:
+        result = subprocess.run(
+            ["qpdf", "--json=2", "--json-key=pages", "--json-key=qpdf", "--json-stream-data=none", str(paper)],
+            check=True,
+            capture_output=True,
+            timeout=30,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise ValueError(f"cannot inspect combined PDF links with qpdf: {exc}") from exc
+    document = json.loads(result.stdout)
+    objects = document["qpdf"][1]
+
+    def resolve(value: Any) -> Any:
+        if isinstance(value, str) and "obj:" + value in objects:
+            return objects["obj:" + value]["value"]
+        return value
+
+    links = []
+    for number, page in enumerate(document["pages"], 1):
+        previous: tuple[str, list[float]] | None = None
+        for ref in resolve(resolve(page["object"]).get("/Annots", [])):
+            annotation = resolve(ref)
+            action = resolve(annotation.get("/A", {}))
+            if action.get("/S") in ("/GoToR", "/Launch"):
+                raise ValueError(f"combined PDF page {number}: unexpected file action {action.get('/F')}")
+            if annotation.get("/Subtype") != "/Link" or action.get("/S") != "/URI":
+                previous = None
+                continue
+            uri = resolve(action["/URI"])
+            if not uri.startswith("u:"):
+                raise ValueError(f"combined PDF page {number}: unreadable URI")
+            href = uri[2:]
+            rect = resolve(annotation["/Rect"])
+            # XeLaTeX emits another rectangle for a link continued on the next
+            # line. Keep repeats on a new page, the same line or later paragraphs.
+            wrapped = False
+            if previous and previous[0] == href:
+                last = previous[1]
+                height = max(last[3] - last[1], rect[3] - rect[1])
+                wrapped = rect[0] <= last[0] and 0 < last[1] - rect[1] <= 2 * height
+            if not wrapped and _local_url(href):
+                links.append(href)
+            previous = href, rect
+    return links
+
+
+def _require_ordered_links(stage: str, expected: list[str], actual: list[str]) -> None:
+    for index, (wanted, found) in enumerate(zip_longest(expected, actual), 1):
+        if wanted != found:
+            raise ValueError(f"combined {stage} destination {index}: expected {wanted}, found {found}")
+
+
+def validate_combined_links(root: Path, *, paper: Path | None = None) -> None:
+    """Compare the chapters, Pandoc input, TeX destinations and native PDF actions in order."""
+    root = root.resolve()
+    pdf = root / "output/pdf"
+    markdown = pdf / f"{COMBINED_STEM}.md"
+    latex = pdf / f"{COMBINED_STEM}.tex"
+    if paper is not None and (
+        paper.absolute().parent != pdf or paper.is_symlink() or not paper.is_file() or not paper.stat().st_size
+    ):
+        raise ValueError(f"missing or invalid combined PDF: {paper}")
+    if pdf.resolve() != pdf or markdown.is_symlink() or latex.is_symlink():
+        raise ValueError(f"linked combined PDF inputs: {pdf}")
+    combined = markdown.read_bytes()
+    if combined != _combined_markdown(_discover_manuscript_files(root / "output/manuscript")):
+        raise ValueError("combined Markdown differs from the injected chapters")
+    links = list(relative_links(combined.decode("utf-8")))
+    targets = [link.href for link in links if not link.image]
+    images = [link.href for link in links if link.image]
+    source = root / "docs/manuscript"
+    config = _as_mapping(_load_config(source).get("paper"))
+    if _cover_lines(config, source):
+        images.insert(0, "../../docs/manuscript/" + str(config["cover"]["image"]))
+    # Pandoc escapes URL punctuation. Figure options may include multiline alt text.
+    tex = re.sub(r"\\([#%&_])", r"\1", latex.read_text(encoding="utf-8"))
+    hrefs = re.findall(r"\\href\{([^{}]+)\}", tex)
+    graphics = re.findall(r"\\includegraphics(?:\[.*?\])?\{([^{}]+)\}", tex, re.DOTALL)
+    _require_ordered_links("TeX", targets, [href for href in hrefs if _local_url(href)])
+    _require_ordered_links("TeX image", images, graphics)
+    if paper is not None:
+        _require_ordered_links("PDF", targets, _pdf_links(paper))
 
 
 def _write_combined_markdown(source_files: Sequence[Path], *, combined_md: Path) -> None:

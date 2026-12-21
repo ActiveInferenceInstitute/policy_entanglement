@@ -105,6 +105,7 @@ GNN_CACHE = _gate_cache_root() / "gnn-upstream"
 GNN_TEST = "tests/test_gnn_upstream_conformance.py"
 DOCS_TESTS = (
     "tests/test_project_wide_hyperlinks.py",
+    "tests/test_manuscript_links.py",
     "tests/test_docs_no_stale_registry_numbers.py",
     "tests/test_generate_index.py",
 )
@@ -459,8 +460,37 @@ def _arm_regression() -> int:
     return _run(_python("scripts/regression_gate.py"))
 
 
+def _check_docs_outputs(root: Path) -> None:
+    from manuscript.links import validate_staged_links
+    from orchestration.build_pdf import validate_combined_links
+    from orchestration.manifest import _ROW, parse_stage_timings
+
+    output = root / "output"
+    manifest = output / "MANIFEST.md"
+    for path in (output, manifest, output / "manuscript", output / "pdf"):
+        if path.is_symlink():
+            raise ValueError(f"linked documentation output: {path}")
+    text = manifest.read_text(encoding="utf-8") if manifest.exists() else ""
+    stages = parse_stage_timings(text)[0] if manifest.exists() else []
+    produced = {row["script"] for row in stages if row["status"] == "OK"}
+    # Reduced runs can inventory the files without rerunning their producers.
+    recorded = {match["path"].split("/", 2)[1] for match in _ROW.finditer(text)}
+    has_pdf = (output / "pdf").exists() or "pdf" in recorded or "build_pdf.py" in produced
+    has_chapters = (output / "manuscript").exists() or "manuscript" in recorded
+    if has_pdf or has_chapters or "inject_manuscript_variables.py" in produced:
+        validate_staged_links(root)
+    if has_pdf:
+        validate_combined_links(root, paper=output / "pdf/actinf_policy_entanglement_lean_combined.pdf")
+
+
 def _arm_docs() -> int:
-    return _run(_pytest("--no-cov", *DOCS_TESTS))
+    # Never let the session bootstrap repair the very files being checked.
+    try:
+        _check_docs_outputs(PROJECT_ROOT)
+    except (OSError, ValueError) as exc:
+        print(f"gate docs: {exc}", file=sys.stderr)
+        return 1
+    return _run(_pytest("--no-cov", *DOCS_TESTS), env={**os.environ, "ACTINF_SKIP_BOOTSTRAP": "1"})
 
 
 def _arm_pipeline() -> int:
