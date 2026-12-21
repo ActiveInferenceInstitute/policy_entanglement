@@ -216,12 +216,15 @@ def build_parser() -> argparse.ArgumentParser
 
 Combined-PDF renderer consumed by `scripts/build_pdf.py`. Regenerates the
 injected manuscript tree, merges sections, and runs the local Pandoc/XeLaTeX
-pass audited by `scripts/validate_pdf.py`.
+pass audited by `scripts/validate_pdf.py`. `validate_combined_links` checks
+the combined Markdown and TeX against the injected chapters. Passing the
+PDF in `output/pdf` also checks its local link actions with qpdf.
 
 ```python
 COMBINED_STEM: str
 def regenerate_injected_manuscript(*, project_root: Path) -> int
-def render_combined_pdf(*, project_root: Path) -> int
+def render_combined_pdf(*, project_root: Path) -> Path
+def validate_combined_links(root: Path, *, paper: Path | None = None) -> None
 ```
 
 ### `gates/regression_gate.py`

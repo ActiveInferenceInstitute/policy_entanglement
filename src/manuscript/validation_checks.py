@@ -7,6 +7,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
+from .links import relative_links
 from .registry import Registry
 from .tokens import iter_tokens
 from .validation_patterns import (
@@ -15,7 +16,6 @@ from .validation_patterns import (
     HARDCODED_FIG_EQ_RE,
     HARDCODED_SEC_RE,
     HARDCODED_THM_RE,
-    HYPERLINK_RE,
     SECTION_REF_RE,
 )
 from .validation_scan import (
@@ -31,8 +31,6 @@ from .validation_scan import (
     HARDCODED_T_VALUE_RE,
     HARDCODED_THEOREM_COUNT_RE,
     HARDCODED_TSTEPS_RE,
-    _is_external,
-    _strip_anchor,
     _strip_protected_regions,
 )
 
@@ -233,36 +231,16 @@ def validate_hyperlinks(text: str, base: Path) -> list[str]:
     are produced by later pipeline stages and need not exist when the
     project test suite runs.
     """
-    broken: list[str] = []
-    for m in HYPERLINK_RE.finditer(text):
-        href = m.group("href").strip()
-        if not href or _is_external(href) or href.startswith("#"):
-            continue
-        target_str = _strip_anchor(href)
-        # Skip data URIs / token markers
-        if target_str.startswith(("data:", "[[")):
-            continue
-        # Skip generated-output paths.
-        if _is_generated_output_path(target_str):
-            continue
-        target = (base / target_str).resolve()
-        if not target.exists():
-            broken.append(target_str)
-    return broken
+    return [
+        link.path
+        for link in relative_links(text)
+        if not _is_generated_output_path(link.path) and not (base / link.path).resolve().exists()
+    ]
 
 
 def validate_figure_files(text: str, manuscript_dir: Path) -> list[str]:
     """Return image references whose target PNG / SVG is missing."""
-    out: list[str] = []
-    image_re = re.compile(r"!\[[^\]]*\]\((?P<href>[^)]+)\)")
-    for m in image_re.finditer(text):
-        href = _strip_anchor(m.group("href").strip())
-        if _is_external(href) or href.startswith("[["):
-            continue
-        target = (manuscript_dir / href).resolve()
-        if not target.exists():
-            out.append(href)
-    return out
+    return [link.path for link in relative_links(text) if link.image and not (manuscript_dir / link.path).is_file()]
 
 
 def validate_variables_against_ranges(
