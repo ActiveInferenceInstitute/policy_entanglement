@@ -553,6 +553,10 @@ def test_real_cli_pins_selection_and_branch_coverage_despite_local_configs(tmp_p
         (tmp_path / relative).parent.mkdir(exist_ok=True)
         shutil.copyfile(PROJECT / relative, tmp_path / relative)
     shutil.copytree(PROJECT / "src/gates", tmp_path / "src/gates", ignore=shutil.ignore_patterns("__pycache__"))
+    reports = tmp_path / "output/reports"
+    reports.mkdir(parents=True)
+    floor = json.loads((tmp_path / "scripts/regression_baseline.json").read_text())["invariant_count_min"]
+    (reports / "dashboard_invariants.txt").write_text(f"summary: {floor}/{floor} passed\n")
     (tmp_path / "tests").mkdir()
     (tmp_path / "tests/test_local.py").write_text(
         "import pytest\n"
@@ -576,7 +580,6 @@ def test_real_cli_pins_selection_and_branch_coverage_despite_local_configs(tmp_p
         text=True,
         timeout=45,
     )
-    reports = tmp_path / "output/reports"
     assert result.returncode == 1 and (reports / "test_results.json").exists(), (result.stdout, result.stderr)
     report = json.loads((reports / "test_results.json").read_text())
     log = (reports / "pytest_regression_gate.log").read_text()
@@ -717,3 +720,115 @@ def test_recorded_pytest_must_agree_with_coverage_and_selection(damage: str) -> 
         log *= 2
     with pytest.raises(ValueError, match="pytest|coverage"):
         validate_recorded_pytest(report, log, 96.3968)
+
+
+@pytest.fixture
+def fresh_project(gate_root: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A clean standalone checkout with a real, small pytest-cov run."""
+    for key in tuple(os.environ):
+        if key.startswith("GIT_") or key == "REGRESSION_GATE_USE_EXISTING_TEST_REPORT":
+            monkeypatch.delenv(key)
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+    monkeypatch.setenv("GIT_CONFIG_SYSTEM", os.devnull)
+    monkeypatch.setenv("COVERAGE_FILE", str(gate_root / ".coverage"))
+    monkeypatch.setenv("PYTEST_ADDOPTS", "")
+    (gate_root / "pyproject.toml").write_text('[tool.coverage.run]\nomit = ["*/__init__.py"]\n')
+    (gate_root / ".gitignore").write_text("output/\n.coverage*\n.pytest_cache/\n")
+    (gate_root / "tests").mkdir()
+    for name in rg.CRITICAL_COVERAGE_MODULES:
+        source = gate_root / name
+        source.parent.mkdir(parents=True, exist_ok=True)
+        (source.parent / "__init__.py").touch()
+        source.write_text("def square(x):\n    return x * x\n")
+    (gate_root / "tests/test_example.py").write_text(
+        "from pathlib import Path\nimport pytest\nimport runpy\n"
+        "Path('output/collected').touch()\n"
+        "@pytest.mark.parametrize('x', range(10))\n"
+        "def test_square(x):\n"
+        "    for source in Path('src').rglob('*.py'):\n"
+        "        if source.stem != '__init__':\n"
+        "            assert runpy.run_path(str(source))['square'](x) == x ** 2\n"
+        "    if x == 9 and Path('output/change').exists():\n"
+        "        with Path('output/reports/dashboard_invariants.txt').open('a') as f:\n"
+        "            f.write('replaced during collection\\n')\n"
+    )
+    for args in (
+        ["init", "-q"],
+        ["add", "."],
+        ["-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "Gate"],
+    ):
+        subprocess.run(["git", *args], cwd=gate_root, check=True)
+    head = rg._current_short_head(gate_root)
+    assert head
+    (gate_root / "output/reports/dashboard_invariants.txt").write_text(
+        f"git rev: {head}\n[PASS] a\n[PASS] b\nsummary: 2/2 passed\n"
+    )
+    return gate_root
+
+
+@pytest.mark.parametrize(
+    "defect",
+    [
+        "missing",
+        "directory",
+        "link",
+        "encoding",
+        "wrong_revision",
+        "no_revision",
+        "unbound",
+        "duplicate",
+        "summary_only",
+        "names",
+        "floor",
+    ],
+)
+def test_invalid_dashboard_stops_before_collection(
+    fresh_project: Path, defect: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = fresh_project / "output/reports/dashboard_invariants.txt"
+    before = path.read_text()
+    if defect == "missing":
+        path.unlink()
+    elif defect == "directory":
+        path.unlink()
+        path.mkdir()
+    elif defect == "link":
+        path.symlink_to(path.rename(path.with_suffix(".old")))
+    elif defect == "encoding":
+        path.write_bytes(b"\xff")
+    elif defect == "wrong_revision":
+        path.write_text("git rev: old\nsummary: 2/2 passed\n")
+    elif defect == "no_revision":
+        subprocess.run(["git", "symbolic-ref", "HEAD", "refs/heads/unborn"], cwd=fresh_project, check=True)
+    elif defect == "unbound":
+        path.write_text("summary: 2/2 passed\n")
+    elif defect == "duplicate":
+        path.write_text(before + "git rev: old\n")
+    elif defect == "summary_only":
+        path.write_text(before.splitlines()[0] + "\nsummary: 2/2 passed\n")
+    elif defect == "names":
+        path.write_text(before.replace("[PASS] b", "[PASS] a"))
+    else:
+        path.write_text(before.splitlines()[0] + "\nsummary: 1/1 passed\n")
+    saved = path.with_name("test_results.json").read_bytes()
+    assert rg.gate(project_root=fresh_project, scripts_dir=fresh_project) == 1
+    assert not (fresh_project / "output/collected").exists()
+    assert path.with_name("test_results.json").read_bytes() == saved
+    assert "uv run --no-sync python scripts/build_dashboard.py" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("changed", [False, True])
+def test_fresh_gate_checks_same_invariant_bytes_after_real_suite(
+    fresh_project: Path, changed: bool, capsys: pytest.CaptureFixture[str]
+) -> None:
+    output = fresh_project / "output"
+    if changed:
+        (output / "change").touch()
+    assert not subprocess.check_output(["git", "status", "--porcelain"], cwd=fresh_project)
+    assert rg.gate(project_root=fresh_project, scripts_dir=fresh_project) == int(changed)
+    assert (output / "collected").is_file()
+    report = json.loads((output / "reports/test_results.json").read_bytes())
+    assert report["pytest_returncode"] == 0 and report["selection"]["selected"] == 10
+    assert report["coverage_sha256"] == hashlib.sha256((output / "reports/coverage.json").read_bytes()).hexdigest()
+    if changed:
+        assert "changed during" in capsys.readouterr().err

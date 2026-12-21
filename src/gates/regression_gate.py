@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -28,6 +29,8 @@ from gates.regression_baseline import (
 from gates.regression_pytest import (
     CRITICAL_COVERAGE_MODULES,
     _file_digest,
+    _invariant_counts,
+    _invariant_revision,
     _source_digest,
     _valid_percent,
     _validate_coverage_scope,
@@ -139,6 +142,33 @@ def _regression_floors(project_root: Path, baseline: dict[str, Any]) -> tuple[in
     return count, max(_coverage_fail_under(project_root), coverage)
 
 
+def _dashboard_snapshot(path: Path, project_root: Path, floor: int) -> tuple[bytes, str | None, int]:
+    """Validate one read, so the counts, revision and compared bytes belong together."""
+    if path.is_symlink() or not path.is_file():
+        raise ValueError("dashboard_invariants.txt is missing or not a regular file")
+    raw = path.read_bytes()
+    text = raw.decode("utf-8")
+    pair = _invariant_counts(text)
+    if pair is None:
+        raise ValueError("invariant report is unparseable")
+    passed, total = pair
+    if passed != total:
+        raise ValueError(f"dashboard checks failed: {passed}/{total} passed")
+    if passed < floor:
+        raise ValueError(f"invariants regressed: {passed} passed < floor {floor}")
+    head = _current_short_head(project_root)
+    revision = _invariant_revision(text)
+    if (project_root / ".git").exists() and not head:
+        raise ValueError("cannot identify the current Git revision")
+    if head and revision != head:
+        raise ValueError(f"invariants file is stale: embedded git rev {revision!r} != current HEAD {head}")
+    if head:
+        names = re.findall(r"(?m)^[ \t]*\[PASS\][ \t]+(\S+)", text)
+        if len(set(names)) != total or len(names) != total:
+            raise ValueError("expected one distinct passing row for each dashboard invariant")
+    return raw, head, passed
+
+
 def gate(
     *,
     project_root: Path,
@@ -158,6 +188,14 @@ def gate(
     tol = baseline.get("tolerance", {})
     drift_test = int(tol.get("test_count_drop_max", 2))
     drift_cov = float(tol.get("coverage_drop_pct_max", 1.0))
+
+    inv_floor = int(baseline.get("invariant_count_min", 0))
+    recover = "Run `uv run --no-sync python scripts/build_dashboard.py` before regression."
+    try:
+        before = _dashboard_snapshot(invariants_path, project_root, inv_floor)
+    except (OSError, ValueError) as exc:
+        _fail(f"cannot verify dashboard prerequisites: {exc}. {recover}")
+        return 1
 
     try:
         if os.environ.get("REGRESSION_GATE_USE_EXISTING_TEST_REPORT") == "1":
@@ -215,34 +253,15 @@ def gate(
         module_list = ", ".join(CRITICAL_COVERAGE_MODULES)
         _ok(f"critical module coverage floors met: {module_list}")
 
-    inv_pair = _count_invariants(invariants_path)
-    cur_inv_passed = cur_inv_total = 0
-    if inv_pair is None:
-        _fail(
-            f"invariant report missing or unparseable: {invariants_path.relative_to(project_root)}; "
-            "run `uv run python scripts/build_dashboard.py` before regression_gate.py"
-        )
-        fail += 1
-    else:
-        cur_inv_passed, cur_inv_total = inv_pair
-        inv_floor = int(baseline.get("invariant_count_min", 0))
-        if cur_inv_passed != cur_inv_total:
-            _fail(f"dashboard checks failed: {cur_inv_passed}/{cur_inv_total} passed")
-            fail += 1
-        elif cur_inv_passed < inv_floor:
-            _fail(f"invariants regressed: {cur_inv_passed} passed < floor {inv_floor}")
-            fail += 1
-        else:
-            _ok(f"invariants {cur_inv_passed}/{cur_inv_total} ≥ floor {inv_floor}")
-        # Stale-positive certification guard (RedTeam C7, 2026-08-01): the
-        # invariants file embeds a `git rev:` provenance line.  If that line is
-        # present AND disagrees with the current HEAD, the stored report is
-        # stale and must not certify PASSING.  Absent provenance (hand-authored
-        # fixtures / minimal test files) is left to the count floor above.
-        stale_rev = _invariants_stale_rev(invariants_path, project_root)
-        if stale_rev is not None:
-            _fail(f"invariants file is stale: embedded git rev {stale_rev!r} != current HEAD")
-            fail += 1
+    try:
+        after = _dashboard_snapshot(invariants_path, project_root, inv_floor)
+        if before != after:
+            raise ValueError("dashboard evidence or revision changed during regression")
+    except (OSError, ValueError) as exc:
+        _fail(f"cannot verify dashboard after pytest: {exc}. {recover}")
+        return 1
+    cur_inv_passed = after[2]
+    _ok(f"invariants {cur_inv_passed}/{cur_inv_passed} ≥ floor {inv_floor}")
 
     lean = _lean_budget_snapshot(project_root=project_root, scripts_dir=scripts_dir)
     if lean is None:
