@@ -147,6 +147,8 @@ joint state count is a decimal string to preserve large integers.
 The replay command prints large integral arguments in full to preserve
 their exact value. New HTML and JSON exports use owner-only permissions
 on POSIX systems. Replacement also respects stricter owner permissions.
+The [pair verification and recovery procedure](inference_studio.md#recover-an-interrupted-export)
+applies to `policy_lab` as well. Keep the digest record with both files.
 The digest covers the exact exported model bytes. Retain the full sweep
 and source revision to reproduce a run.
 

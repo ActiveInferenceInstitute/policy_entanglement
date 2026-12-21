@@ -103,7 +103,10 @@ function init(hash) {
   if (!path && valid(pair, model.factors.length - 1)) $("pair").value = pair;
   for (const button of $("cases").children)
     button.setAttribute("aria-pressed", button.dataset.case === key);
-  put("kind", path ? "Conditional choices · sampled trajectory" : "Independent draws · fixed policy model");
+  const trust = path && study.replay.mode === "regenerated_agent"
+    ? "Strict replay · " + study.replay.verified_agent
+    : "Ordinary replay · supplied base probabilities";
+  put("kind", path ? "Conditional choices · " + trust : "Independent draws · fixed policy model");
   put(
     "source",
     (study.seed === null

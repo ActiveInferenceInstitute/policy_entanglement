@@ -380,8 +380,8 @@ def test_complete_lab_exports_are_required_from_a_successful_producer(tmp_path: 
     )
     options = ["--only", "explore", "--hash-all"]
     assert run_all.main(options, project_root=tmp_path, scripts_dir=scripts) == 0
-    assert run_all.verify_manifest(tmp_path) == {"stages": 1, "sha256": 2, "size_only": 0}
-    assert run_all.verify_manifest(tmp_path, hash_all=True)["sha256"] == 2
+    assert run_all.verify_manifest(tmp_path) == {"stages": 1, "sha256": 3, "size_only": 0}
+    assert run_all.verify_manifest(tmp_path, hash_all=True)["sha256"] == 3
 
     # Simulate loss of the HTML between generation and inventory.
     with script.open("a") as stream:
