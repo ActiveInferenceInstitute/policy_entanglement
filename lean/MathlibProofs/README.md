@@ -66,7 +66,11 @@ objective.
 
 The generated proofs appear in `output/reports/IsingSweep.lean`.
 The JSON report separates their dependencies (`sweep`) from those of
-the imported library (`theorems`). These pointwise certificates apply
+the imported library (`theorems`). A separate `cost` entry records
+`CostObservation.measured` for the [asymmetric positive-cost example](../ActinfPolicyEntanglement/MathlibRefinementRoadmap.md#a-positive-cost-certificate).
+It checks all input cells and both observed sides against the exact
+objective from `PolicyEnergy.nonzero_cost_energy`. The same file retains
+its generated proof. These pointwise certificates apply
 to the supplied outputs. A general rounding guarantee for the Python
 operations or Lean `Float` remains open.
 

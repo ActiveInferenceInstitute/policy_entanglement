@@ -293,6 +293,20 @@ fields. Separately, `PolicyEnergy.zero_cost_residual` proves real error
 bounds for two given rational values satisfying magnitude and discrepancy
 bounds. Neither result verifies each step of a floating-point evaluation.
 
+### Positive costs and conditional observations
+
+The [refinement roadmap](../../lean/ActinfPolicyEntanglement/MathlibRefinementRoadmap.md#a-positive-cost-certificate)
+gives the asymmetric example. Its [filtering order](../../lean/ActinfPolicyEntanglement/MathlibRefinementRoadmap.md#from-an-observation-to-an-action)
+explains the remaining application assumptions.
+
+| Lean name | Scope of the checked result |
+|---|---|
+| `PolicyEnergy.permuted_energy` | A weight-preserving permutation with a constant exponent shift identifies the real free energy. |
+| `PolicyEnergy.nonzero_cost_energy` | The asymmetric two-stream model has real free energy 8. |
+| `CostObservation.measured` | The generated certificate checks the dyadic inputs and both measured sides against the example. |
+| `FiniteConfidence.observationActionKernel` | The product of the normalized observation law and the conditional action law is a normalized kernel. |
+| `FiniteConfidence.observed_step_cutoff` | A common positive observation probability cancels from the comparison, including equality. |
+
 ## Hygiene snapshot (current)
 
 | File | sorry count | axiom count | unsafe/partial/noncomputable |

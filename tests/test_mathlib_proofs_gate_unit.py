@@ -230,3 +230,25 @@ def test_checked_sweep_uses_exact_dyadics_and_the_complete_grid(monkeypatch: pyt
     monkeypatch.setattr(invariants, "decomposition_sweep_points", lambda grid: [])
     with pytest.raises(ValueError, match="incomplete"):
         mpg._sweep_certificate()
+
+
+def test_asymmetric_cost_certificate_binds_observations_and_inputs() -> None:
+    from lean.invariants import _cost_example
+    from manuscript.variables import decomposition_certificate_grid
+
+    example = _cost_example()
+    body, observations = mpg._certificate_bundle()
+    assert len(observations["sweep"]) == len(decomposition_certificate_grid().values())
+    assert observations["cost"] == ["CostObservation.measured"]
+    assert "PolicyEnergy.permuted_energy" in mpg.ANALYTIC_THEOREMS
+    assert "PolicyEnergy.nonzero_cost_energy" in mpg.ANALYTIC_THEOREMS
+    assert "FiniteConfidence.observed_step_cutoff" in mpg.ANALYTIC_THEOREMS
+    assert "nonzero_cost_energy" in body
+    for symbol in ("costPrior", "streamCost", "costHabit", "preferenceCost"):
+        assert body.count(f"({symbol} ") == 4
+    for name, value in (("L", example.point.lhs), ("R", example.point.rhs_total)):
+        assert abs(value - 8.0) < 1e-12
+        assert f"let {name} : ℝ := {mpg._dyadic(value)}" in body
+    total_cost = example.costs[0][:, None] + example.costs[1] + example.point.lam * example.preference
+    assert set(total_cost.ravel()) == {3 / 4, 1.0, 5 / 4}
+    assert (example.habit - total_cost == example.habit.T - 1).all()
