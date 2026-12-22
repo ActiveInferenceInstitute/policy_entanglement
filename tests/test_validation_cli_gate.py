@@ -9,8 +9,11 @@ from pathlib import Path
 import pytest
 
 from manuscript.validation_cli import build_parser, main
+from tests.pipeline_artifacts import requires_pipeline
 
 PROJECT = Path(__file__).resolve().parent.parent
+
+pytestmark = requires_pipeline
 
 
 def test_build_parser_defaults_point_at_project_tree() -> None:
