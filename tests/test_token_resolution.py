@@ -28,7 +28,11 @@ from pathlib import Path
 import pytest
 import yaml
 
+from tests.pipeline_artifacts import requires_pipeline
+
 PROJECT = Path(__file__).resolve().parent.parent
+
+pytestmark = requires_pipeline
 MS = PROJECT / "docs" / "manuscript"
 LABELS = yaml.safe_load((MS / "refs" / "labels.yaml").read_text())
 

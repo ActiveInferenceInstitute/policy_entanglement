@@ -15,6 +15,9 @@ from manuscript.output_gates import artifact_validators, csv_helpers, png_valida
 from manuscript.output_gates.constants import REQUIRED_VARIABLES
 from simulation import hyperparameters as H
 from tests.output_gates_helpers import patch_output_dir as _patch_output_dir
+from tests.pipeline_artifacts import requires_pipeline
+
+pytestmark = requires_pipeline
 
 PROJECT = Path(__file__).resolve().parent.parent
 FIG_DIR = PROJECT / "output" / "figures"

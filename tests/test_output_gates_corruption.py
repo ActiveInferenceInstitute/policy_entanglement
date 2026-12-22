@@ -53,8 +53,8 @@ def _write_csv(path: Path, fields: list[str], rows: list[dict[str, str]]) -> Non
 
 
 pytestmark = pytest.mark.skipif(
-    not SIM_DIR.is_dir(),
-    reason="output/simulations not generated — run pipeline first",
+    not (SIM_DIR / "pymdp_robustness.csv").is_file(),
+    reason="pymdp simulation artifacts not generated — run the sim group first",
 )
 
 

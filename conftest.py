@@ -215,15 +215,34 @@ def _run_script(script_name: str, *, needs_pymdp: bool = False, timeout: int = 6
     return int(completed.returncode)
 
 
+def _pymdp_available_here() -> bool:
+    """Whether the active interpreter can run the pymdp-backed scripts."""
+    try:
+        from simulation.agents import pymdp_available
+
+        return pymdp_available()
+    except Exception:
+        return False
+
+
+def _required_prose_keys() -> set[str]:
+    """Prose VARs this environment can resolve without the sim group."""
+    prose = _prose_var_keys()
+    if _pymdp_available_here():
+        return prose
+    return {key for key in prose if not key.startswith("pymdp_")}
+
+
 def _all_artefacts_present() -> bool:
     """Cheap idempotency check: skip bootstrap when everything is ready.
 
     "Ready" means: no figures (excluding ``pymdp_*``) are missing, and
-    every prose ``[[VAR:key]]`` resolves in the current variables JSON.
+    every prose ``[[VAR:key]]`` this environment can produce resolves in
+    the current variables JSON. Without pymdp, its VARs are not required.
     """
     if _missing_figure_labels():
         return False
-    prose = _prose_var_keys()
+    prose = _required_prose_keys()
     existing = _existing_var_keys()
     missing_vars = prose - existing
     return not missing_vars
@@ -308,18 +327,19 @@ def _bootstrap_project_artefacts() -> None:  # noqa: PT004 (no return value).
     #    closes the `2>/dev/null || true` antipattern noted by the
     #    global CLAUDE.md Operational Rules.
     failed_scripts: list[tuple[str, int]] = []
-    for script, timeout in (
-        ("simulate_multi_k.py", 300),
-        ("simulate_long_horizon.py", 600),
-        ("simulate_revertibility.py", 300),
-        ("simulate_pymdp.py", 600),
-        ("simulate_robustness.py", 900),
-        ("simulate_btai.py", 600),
-        ("simulate_adversarial.py", 600),
-    ):
-        rc = _run_script(script, needs_pymdp=True, timeout=timeout)
-        if rc != 0:
-            failed_scripts.append((script, rc))
+    if _pymdp_available_here():
+        for script, timeout in (
+            ("simulate_multi_k.py", 300),
+            ("simulate_long_horizon.py", 600),
+            ("simulate_revertibility.py", 300),
+            ("simulate_pymdp.py", 600),
+            ("simulate_robustness.py", 900),
+            ("simulate_btai.py", 600),
+            ("simulate_adversarial.py", 600),
+        ):
+            rc = _run_script(script, needs_pymdp=True, timeout=timeout)
+            if rc != 0:
+                failed_scripts.append((script, rc))
 
     # 3) The GNN fifth-track sidecar feeds gnn_* manuscript variables.
     rc = _run_script("simulate_gnn.py", needs_pymdp=False, timeout=300)
