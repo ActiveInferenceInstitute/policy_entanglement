@@ -14,6 +14,7 @@ import tomllib
 from pathlib import Path
 
 import pytest
+import yaml
 
 from manuscript.publication_metadata import (
     publication_metadata_issues,
@@ -354,6 +355,27 @@ def _gnn_stale_candidate_issues() -> list[str]:
             if GNN_STALE_CANDIDATE_RE.search(line):
                 issues.append(f"{path.relative_to(PROJECT)}:{line_no}: {line.strip()}")
     return issues
+
+
+def test_citation_and_readme_track_the_research_edition() -> None:
+    citation = yaml.safe_load((PROJECT / "CITATION.cff").read_bytes())
+    config = yaml.safe_load((PROJECT / "docs/manuscript/config.yaml").read_bytes())
+    edition = config["paper"]["version"]
+    assert isinstance(edition, str) and edition.strip()
+    assert citation["version"] == edition
+    assert citation["doi"] == citation["preferred-citation"]["doi"] == config["publication"]["doi"]
+    readme = (PROJECT / "README.md").read_text(encoding="utf-8")
+    assert re.findall(r"\[Research edition `([^`]+)`\]\(CITATION\.cff\)", readme) == [edition]
+
+
+def test_lock_and_readme_track_the_python_distribution() -> None:
+    project = tomllib.loads((PROJECT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    packages = tomllib.loads((PROJECT / "uv.lock").read_text(encoding="utf-8"))["package"]
+    local = [(p["name"], p["version"]) for p in packages if p["source"].get("editable") == "."]
+    name = re.sub(r"[-_.]+", "-", project["name"]).lower()
+    assert local == [(name, project["version"])]
+    readme = (PROJECT / "README.md").read_text(encoding="utf-8")
+    assert re.findall(r"\[Python distribution `([^`]+)`\]\(pyproject\.toml\)", readme) == [project["version"]]
 
 
 def test_status_docs_do_not_contain_stale_live_counts() -> None:

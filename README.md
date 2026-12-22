@@ -196,6 +196,15 @@ Coupling-Parameter Deformation Framework for Multi-Stream Policy
 Posterior Distributions, Machine-Checked and Simulated with a Typed
 Float Boundary.* Active Inference Institute (working manuscript).
 
+The research artifact and Python distribution are versioned independently.
+
+- [Research edition `1.0`](CITATION.cff) matches `paper.version` in the
+  [manuscript configuration](docs/manuscript/config.yaml). The
+  [v1.0.0 release record](docs/RELEASE_v1.0.0.md) identifies the archived PDF.
+- [Python distribution `0.3.0`](pyproject.toml) comes from `project.version`
+  and matches the local project entry in [`uv.lock`](uv.lock). Record the
+  Git commit alongside the package version to reproduce a run.
+
 > **Note.** [`docs/manuscript/config.yaml`](docs/manuscript/config.yaml) carries DOI
 > [`10.5281/zenodo.20418904`](https://doi.org/10.5281/zenodo.20418904). Source code and
 > reproducibility artifacts live at
