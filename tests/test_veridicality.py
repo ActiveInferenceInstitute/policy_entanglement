@@ -22,6 +22,7 @@ from pathlib import Path
 import pytest
 
 from manuscript.meta_files import MANUSCRIPT_NON_BODY_MD
+from simulation.agents import pymdp_available
 
 PROJECT = Path(__file__).resolve().parent.parent
 MANUSCRIPT = PROJECT / "docs" / "manuscript"
@@ -72,14 +73,19 @@ def prose_var_keys() -> set[str]:
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.requires_pymdp
 def test_every_prose_var_key_resolves_to_a_value(variables: dict, prose_var_keys: set[str]) -> None:
     """Every `[[VAR:key]]` substituted into manuscript prose must
     appear (as a key) in the variables JSON.
     """
-    missing = sorted(prose_var_keys - set(variables.keys()))
+    keys = prose_var_keys
+    if not pymdp_available():
+        keys = {key for key in keys if not key.startswith("pymdp_")}
+    missing = sorted(keys - set(variables.keys()))
     assert not missing, f"prose VARs unresolved in JSON: {missing}"
 
 
+@pytest.mark.requires_pymdp
 def test_every_resolved_value_is_real_numeric(variables: dict) -> None:
     """No stub strings.  Every variable is a real `int`, `float`,
     a list of integers, or a sentinel-list string (comma-joined
@@ -93,6 +99,10 @@ def test_every_resolved_value_is_real_numeric(variables: dict) -> None:
     bad: list[tuple[str, object]] = []
     for k, v in variables.items():
         if k in CONTROLLED_CATEGORICAL_VARIABLES:
+            continue
+        if not pymdp_available() and k.startswith("pymdp_"):
+            # The sim-free arm cannot produce pymdp values; their sentinels
+            # are covered by the requires_pymdp tests instead.
             continue
         if isinstance(v, list):
             if not all(isinstance(x, (int, float)) for x in v):
@@ -124,6 +134,7 @@ def test_minimum_prose_var_count(prose_var_keys: set[str]) -> None:
     )
 
 
+@pytest.mark.requires_pymdp
 def test_pymdp_total_correlation_keys_present(variables: dict) -> None:
     """The pymdp-grounded sentinel-λ TC values must be in the JSON
     (proves the harness ran, not just the closed-form analytics).
@@ -140,6 +151,7 @@ def test_pymdp_total_correlation_keys_present(variables: dict) -> None:
     assert abs(variables["pymdp_total_correlation_lam_0"]) < 1e-12
 
 
+@pytest.mark.requires_pymdp
 def test_pymdp_total_correlation_monotone(variables: dict) -> None:
     """TC values at sentinel λ ∈ {0, 1, 2, 4} must be monotone-increasing
     (real coupling effect, not noise).

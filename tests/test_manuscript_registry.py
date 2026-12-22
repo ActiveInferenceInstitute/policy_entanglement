@@ -34,6 +34,7 @@ from manuscript.validation import (
     validate_undefined_tokens,
     validate_variables_against_ranges,
 )
+from tests.pipeline_artifacts import requires_pipeline
 
 PROJECT = Path(__file__).resolve().parent.parent
 REFS = PROJECT / "docs" / "manuscript" / "refs"
@@ -293,6 +294,7 @@ def _ensure_manuscript_variables_json() -> Path:
     return json_path
 
 
+@requires_pipeline
 def test_render_all_writes_every_section(tmp_path: Path) -> None:
     reg = load_registry(REFS)
     variables_path = _ensure_manuscript_variables_json()
@@ -392,6 +394,7 @@ def test_validate_variables_against_ranges_missing_key() -> None:
     assert "y" in bad
 
 
+@requires_pipeline
 def test_validate_manuscript_tree_clean_repository() -> None:
     """The actual project's manuscript should pass clean."""
     reg = load_registry(REFS)
