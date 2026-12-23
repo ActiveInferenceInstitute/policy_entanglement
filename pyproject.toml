@@ -43,6 +43,7 @@ policy-trajectory = "simulation.long_horizon_pipeline:trajectory_main"
 dev = [
     "pytest>=7.4.0",
     "pytest-cov>=4.1.0",
+    "pytest-xdist>=3.8",
 ]
 
 # inferactively-pymdp==1.0.5 brings the `pymdp` import plus the JAX /
@@ -71,6 +72,7 @@ lint = [
 dev = [
     "pytest>=7.4.0",
     "pytest-cov>=4.1.0",
+    "pytest-xdist>=3.8",
 ]
 sim = [
     "inferactively-pymdp==1.0.5",
