@@ -444,7 +444,10 @@ def _arm_test_sim() -> int:
 
 
 def _arm_test_full() -> int:
-    return _run(_pytest("-m", NON_RELEASE_SELECTION))
+    # Same worker model as `test-fast`: the session fixture serializes the
+    # one-time artifact bootstrap (conftest.py) and tests otherwise write only
+    # under tmp_path, so the selection is unchanged and only its distribution is.
+    return _run(_pytest("-m", NON_RELEASE_SELECTION, "-n", "auto"))
 
 
 def _arm_slow() -> int:
