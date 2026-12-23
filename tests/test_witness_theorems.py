@@ -34,10 +34,10 @@ from lean.joint_dist import joint_marginals, mean_field_to_joint
 from lean.spectral import tensor_train_ranks
 from simulation.agents import build_pymdp_agents, pymdp_available
 
-if not pymdp_available():
-    pytestmark = pytest.mark.skip(reason="pymdp/JAX runtime unavailable (uv sync --group sim)")
-else:
-    pytestmark = pytest.mark.requires_pymdp
+requires_pymdp = pytest.mark.skipif(
+    not pymdp_available(),
+    reason="pymdp/JAX runtime unavailable (uv sync --group sim)",
+)
 
 from simulation.builders import make_ising_ensemble  # noqa: E402
 from simulation.inference import (  # noqa: E402
@@ -199,6 +199,7 @@ def test_thm_11_1_kl_from_limiting_law_decays_to_zero():
 # ---------------------------------------------------------------------------
 
 
+@requires_pymdp
 def test_prop_11_2_embedded_VFE_matches_boundary_computation():
     """Compare simulation-layer VFE against a hand-expanded boundary formula.
 
@@ -227,6 +228,7 @@ def test_prop_11_2_embedded_VFE_matches_boundary_computation():
         )
 
 
+@requires_pymdp
 def test_prop_11_2_embedding_lifts_into_boundary_fragment_VFE():
     """Compare the λ=0 mean-field image with the λ=1.5 entangled image.
 

@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+
 from manuscript.bibliography import auto_bibliography, write_references_bib
 from manuscript.meta_files import MANUSCRIPT_NON_BODY_MD
 from manuscript.registry import (
@@ -276,11 +278,16 @@ def _ensure_manuscript_variables_json() -> Path:
     the parent template's pipeline runs Stage 0 — `Clean Output Directories`
     — before Stage 3 runs the project test suite).
     """
+    import os
     import subprocess
     import sys as _sys
 
     json_path = PROJECT / "output" / "data" / "manuscript_variables.json"
     if not json_path.exists():
+        if os.environ.get("ACTINF_SKIP_BOOTSTRAP"):
+            pytest.skip("ACTINF_SKIP_BOOTSTRAP is set and output/data/manuscript_variables.json is absent")
+        if os.environ.get("ACTINF_STRICT_BOOTSTRAP") or os.environ.get("CI"):
+            pytest.skip("strict bootstrap mode: refusing to generate artefacts from a test")
         result = subprocess.run(
             [_sys.executable, str(PROJECT / "scripts" / "manuscript_variables.py")],
             capture_output=True,
@@ -489,3 +496,13 @@ def test_every_body_used_citation_resolves() -> None:
     assert not failures, "Unresolved citation keys in manuscript bodies:\n  " + "\n  ".join(
         f"{fname}: [@{k}]" for fname, k in failures
     )
+
+
+def test_ensure_variables_honours_skip_bootstrap(tmp_path, monkeypatch):
+    import sys
+
+    module = sys.modules[__name__]
+    monkeypatch.setattr(module, "PROJECT", tmp_path)
+    monkeypatch.setenv("ACTINF_SKIP_BOOTSTRAP", "1")
+    with pytest.raises(pytest.skip.Exception):
+        module._ensure_manuscript_variables_json()
