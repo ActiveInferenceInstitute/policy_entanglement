@@ -433,7 +433,10 @@ def _arm_types() -> int:
 
 
 def _arm_test_fast() -> int:
-    return _run(_pytest("--no-cov", "-m", FAST_SELECTION))
+    # Worker processes share one checkout; the session fixture serializes the
+    # one-time artifact bootstrap (conftest.py) and tests otherwise write only
+    # under tmp_path.
+    return _run(_pytest("--no-cov", "-m", FAST_SELECTION, "-n", "auto"))
 
 
 def _arm_test_sim() -> int:
