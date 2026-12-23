@@ -85,24 +85,65 @@ _VAR_JSON = _DATA_DIR / "manuscript_variables.json"
 _LABELS_YAML = _PROJECT / "docs" / "manuscript" / "refs" / "labels.yaml"
 _SCRIPTS = _PROJECT / "scripts"
 _PROJECT_VENV_PY = _PROJECT / ".venv" / "bin" / "python"
+# Serializes the artifact bootstrap when several pytest workers share this
+# checkout. Advisory locks vanish with the process, so a killed worker cannot
+# leave the tree permanently locked.
+_BOOTSTRAP_LOCK = _OUTPUT / ".bootstrap.lock"
+# Remembers the artefacts the last complete pass could not produce, so the
+# generator set is not re-run on every invocation in a partial environment.
+_BOOTSTRAP_GAPS = _OUTPUT / ".bootstrap-gaps.json"
+try:
+    import fcntl
+except ImportError:  # pragma: no cover - non-POSIX hosts run the bootstrap unguarded.
+    fcntl = None  # type: ignore[assignment]
 
 # Token regex used by the prose-VAR audit; mirrors `tests/test_veridicality.py`.
 _VAR_RE = re.compile(r"\[\[VAR:([A-Za-z0-9_]+)(?::[^\]]+)?\]\]")
 
 
+#: Bootstrap scripts that need the optional ``sim`` group. Their figures cannot
+#: exist in a default (sim-free) environment, so requiring them there would make
+#: the bootstrap re-run every generator on every invocation and never converge.
+_PYMDP_SCRIPTS = frozenset(
+    {
+        "simulate_multi_k.py",
+        "simulate_long_horizon.py",
+        "simulate_revertibility.py",
+        "simulate_pymdp.py",
+        "simulate_robustness.py",
+        "simulate_btai.py",
+        "simulate_adversarial.py",
+    }
+)
+
+
+def _figure_source_script(entry: object) -> str | None:
+    """Return the producing script's file name from a ``labels.yaml`` entry."""
+    source = entry.get("source") if isinstance(entry, dict) else None
+    if not source:
+        return None
+    return Path(str(source).split("::")[0]).name
+
+
 def _missing_figure_labels() -> list[str]:
-    """Return labels (excluding ``pymdp_*``) whose figure file is missing.
+    """Return labels whose figure file is missing and this environment can build.
 
     Mirrors ``tests/test_token_resolution.py::test_every_registered_figure_has_artifact_on_disk``
     so the fixture only schedules a re-run when that test would currently fail.
+    Labels drawn by a script that needs the optional ``sim`` group are skipped
+    when pymdp is unavailable, matching how ``_required_prose_keys`` treats the
+    VARs those scripts feed.
     """
     if not _LABELS_YAML.exists():
         return []
     labels = yaml.safe_load(_LABELS_YAML.read_text()) or {}
     figures = labels.get("figures", {}) or {}
+    sim_free = not _pymdp_available_here()
     missing: list[str] = []
     for label, entry in figures.items():
         if label.startswith("pymdp_"):
+            continue
+        if sim_free and _figure_source_script(entry) in _PYMDP_SCRIPTS:
             continue
         rel = entry.get("path") if isinstance(entry, dict) else None
         if not rel:
@@ -310,6 +351,53 @@ def _bootstrap_project_artefacts() -> None:  # noqa: PT004 (no return value).
             returncode=1,
         )
 
+    _OUTPUT.mkdir(parents=True, exist_ok=True)
+    with _BOOTSTRAP_LOCK.open("a") as lock_handle:
+        if fcntl is not None:
+            fcntl.flock(lock_handle, fcntl.LOCK_EX)
+        # Another worker may have completed the tree while this one waited.
+        if _all_artefacts_present() or _bootstrap_gaps_recorded():
+            return
+        failed = _regenerate_missing_artefacts()
+        if not failed:
+            _record_bootstrap_gaps()
+
+
+def _pending_gaps() -> dict[str, list[str]]:
+    """Artefacts a complete environment would provide but this tree lacks."""
+    return {
+        "figures": sorted(_missing_figure_labels()),
+        "variables": sorted(_required_prose_keys() - _existing_var_keys()),
+    }
+
+
+def _bootstrap_gaps_recorded() -> bool:
+    """True when the last successful pass left exactly today's gaps.
+
+    Some prose VARs are fed only by scripts that need the optional ``sim``
+    group. Without it those keys can never resolve, so a plain presence check
+    can never pass; remembering the gap set keeps later invocations from
+    re-running every generator to reach the same result.
+    """
+    try:
+        recorded = json.loads(_BOOTSTRAP_GAPS.read_text())
+    except (OSError, ValueError):
+        return False
+    return recorded == _pending_gaps()
+
+
+def _record_bootstrap_gaps() -> None:
+    _BOOTSTRAP_GAPS.write_text(json.dumps(_pending_gaps(), indent=2) + "\n")
+
+
+def _regenerate_missing_artefacts() -> list[tuple[str, int]]:
+    """Build the artifact tree the tests assert against.
+
+    Runs under the bootstrap lock, after the caller has established that
+    strict mode is off and at least one artifact is missing. Returns the
+    generators that failed so the caller can avoid recording a gap set
+    produced by an incomplete pass.
+    """
     _FIG_DIR.mkdir(parents=True, exist_ok=True)
     _DATA_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -359,3 +447,5 @@ def _bootstrap_project_artefacts() -> None:  # noqa: PT004 (no return value).
             f"  - {script} (exit {rc})" for script, rc in failed_scripts
         ) + "\n\nRe-run locally with `uv run python scripts/run_all.py` and resolve before CI."
         pytest.fail(msg, pytrace=False)
+
+    return failed_scripts
