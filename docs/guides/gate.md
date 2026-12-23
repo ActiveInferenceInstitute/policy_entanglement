@@ -33,7 +33,7 @@ arm stops the run and returns its exit code.
 | `types` | `mypy src/ scripts/` | |
 | `test-fast` | `pytest -q --no-cov -m "not requires_pymdp and not slow"` | no `sim` group, no Lean builds |
 | `test-sim` | `pytest -q --no-cov -m requires_pymdp` | needs `uv sync --group sim` |
-| `test-full` | `pytest -q -m "not slow"` | whole suite short of the Lean release probes |
+| `test-full` | `pytest -q -m "not slow" -n auto` | whole suite short of the Lean release probes; one worker pool, same selection |
 | `slow` | `pytest -q -m slow` | Lean toolchain build test + MathlibProofs axiom audit |
 | `build-lean` | `scripts/build_lean.py` | `lake build` + sorry/axiom/unsafe budget |
 | `mathlib` | `scripts/build_mathlib_proofs.py` | release build + axiom audit |
@@ -258,6 +258,14 @@ and boundedness, not throughput: the default arms no longer launch the
 MathlibProofs build (that probe alone exceeded the 10-minute bound here, which
 is why the old `make test-lean` and `make test-all` hung) and no longer carry
 eight hand-maintained deselect entries.
+
+`test-full` now distributes that same selection across `-n auto` workers, as
+`test-fast` already did. Measured on 2026-12-23 on an 18-core arm64 host with
+the locked `sim` group installed, one run each, warm artifact tree, other
+suites running throughout: 677.8 s serial and 125.6 s parallel, both
+`3103 passed, 16 skipped, 1 xfailed` from the same 3120 collected items (the
+two `slow`-marked tests stay deselected). Absolute times drift with host load;
+the counts and the selection do not.
 
 `test-fast` before this change was the Makefile's eight-deselect list plus
 `--ignore=tests/lean`; the unmodified arm was killed by an unrelated signal at
