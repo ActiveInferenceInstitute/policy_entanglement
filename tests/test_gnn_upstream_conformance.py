@@ -64,7 +64,7 @@ SHIPPED_SPECS = sorted(GNN_DIR.glob("*.gnn.md"))
 #: The canonical workstream pin.  Bumping it is a deliberate act: this test
 #: pins the release the arm selected, so a silent re-pin cannot pass unnoticed.
 CANONICAL_TAG = "v6.0.0"
-CANONICAL_COMMIT = "574a43ed25670d52e1e6c0a8418ab25cb2f47041"
+CANONICAL_COMMIT = "fe5f9cc0d717e71e3855e0029843da4cc98ef3d4"
 CANONICAL_GNN_VERSION = "6.0.0"
 
 
