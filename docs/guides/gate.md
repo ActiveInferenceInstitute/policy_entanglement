@@ -189,7 +189,7 @@ The `gnn` arm is the conformance job's only definition of the check; see
 
 1. reads the canonical pin [`../../gnn/upstream.json`](../../gnn/upstream.json)
    once (schema `gnn-importer-pin/v1`, `v6.0.0` at
-   `574a43ed25670d52e1e6c0a8418ab25cb2f47041`) to select what to fetch. The pin
+   `fe5f9cc0d717e71e3855e0029843da4cc98ef3d4`) to select what to fetch. The pin
    itself is read, validated and reported by the GNN–FEP shared reader, which
    runs in the pinned environment (step 3);
 2. provisions a gate-owned checkout outside the working tree —
