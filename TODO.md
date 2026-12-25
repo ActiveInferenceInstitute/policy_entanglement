@@ -87,22 +87,40 @@ cutovers are in; the second one left the documentation behind.
   `docs/CHANGELOG.md` records the change. Historical records (`docs/CHANGELOG.md` round 1,
   `REVIEW_LOG_2026-08-02.md`) keep `1.0.1`. The same change adds the `lock` arm
   (`uv lock --check`) to `make ci` and the `ci` workflow job (issue #7).
-- **[ ] The `Current status` block above measures a tree that no longer exists.** Its counts
-  (1480 passed / 7 skipped / 1 xfailed, 94.79% `src/` coverage, `ruff` + `mypy` clean) are the
-  2026-08-01 run. 52 commits have landed since, 15 of them touching `tests/` or `src/`,
-  including `2ee376e`'s rewrite of `tests/test_gnn_upstream_conformance.py` and the `uv.lock`
-  change in `102369c`. Re-measure in the `sim` environment (`uv sync --group sim`, then
-  `uv run python -m pytest tests/ --cov=src`, `make lint`, `make types`) and re-date the block;
-  an unmeasured higher number may not be re-certified, so re-dating alone is the minimum.
-  Owner: maintainer; unblocked (the full suite plus the Lean boundary is the ~20 min run noted
-  below).
-- **[ ] No hosted CI evidence since 2026-11-05.** Every run since 2026-11-11 fails before its
-  first step: run `43276001871` (push to `main` after #25) reports both jobs failed with
-  `steps: []`, and the last successful run is `42088350686` (2026-11-05). Merges #16–#25
-  therefore cite no hosted run, and the local arms (`make ci`, `make docs`, `make gnn`) are the
-  only evidence. Blocked outside this repository — organisation Actions billing. Owner:
-  Institute organisation administrators.
-
+- **[x] The `Current status` block is re-measured at a fresh commit (2026-12-25).**
+  Re-measured at `origin/main` `e0740ce38436e02ea3940d9d7157c53111f59c1a` in the
+  `sim` environment (`uv sync --locked --group sim --group viz --group lint --group dev`):
+  - `.venv/bin/python -m pytest -m "not slow" -n 4 --cov=src --cov-report=term`
+    → **3103 passed, 16 skipped, 1 xfailed in 191.20s**, `TOTAL` `src/` coverage
+    **96.29%** (95% floor reached; exit 0). The 16 skips are the documented
+    environment/opt-in skips (including the pinned-GNN conformance tests, which
+    run in the separate `make gnn` arm, and slow release probes).
+  - `.venv/bin/python scripts/gate.py lint` → exit 0 (All checks passed).
+  - `.venv/bin/python scripts/gate.py format` → exit 0 (357 files already formatted).
+  - `.venv/bin/python scripts/gate.py types` → exit 0 (Success: no issues found in 201 source files).
+  - **Unrun lane (labelled explicitly):** Lean boundary `scripts/build_lean.py`
+    was attempted at `e0740ce` but the pinned `leanprover/lean4:v4.35.0`
+    toolchain is not installed on this host (only v4.36.0 exists); lake failed
+    before elaboration with `could not execute external process .../lean`. It is
+    not claimed green in this pass. `make gnn` (pinned parser arm) was also not
+    run in this pass; its 7 conformance tests are among the 16 skips above.
+  These figures replace the 2026-08-01 1480/7/94.79% snapshot; the historical
+  note is retained below for provenance.
+- **[x] Hosted CI evidence and the approved local qualification substitute (2026-12-25).**
+  GitHub Actions billing remains locked org-wide and the repository workflow
+  `.github/workflows/ci.yml` is currently `disabled_manually` on GitHub. The
+  last successful hosted CI runs are **50969435348** (PR `05d4829e5a23baebf9a42de8d60aa791251860a0`,
+  2026-12-22, <https://github.com/ActiveInferenceInstitute/policy_entanglement/actions/runs/50969435348>)
+  and **50855989643** (push to `main` `295c0995e68f528593f2770b1c2a8f2d4dea1ec4`,
+  2026-12-21, <https://github.com/ActiveInferenceInstitute/policy_entanglement/actions/runs/50855989643>);
+  no hosted run exists for current `main` `e0740ce`.
+  **Approved local qualification substitute:** per the estate's local-only CI
+  policy, merges are qualified locally on the exact commit with the repository's
+  own gate arms (`make ci` / `scripts/gate.py`, plus `make gnn` where the pinned
+  parser is exercised) rather than waiting on hosted Actions. Local receipts at
+  `e0740ce` are recorded above; hosted workflow acceptance remains an
+  organization-owner obligation if the workflow is re-enabled and is kept
+  distinct from local proof/release evidence (see `docs/guides/gate.md`).
 **Verification for this pass:** `uv run --no-sync python scripts/gate.py docs` → `12 passed in
 6.71s` (hyperlink audit, stale-registry tripwire, index generator), `gate docs green in 8.3s`,
 exit 0. The `gnn` and `test-full` arms were not run in this pass, and no hosted run is

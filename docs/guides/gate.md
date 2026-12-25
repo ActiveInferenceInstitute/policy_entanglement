@@ -170,6 +170,18 @@ verification or workflows. Confirm exact context names on the run first.
 Retain deletion and non-fast-forward protection. These are review
 recommendations. Only the live branch rules describe enforcement.
 
+### Local qualification substitute
+
+Organization Actions billing is locked for this estate and the repository
+workflow is currently disabled manually. Under the estate's local-only CI
+policy, the approved qualification substitute for a merge is a local run of the
+same gate arms on the exact commit (`make ci` / `scripts/gate.py` plus
+`make gnn` where the pinned parser is exercised), recorded with the commit SHA
+and exit status in the pull request or status evidence. This local receipt is
+distinct from hosted workflow acceptance: a hosted run, if Actions is
+re-enabled, still has its own runner, artifact and job evidence requirements
+above.
+
 ## GNN conformance arm
 
 The `gnn` arm is the conformance job's only definition of the check; see
