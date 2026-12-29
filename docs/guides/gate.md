@@ -31,7 +31,7 @@ arm stops the run and returns its exit code.
 | `lint` | `ruff check src/ scripts/ tests/` | |
 | `format` | `ruff format --check src/ scripts/ tests/` | |
 | `types` | `mypy src/ scripts/` | |
-| `test-fast` | `pytest -q --no-cov -m "not requires_pymdp and not slow"` | no `sim` group, no Lean builds |
+| `test-fast` | `pytest -q --no-cov -m "not requires_pymdp and not slow" -n auto` | pytest-xdist workers, no `sim` group, no Lean builds |
 | `test-sim` | `pytest -q --no-cov -m requires_pymdp` | needs `uv sync --group sim` |
 | `test-full` | `pytest -q -m "not slow" -n auto` | whole suite short of the Lean release probes; one worker pool, same selection |
 | `slow` | `pytest -q -m slow` | Lean toolchain build test + MathlibProofs axiom audit |

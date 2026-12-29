@@ -22,7 +22,7 @@ selects the environment for CI and for local runs alike):
 ``lint``           ``ruff check src/ scripts/ tests/``
 ``format``         ``ruff format --check src/ scripts/ tests/``
 ``types``          ``mypy src/ scripts/``
-``test-fast``      pytest, ``not requires_pymdp and not slow``
+``test-fast``      pytest-xdist (``-n auto``), ``not requires_pymdp and not slow``
 ``test-sim``       pytest, ``requires_pymdp`` (needs ``uv sync --group sim``)
 ``test-full``      pytest, ``not slow``
 ``slow``           pytest, ``slow`` (Lean build + MathlibProofs axiom audit)
@@ -553,7 +553,7 @@ ARMS: dict[str, Arm] = {
     "lint": Arm("ruff check", _arm_lint),
     "format": Arm("ruff format --check", _arm_format),
     "types": Arm("mypy src/ scripts/", _arm_types),
-    "test-fast": Arm(f"pytest -m '{FAST_SELECTION}'", _arm_test_fast),
+    "test-fast": Arm(f"pytest -q --no-cov -m '{FAST_SELECTION}' -n auto", _arm_test_fast),
     "test-sim": Arm("pytest -m 'requires_pymdp'", _arm_test_sim),
     "test-full": Arm(f"pytest -m '{NON_RELEASE_SELECTION}'", _arm_test_full),
     "slow": Arm("pytest -m 'slow' (Lean + MathlibProofs builds)", _arm_slow),

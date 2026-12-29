@@ -21,7 +21,7 @@ help:
 	@echo "  make lint               # ruff check"
 	@echo "  make format             # ruff format --check"
 	@echo "  make types              # mypy src/ scripts/"
-	@echo "  make test-fast          # pytest -m 'not requires_pymdp and not slow'"
+	@echo "  make test-fast          # pytest -q --no-cov -m 'not requires_pymdp and not slow' -n auto"
 	@echo "  make test-full          # pytest -m 'not slow'"
 	@echo "  make test-sim           # pytest -m 'requires_pymdp' (needs 'uv sync --group sim')"
 	@echo "  make test-lean          # alias of test-fast"
@@ -42,7 +42,7 @@ help:
 	@echo "  make pipeline-serial    # legacy serial run_all.py"
 	@echo "  make pdf                # render the combined PDF"
 	@echo "  make validate-pdf       # validate PDF text, TeX, log, and margins"
-	@echo "  make readiness          # pdf arms + ci arm + generated readiness report"
+	@echo "  make readiness          # pipeline-release (includes readiness report) + pdf-validate + lint + format + types"
 	@echo "  make clean              # remove .pytest_cache / .ruff_cache / .mypy_cache"
 
 ci:
