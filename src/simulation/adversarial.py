@@ -141,14 +141,14 @@ def rank_one_adversary(q_lambda: np.ndarray, coupling: np.ndarray, epsilon: floa
     max_abs = float(np.max(np.abs(reshaped)))
     if max_abs <= 0.0:
         return np.zeros_like(coupling)
-    return epsilon * reshaped / max_abs
+    return np.asarray(epsilon * reshaped / max_abs)
 
 
 def uniform_random_adversary(coupling_shape: tuple[int, ...], epsilon: float, seed: int) -> np.ndarray:
     """Uniformly random sign-pattern adversary at norm exactly epsilon."""
     rng = np.random.default_rng(seed)
     delta = rng.choice(np.array([-1.0, 1.0]), size=coupling_shape) * epsilon
-    return delta.astype(np.float64)
+    return np.asarray(delta, dtype=np.float64)
 
 
 def sparse_single_adversary(coupling_shape: tuple[int, ...], epsilon: float, seed: int) -> np.ndarray:
