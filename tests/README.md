@@ -40,7 +40,7 @@ uv run --no-sync pytest tests/test_bernoulli_toy.py::test_empirical_mi_matches_c
 The suite's selections are the declared markers, not file lists:
 
 ```bash
-make test-fast   # pytest -m 'not requires_pymdp and not slow' — no sim group, no Lean builds
+make test-fast   # pytest -q --no-cov -m 'not requires_pymdp and not slow' -n auto — no sim group, no Lean builds
 make test-full   # pytest -m 'not slow' — everything short of the Lean release probes
 make test-sim    # pytest -m 'requires_pymdp' — the inferactively-pymdp surface only
 make slow        # pytest -m 'slow' — Lean toolchain build + MathlibProofs axiom audit
