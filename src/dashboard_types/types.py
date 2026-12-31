@@ -96,6 +96,11 @@ class Invariant:
                 return ok, f"{lo:.6g} <= {a:.6g} <= {hi:.6g} (tol={self.tol:.1e})"
             if self.kind in ("monotone_increasing", "monotone_decreasing"):
                 seq = _as_float_sequence(self.actual)
+                # NaN compares false against every bound, so it would otherwise
+                # slip through the step test below.
+                bad = [i for i, v in enumerate(seq) if not math.isfinite(v)]
+                if bad:
+                    return False, f"non-finite at indices {bad[:8]}{'...' if len(bad) > 8 else ''}"
                 worst = 0.0
                 inc = self.kind == "monotone_increasing"
                 for x, y in zip(seq, seq[1:], strict=False):
@@ -140,7 +145,12 @@ class Invariant:
                 worst = 0.0
                 bad_idx = -1
                 for i, (av, ev) in enumerate(zip(actual_values, expected_values, strict=True)):
-                    d = abs(av - ev)
+                    # Identical values (including equal infinities) are close.
+                    d = 0.0 if av == ev else abs(av - ev)
+                    if not math.isfinite(d):
+                        # A NaN difference is never greater than ``worst`` in a
+                        # comparison, so reject non-finite deltas explicitly.
+                        return False, f"non-finite delta at index {i} (actual={av!r}, expected={ev!r})"
                     if d > worst:
                         worst, bad_idx = d, i
                 return worst <= self.tol, (
