@@ -223,6 +223,36 @@ class TestAllInvariants:
 # ---------------------------------------------------------------------------
 
 
+class TestInvariantNonFiniteValues:
+    """NaN compares false against every bound; it must not pass a check."""
+
+    @pytest.mark.parametrize("kind", ["monotone_increasing", "monotone_decreasing"])
+    @pytest.mark.parametrize("bad", [float("nan"), float("inf"), float("-inf")])
+    def test_monotone_rejects_non_finite(self, kind: str, bad: float) -> None:
+        ok, witness = Invariant(name="m", actual=[1.0, bad, 1.0], kind=kind).evaluate()
+        assert not ok
+        assert "non-finite" in witness
+
+    @pytest.mark.parametrize("bad", [float("nan"), float("inf")])
+    def test_array_close_rejects_non_finite_delta(self, bad: float) -> None:
+        ok, witness = Invariant(
+            name="a", actual=[0.0, bad], expected=[0.0, 1.0], kind="array_close"
+        ).evaluate()
+        assert not ok
+        assert "non-finite" in witness
+
+    def test_array_close_still_accepts_identical_values(self) -> None:
+        inf = float("inf")
+        ok, _ = Invariant(
+            name="a", actual=[0.5, inf], expected=[0.5, inf], kind="array_close"
+        ).evaluate()
+        assert ok
+
+    def test_monotone_still_accepts_finite_sequences(self) -> None:
+        ok, _ = Invariant(name="m", actual=[0.0, 1.0, 1.0], kind="monotone_increasing").evaluate()
+        assert ok
+
+
 class TestInteractiveDashboard:
     def test_set_payload_jsonable(self):
         d = InteractiveDashboard(title="T")
