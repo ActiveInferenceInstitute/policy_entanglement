@@ -235,17 +235,13 @@ class TestInvariantNonFiniteValues:
 
     @pytest.mark.parametrize("bad", [float("nan"), float("inf")])
     def test_array_close_rejects_non_finite_delta(self, bad: float) -> None:
-        ok, witness = Invariant(
-            name="a", actual=[0.0, bad], expected=[0.0, 1.0], kind="array_close"
-        ).evaluate()
+        ok, witness = Invariant(name="a", actual=[0.0, bad], expected=[0.0, 1.0], kind="array_close").evaluate()
         assert not ok
         assert "non-finite" in witness
 
     def test_array_close_still_accepts_identical_values(self) -> None:
         inf = float("inf")
-        ok, _ = Invariant(
-            name="a", actual=[0.5, inf], expected=[0.5, inf], kind="array_close"
-        ).evaluate()
+        ok, _ = Invariant(name="a", actual=[0.5, inf], expected=[0.5, inf], kind="array_close").evaluate()
         assert ok
 
     def test_monotone_still_accepts_finite_sequences(self) -> None:
