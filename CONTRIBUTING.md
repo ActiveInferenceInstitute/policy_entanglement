@@ -152,10 +152,11 @@ make docs           # project-wide hyperlink audit + generated-docs freshness
 make gnn            # pinned upstream GNN parser conformance
 ```
 
-`make ci` and `make gnn` are exactly the two GitHub Actions jobs (`ci` and
-`gnn-conformance`); `make slow` adds the optional release probes (Lean
-toolchain build test and the MathlibProofs axiom audit). If every arm exits 0,
-your PR is ready.
+`make ci` and `make gnn` match the `ci` and `gnn-conformance` GitHub Actions
+jobs, while `make lock`, `make lint`, `make format` and `make types` are the
+advisory `fast` lane on pull requests; the hosted jobs stay non-required.
+`make slow` adds the optional release probes (Lean toolchain build test and the
+MathlibProofs axiom audit). If every arm exits 0, your PR is ready.
 
 ## Where to look when stuck
 

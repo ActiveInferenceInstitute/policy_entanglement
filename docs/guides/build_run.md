@@ -224,18 +224,21 @@ Stages (per the template's default `pipeline.yaml`):
 
 ## CI
 
-[`../../.github/workflows/ci.yml`](../../.github/workflows/ci.yml) has two jobs,
-and both call [`../../scripts/gate.py`](../../scripts/gate.py) arms:
+[`../../.github/workflows/ci.yml`](../../.github/workflows/ci.yml) has four jobs,
+and all call [`../../scripts/gate.py`](../../scripts/gate.py) arms:
 
-| Job | Steps |
-|---|---|
-| `ci` — "Pipeline gates, lint, and Lean budget" | installs the pinned Lean toolchain with elan, `uv sync --frozen --group sim`, then the `lint`, `format`, `types` and `pipeline` arms |
-| `gnn-conformance` — "gnn conformance (pinned)" | `uv sync --frozen` (default groups only), then the `gnn` arm, which fetches the commit pinned in [`../../gnn/upstream.json`](../../gnn/upstream.json) and runs `tests/test_gnn_upstream_conformance.py` |
+| Job | Triggers | Steps |
+|---|---|---|
+| `fast` — "Fast checks (lock, lint, format, types)" | pull requests, pushes to `main`, schedule, dispatch | `uv sync --frozen` (default groups), then `lock`, `lint`, `format`, `types`; no Lean, no artifacts; timeout 15 minutes |
+| `ci` — "Pipeline gates, lint, and Lean budget" | weekly schedule (`17 6 * * 1`) and `workflow_dispatch` | pinned elan v4.5.0 asset (SHA-256 verified), `uv sync --frozen --group sim`, then the `lock`, `lint`, `format`, `types` and `pipeline` arms; timeout 60 minutes |
+| `tests` — "tests (3.13)", "tests (3.14)" | weekly schedule and `workflow_dispatch` | restores `ci`'s validated `test-inputs-<sha>` artifact, `uv sync --frozen`, then `test-fast` |
+| `gnn-conformance` — "gnn conformance (pinned)" | weekly schedule and `workflow_dispatch` | `uv sync --frozen` (default groups only), then the `gnn` arm, which fetches the commit pinned in [`../../gnn/upstream.json`](../../gnn/upstream.json) and runs `tests/test_gnn_upstream_conformance.py` |
 
-Locally, `make ci` and `make gnn` are those two jobs verbatim. The
+Locally, `make ci`, `make test-fast` and `make gnn` match those jobs' arms. The
 `slow`-marked release probes (Lean toolchain build test, MathlibProofs axiom
 audit) are opt-in via `make slow`. GitHub Actions billing is locked org-wide
-for this estate, so local runs are the operative gate.
+for this estate, so local runs are the operative gate. Everything in the hosted
+workflow is advisory (non-required).
 
 If you bump the coverage floor, update [`../../pyproject.toml`](../../pyproject.toml)
 (`tool.coverage.report.fail_under`) to match.

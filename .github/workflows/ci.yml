@@ -2,22 +2,34 @@ name: CI
 
 # The repository's canonical contributor gates, run on GitHub Actions. Each
 # step is a `scripts/gate.py` arm, so the workflow and the local `make`
-# targets run one definition of every command:
-#   `ci`              — lock check, lint, format, types, pipeline (`scripts/run_all.py`:
-#                       Lean boundary build + hygiene budget, artifact
-#                       generation, manuscript validation, regression gate
-#                       against scripts/regression_baseline.json). One job, so
-#                       every gate shares the generated-artifact tree and a
-#                       failure in any of them fails the same run.
+# targets run one definition of every command.
+#
+# Lanes:
+#   `fast`            — advisory PR/push lane: `lock`, `lint`, `format`, and
+#                       `types` only (no Lean toolchain, no artifact upload).
+#                       Timeout 15 minutes.
+#   `ci`              — scheduled/manual full pipeline: `lock`, `lint`, `format`,
+#                       `types`, `pipeline` (`scripts/run_all.py`: Lean boundary
+#                       build + hygiene budget, artifact generation, manuscript
+#                       validation, regression gate against
+#                       scripts/regression_baseline.json). One job, so every gate
+#                       shares the generated-artifact tree and a failure in any
+#                       of them fails the same run.
 #   `tests`           — `test-fast` on Python 3.13 and 3.14; the `ci` job's
 #                       regression gate covers 3.12, the declared floor.
 #   `gnn-conformance` — the pinned upstream GNN parser arm.
+#
+# Pull requests and pushes to main run only `fast`; the weekly schedule and
+# workflow_dispatch run all jobs. Everything stays advisory (non-required).
 
 on:
   push:
     branches: [main]
   pull_request:
     branches: [main]
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch: {}
 
 permissions:
   contents: read
@@ -27,10 +39,46 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Advisory fast lane for PRs and main pushes. It runs only the four cheap
+  # arms and never installs Lean or uploads artifacts, so lint/type feedback is
+  # not queued behind a Lean toolchain download. Default groups only (dev, viz,
+  # lint); the `sim` group's pymdp/JAX stack is not needed for these arms.
+  fast:
+    name: "Fast checks (lock, lint, format, types)"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.1"
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Sync dependencies
+        run: uv sync --frozen
+
+      - name: Lock check (uv lock --check)
+        run: uv run --no-sync python scripts/gate.py lock
+
+      - name: Lint (Ruff)
+        run: uv run --no-sync python scripts/gate.py lint
+
+      - name: Format check (Ruff)
+        run: uv run --no-sync python scripts/gate.py format
+
+      - name: Type check (Mypy)
+        run: uv run --no-sync python scripts/gate.py types
+
+  # Full Lean pipeline and artifact producer: scheduled weekly and manual only.
   ci:
     name: "Pipeline gates, lint, and Lean budget"
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
-    timeout-minutes: 180
+    timeout-minutes: 60
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -38,11 +86,19 @@ jobs:
       # The pipeline's first stage is `scripts/build_lean.py`, which runs
       # `lake build` and the sorry/axiom/unsafe budget gate. The toolchain is
       # pinned by lean/lean-toolchain; elan installs with no default toolchain
-      # and resolves that pin on first use.
-      - name: Install the pinned Lean toolchain (elan)
+      # and resolves that pin on first use. Install the pinned elan v4.5.0
+      # release asset (x86_64 Linux, matching ubuntu-24.04) and verify its
+      # SHA-256 instead of piping a moving branch script into `sh`.
+      - name: Install the pinned Lean toolchain (elan v4.5.0)
         run: |
-          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
-            | sh -s -- -y --default-toolchain none
+          elan_version="v4.5.0"
+          elan_asset="elan-x86_64-unknown-linux-gnu.tar.gz"
+          elan_sha256="797beeb1244d07a6887942f85b32b5c03339c5a69adbb24ffa6ca747eb6bd5e4"
+          curl -sSfL "https://github.com/leanprover/elan/releases/download/${elan_version}/${elan_asset}" \
+            -o "$RUNNER_TEMP/${elan_asset}"
+          echo "${elan_sha256}  $RUNNER_TEMP/${elan_asset}" | sha256sum -c -
+          tar xzf "$RUNNER_TEMP/${elan_asset}" -C "$RUNNER_TEMP"
+          "$RUNNER_TEMP/elan-init" -y --default-toolchain none
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
 
       - name: Install uv
@@ -81,7 +137,7 @@ jobs:
       # scripts/regression_baseline.json, this project's acceptance mechanism
       # for the declared >=95% floor). The `slow`-marked release probes (the
       # MathlibProofs axiom audit, the Lean toolchain build) are opt-in through
-      # `python scripts/gate.py slow`, not part of the push/PR selection.
+      # `python scripts/gate.py slow`, not part of the pipeline selection.
       # `uv sync --frozen` installs uv.lock as recorded without comparing it
       # with pyproject.toml; this arm (`uv lock --check`) fails when a manifest
       # change did not reach the lock, so a dependency bump cannot land unlocked.
@@ -123,9 +179,10 @@ jobs:
   # pipeline (and its regression gate) on 3.12 only, so the Lean build and the
   # artifact tree are not repeated per interpreter; these legs run the
   # `test-fast` arm (`not requires_pymdp and not slow`) against the default
-  # dependency groups.
+  # dependency groups. Scheduled/manual only, on the same event as `ci`.
   tests:
     needs: ci
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
@@ -159,7 +216,7 @@ jobs:
   # against the real upstream parser of the revision pinned in gnn/upstream.json.
   # The ordinary `ci` job runs the same test without an explicit checkout, so it
   # skips; setting the checkout here makes an unavailable or divergent pin fail
-  # the named conformance job instead.
+  # the named conformance job instead. Scheduled/manual only, like `ci`.
   #
   # `scripts/gate.py gnn` is the same arm a contributor runs locally
   # (`make gnn`): it fetches the pinned commit, refuses a moved tag, gives the
@@ -168,6 +225,7 @@ jobs:
   # repository (per-pin cache directory, or $POLICY_ENTANGLEMENT_GNN_ROOT).
   gnn-conformance:
     name: gnn conformance (pinned)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:

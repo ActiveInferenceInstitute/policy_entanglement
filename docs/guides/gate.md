@@ -135,13 +135,19 @@ dependencies, or when an older report lacks the required digests.
 
 | Workflow job key | Display name | Arms |
 |---|---|---|
-| `ci` | "Pipeline gates, lint, and Lean budget" | `lock`, `lint`, `format`, `types`, `pipeline` |
-| `tests` | "tests (3.13)", "tests (3.14)" | `test-fast` using validated artifacts from `ci` |
-| `gnn-conformance` | "gnn conformance (pinned)" | `gnn` |
+| `fast` | "Fast checks (lock, lint, format, types)" | `lock`, `lint`, `format`, `types` (advisory PR/push lane; no Lean, no artifact upload) |
+| `ci` | "Pipeline gates, lint, and Lean budget" | `lock`, `lint`, `format`, `types`, `pipeline` (weekly schedule / `workflow_dispatch`) |
+| `tests` | "tests (3.13)", "tests (3.14)" | `test-fast` using validated artifacts from `ci` (weekly schedule / `workflow_dispatch`) |
+| `gnn-conformance` | "gnn conformance (pinned)" | `gnn` (weekly schedule / `workflow_dispatch`) |
 
-The [workflow](../../.github/workflows/ci.yml) pins the actions and uv.
+The [workflow](../../.github/workflows/ci.yml) pins the actions and uv. Pull
+requests and pushes to `main` run only the advisory `fast` lane (timeout 15
+minutes); it syncs the default groups and runs no Lean toolchain or artifact
+upload. The Lean `ci` job (timeout 60 minutes), the `tests` artifact chain and
+`gnn-conformance` run on the weekly schedule and `workflow_dispatch`; the `ci`
+job installs the pinned elan v4.5.0 release asset after verifying its SHA-256.
 The Python 3.12 pipeline includes the `sim` group. The other jobs use
-the default groups. Each fast job restores the same run's validated
+the default groups. Each `tests` leg restores the same run's validated
 test inputs to `output/` before pytest starts. This preserves strict
 CI bootstrap without repeating the simulation pipeline per interpreter.
 
@@ -151,8 +157,11 @@ An administrator should record the reason for any disablement, runner
 entitlement, organization restrictions and a decision on re-enabling the
 workflow before changing settings. An enabled repository, a successful
 local build and an empty checks list each leave runner execution unverified.
-The workflow triggers on pull requests and pushes to `main`. It has no
-manual dispatch, PDF release or separate Mathlib job.
+The workflow triggers on pull requests, pushes to `main`, a weekly schedule
+(`17 6 * * 1`) and manual `workflow_dispatch`. Pull requests and main pushes run
+only `fast`; the Lean pipeline, `tests` matrix and `gnn-conformance` run on the
+schedule and dispatch. It has no PDF release or separate Mathlib job, and none
+of its jobs is a required status check.
 
 For the first authorized run on `main`, keep the full push SHA, run URL,
 attempt and job URLs together. Record runner image and tool versions,
@@ -164,11 +173,11 @@ selections. Preserve the pinned GNN result alongside these checks. Record
 separate proof and release results with their own environment and SHA.
 Do not infer a hosted proof or release result from the pipeline job.
 
-After a complete run, maintainers can consider requiring the four job
-contexts above and independent review for changes to proofs, release
-verification or workflows. Confirm exact context names on the run first.
-Retain deletion and non-fast-forward protection. These are review
-recommendations. Only the live branch rules describe enforcement.
+After a complete scheduled or manual run, record the job contexts and keep them
+advisory; do not add them to branch protection in this change. Confirm exact
+context names on the run first. Retain deletion and non-fast-forward protection.
+These are review recommendations. Only the live branch rules describe
+enforcement.
 
 ### Local qualification substitute
 
