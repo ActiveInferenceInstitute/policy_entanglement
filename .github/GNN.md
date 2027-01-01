@@ -92,7 +92,9 @@ conformance test needs `numpy` and the project's own `policy_entanglement_gnn` p
 pymdp/JAX `sim` group. The resolved pin is written to the job summary by the
 arm itself (`gnn-version=… commit=…`).
 
-The workflow installs `uv` with `astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2`
-(v10.3.3, `version: "0.13.1"`, `python-version: "3.12"`). It does not use the
+The workflow installs `uv` with `astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951`
+(v10.4.2, `version: "0.13.1"`, `python-version: "3.12"`). It does not use the
 estate composite action `ActiveInferenceInstitute/.github/.github/actions/setup-python-uv`
-in either job.
+in any job. The conformance job runs on the weekly schedule and
+`workflow_dispatch` only, on the same event as the Lean `ci` and `tests` jobs,
+and stays advisory (non-required).
